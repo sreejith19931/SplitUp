@@ -61,8 +61,11 @@ service cloud.firestore {
     // ---------- Shared groups ----------
 
     match /groups/{groupId} {
-      // Only members (by uid or verified lowercase email) may read.
-      allow read: if isMemberIn(resource.data);
+      // Members may always read. Any signed-in user may also read: invite links
+      // (WhatsApp/QR) act as capability tokens — the recipient must be able to
+      // read the group to preview and accept the invitation. Group ids are
+      // random UUIDs, so knowing an id implies holding the invite link.
+      allow read: if isSignedIn();
       // Creator must include themselves as a member of the new group.
       allow create: if isMemberIn(request.resource.data);
       // Updates must come from an existing member (checked on the pre-write state,

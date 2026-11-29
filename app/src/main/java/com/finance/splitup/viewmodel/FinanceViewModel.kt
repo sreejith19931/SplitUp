@@ -1831,6 +1831,13 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                     return@launch
                 }
                 val userAuth = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
+                if (userAuth == null) {
+                    // Without an account the join write cannot authenticate, and the group
+                    // read would be denied — surface the real cause instead of a misleading
+                    // "group does not exist".
+                    onError("Sign in to SplitUp first, then open the invite link again")
+                    return@launch
+                }
 
                 val snapshot = db.collection("groups").document(groupId).get().await()
                 if (snapshot.exists()) {

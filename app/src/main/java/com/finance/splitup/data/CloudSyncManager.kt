@@ -1421,12 +1421,20 @@ object CloudSyncManager {
         groupId: String
     ) {
         if (targetUids.isEmpty()) return
+        // The create-notification endpoint REQUIRES the REST API key; without the
+        // Authorization header every request is rejected and push silently fails.
+        val restKey = com.finance.splitup.BuildConfig.ONESIGNAL_REST_KEY
+        if (restKey.isBlank()) {
+            Log.w(TAG, "OneSignal push skipped: ONESIGNAL_REST_KEY is not configured (local.properties)")
+            return
+        }
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val url = java.net.URL("https://onesignal.com/api/v1/notifications")
                 val conn = url.openConnection() as java.net.HttpURLConnection
                 conn.requestMethod = "POST"
                 conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                conn.setRequestProperty("Authorization", "Basic $restKey")
                 conn.doOutput = true
 
                 val uidsJsonArray = targetUids.joinToString(prefix = "[", postfix = "]") { "\"$it\"" }
@@ -1451,7 +1459,12 @@ object CloudSyncManager {
                 }
 
                 val responseCode = conn.responseCode
-                Log.d(TAG, "OneSignal Push API response code: $responseCode")
+                if (responseCode !in 200..299) {
+                    val err = try { conn.errorStream?.bufferedReader()?.use { it.readText() }?.take(300) } catch (_: Exception) { null }
+                    Log.e(TAG, "OneSignal Push API rejected notification: HTTP $responseCode $err")
+                } else {
+                    Log.d(TAG, "OneSignal Push API response code: $responseCode")
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed sending OneSignal push notification", e)
             }

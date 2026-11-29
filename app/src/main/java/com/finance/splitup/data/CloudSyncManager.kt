@@ -856,11 +856,29 @@ object CloudSyncManager {
         val name = (user.displayName ?: "").lowercase().trim()
         try {
             withTimeout(SYNC_TIMEOUT_MS) {
-                val snapshot = db.collection("approval_requests")
+                // Firestore rules scope reads to requests addressed to me (ownerEmail)
+                // or sent by me (requestedByEmail) — the queries must constrain those
+                // same fields, otherwise the whole query is rejected
+                // ("rules are not filters").
+                val asOwner = db.collection("approval_requests")
+                    .whereEqualTo("ownerEmail", email)
                     .whereEqualTo("status", "PENDING")
                     .get()
                     .await()
-                for (doc in snapshot.documents) {
+                val asSender: com.google.firebase.firestore.QuerySnapshot? = if (email.isNotBlank()) {
+                    try {
+                        db.collection("approval_requests")
+                            .whereEqualTo("requestedByEmail", email)
+                            .whereEqualTo("status", "PENDING")
+                            .get()
+                            .await()
+                    } catch (_: Exception) {
+                        null
+                    }
+                } else null
+                val snapshotDocs = (asOwner.documents + (asSender?.documents ?: emptyList()))
+                    .distinctBy { it.id }
+                for (doc in snapshotDocs) {
                     val req = doc.toObject(com.finance.splitup.data.db.GroupApprovalRequestEntity::class.java)
                     if (req != null) {
                         val reqOwnerEmail = req.ownerEmail.lowercase().trim()

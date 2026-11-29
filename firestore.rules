@@ -79,6 +79,25 @@ service cloud.firestore {
       }
     }
 
+    // ---------- Group approval requests ----------
+
+    // Requester submits a pending edit/delete request addressed to the group
+    // owner; the owner reads, then approves/rejects (status update).
+    match /approval_requests/{requestId} {
+      allow read: if isSignedIn()
+        && (resource.data.ownerEmail == userEmail()
+            || resource.data.requestedByEmail == userEmail());
+      allow create: if isSignedIn()
+        && request.resource.data.requestedByEmail == userEmail();
+      // Only the addressed owner may change the status (approve/reject).
+      allow update: if isSignedIn()
+        && resource.data.ownerEmail == userEmail();
+      // Either party may clean up their finished requests.
+      allow delete: if isSignedIn()
+        && (resource.data.ownerEmail == userEmail()
+            || resource.data.requestedByEmail == userEmail());
+    }
+
     // ---------- Deleted-group tombstones ----------
 
     match /deleted_groups/{groupId} {

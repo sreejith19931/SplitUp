@@ -1410,9 +1410,14 @@ object CloudSyncManager {
             }
         }
 
-        // Also attempt OneSignal push notification directly to recipient user IDs
+        // Also push via the Vercel relay: the sender's Firebase ID token authorizes
+        // the request and the relay (not this APK) holds the OneSignal REST key.
         sendOneSignalPushNotification(recipientUids, title, body, group.id)
     }
+
+    /** Vercel serverless function that verifies the caller's Firebase ID token and
+     *  forwards the push to OneSignal — the REST API key never ships in the APK. */
+    private const val PUSH_RELAY_URL = "https://splitupfin.vercel.app/api/notify"
 
     private fun sendOneSignalPushNotification(
         targetUids: Collection<String>,
@@ -1421,20 +1426,24 @@ object CloudSyncManager {
         groupId: String
     ) {
         if (targetUids.isEmpty()) return
-        // The create-notification endpoint REQUIRES the REST API key; without the
-        // Authorization header every request is rejected and push silently fails.
-        val restKey = com.finance.splitup.BuildConfig.ONESIGNAL_REST_KEY
-        if (restKey.isBlank()) {
-            Log.w(TAG, "OneSignal push skipped: ONESIGNAL_REST_KEY is not configured (local.properties)")
-            return
-        }
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val url = java.net.URL("https://onesignal.com/api/v1/notifications")
+                val idToken = try {
+                    auth?.currentUser?.getIdToken(false)?.await()?.token
+                } catch (e: Exception) {
+                    Log.w(TAG, "Push relay skipped: no valid Firebase ID token (signed out?)", e)
+                    null
+                }
+                if (idToken.isNullOrBlank()) {
+                    Log.w(TAG, "Push relay skipped: sender is not signed in")
+                    return@launch
+                }
+
+                val url = java.net.URL(PUSH_RELAY_URL)
                 val conn = url.openConnection() as java.net.HttpURLConnection
                 conn.requestMethod = "POST"
                 conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                conn.setRequestProperty("Authorization", "Basic $restKey")
+                conn.setRequestProperty("Authorization", "Bearer $idToken")
                 conn.doOutput = true
 
                 val uidsJsonArray = targetUids.joinToString(prefix = "[", postfix = "]") { "\"$it\"" }
@@ -1442,14 +1451,10 @@ object CloudSyncManager {
                 val cleanBody = body.replace("\"", "\\\"").replace("\n", " ")
                 val jsonPayload = """
                     {
-                      "app_id": "607e86ec-f74c-4419-ab95-2e420c912bde",
-                      "include_aliases": {
-                        "external_id": $uidsJsonArray
-                      },
-                      "target_channel": "push",
-                      "headings": {"en": "$cleanTitle"},
-                      "contents": {"en": "$cleanBody"},
-                      "data": {"groupId": "$groupId"}
+                      "title": "$cleanTitle",
+                      "body": "$cleanBody",
+                      "targetUids": $uidsJsonArray,
+                      "groupId": "$groupId"
                     }
                 """.trimIndent()
 
@@ -1461,12 +1466,12 @@ object CloudSyncManager {
                 val responseCode = conn.responseCode
                 if (responseCode !in 200..299) {
                     val err = try { conn.errorStream?.bufferedReader()?.use { it.readText() }?.take(300) } catch (_: Exception) { null }
-                    Log.e(TAG, "OneSignal Push API rejected notification: HTTP $responseCode $err")
+                    Log.e(TAG, "Push relay rejected notification: HTTP $responseCode $err")
                 } else {
-                    Log.d(TAG, "OneSignal Push API response code: $responseCode")
+                    Log.d(TAG, "Push relay accepted notification: HTTP $responseCode")
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Failed sending OneSignal push notification", e)
+                Log.e(TAG, "Failed sending push via relay", e)
             }
         }
     }

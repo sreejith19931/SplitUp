@@ -9,14 +9,6 @@ plugins {
     id("com.google.gms.google-services")
 }
 
-// Secrets injected from local.properties (never committed). CI builds without
-// them simply get empty strings — the affected features degrade gracefully.
-val localProperties = Properties().apply {
-    val f = rootProject.file("local.properties")
-    if (f.exists()) FileInputStream(f).use { load(it) }
-}
-val onesignalRestKey = (localProperties.getProperty("ONESIGNAL_REST_KEY") ?: System.getenv("ONESIGNAL_REST_KEY") ?: "")
-
 android {
     namespace = "com.finance.splitup"
     compileSdk {
@@ -31,8 +23,6 @@ android {
         versionName = "1.5-alpha"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
-        buildConfigField("String", "ONESIGNAL_REST_KEY", "\"${onesignalRestKey.replace("\\", "\\\\").replace("\"", "\\\\\"")}\"")
     }
 
     val keystorePropertiesFile = rootProject.file("keystore.properties")

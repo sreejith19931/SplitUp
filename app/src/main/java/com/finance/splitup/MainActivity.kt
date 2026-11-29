@@ -302,7 +302,10 @@ fun SplitUpApp(
                     onJoined = {
                         backStack.add(GroupDetailRoute(groupId))
                     },
-                    onError = {
+                    onError = { message ->
+                        // Surface the real cause (e.g. "Sign in first") instead of
+                        // letting the generic "group no longer exists" screen mask it.
+                        com.finance.splitup.data.UiMessage.showLong(message)
                         backStack.add(GroupDetailRoute(groupId))
                     }
                 )

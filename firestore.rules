@@ -87,8 +87,13 @@ service cloud.firestore {
       allow read: if isSignedIn()
         && (resource.data.ownerEmail == userEmail()
             || resource.data.requestedByEmail == userEmail());
+      // Requests must carry the sender's real email and a reachable owner —
+      // blank-email requests (guests) could never be delivered or approved.
       allow create: if isSignedIn()
-        && request.resource.data.requestedByEmail == userEmail();
+        && request.resource.data.requestedByEmail == userEmail()
+        && request.resource.data.requestedByEmail != ''
+        && request.resource.data.ownerEmail != '';
+      // Only the addressed owner may change the status (approve/reject).
       // Only the addressed owner may change the status (approve/reject).
       allow update: if isSignedIn()
         && resource.data.ownerEmail == userEmail();

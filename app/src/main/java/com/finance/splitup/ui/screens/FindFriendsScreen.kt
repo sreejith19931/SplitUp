@@ -233,7 +233,9 @@ fun FindFriendsScreen(
                                 }
                                 OutlinedButton(
                                     onClick = {
-                                        val inviteUrl = "splitup://invite"
+                                        // WhatsApp suppresses custom schemes, so share the
+                                        // https link — the landing page shows the app-open banner.
+                                        val inviteUrl = "https://splitupfin.vercel.app/invite"
                                         val inviteText = "Hey ${contact.name}! Join me on SplitUp to easily split bills & expenses: $inviteUrl"
                                         val intent = Intent(Intent.ACTION_SEND).apply {
                                             type = "text/plain"

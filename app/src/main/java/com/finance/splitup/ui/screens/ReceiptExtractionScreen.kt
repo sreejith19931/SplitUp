@@ -32,6 +32,11 @@ fun ReceiptExtractionScreen(
     var totalAmount by remember(currentReceipt) { mutableStateOf(formatInputNumber(currentReceipt.totalAmount)) }
     var taxAmount by remember(currentReceipt) { mutableStateOf(formatInputNumber(currentReceipt.taxAmount)) }
     var tipAmount by remember(currentReceipt) { mutableStateOf(formatInputNumber(currentReceipt.tipAmount)) }
+    var dateText by remember(currentReceipt) { mutableStateOf(currentReceipt.date.ifBlank { "Today" }) }
+    // Netto (amount before tax, common on German receipts). Shown only when the
+    // scan actually detected it, so plain receipts stay uncluttered.
+    var nettoAmount by remember(currentReceipt) { mutableStateOf(formatInputNumber(currentReceipt.subtotal)) }
+    val showNettoField = currentReceipt.subtotal > 0.0 || currentReceipt.taxAmount > 0.0
     var lineItems by remember(currentReceipt) { mutableStateOf(currentReceipt.lineItems) }
     var itemPriceStrings by remember(currentReceipt) {
         mutableStateOf(currentReceipt.lineItems.associate { it.id to formatInputNumber(it.price) })
@@ -120,6 +125,25 @@ fun ReceiptExtractionScreen(
                         shape = RoundedCornerShape(14.dp),
                         singleLine = true
                     )
+
+                    DatePickerFieldToModal(
+                        selectedDateText = dateText,
+                        onDateSelected = { dateText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = "Receipt Date"
+                    )
+
+                    if (showNettoField) {
+                        OutlinedTextField(
+                            value = nettoAmount,
+                            onValueChange = { nettoAmount = filterPriceInput(it) },
+                            label = { Text("Netto — before tax ($currencySymbol)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                    }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -305,7 +329,9 @@ fun ReceiptExtractionScreen(
                     val newTotal = if (parsedTotal > 0.0) parsedTotal else itemsSum
                     viewModel.currentExtractedReceipt = currentReceipt.copy(
                         merchantName = merchant,
+                        date = dateText.ifBlank { "Today" },
                         totalAmount = newTotal,
+                        subtotal = if (showNettoField) nettoAmount.parseAmount() else currentReceipt.subtotal,
                         taxAmount = parsedTax,
                         tipAmount = parsedTip,
                         lineItems = updatedLineItems

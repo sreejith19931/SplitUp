@@ -175,6 +175,123 @@ object ReceiptProcessor {
         }
     }
 
+    // ---------- Date extraction ----------
+    // Output is always the app-canonical "MMM dd, yyyy" so downstream screens
+    // (extraction check, cost allocation, AddExpense) can use it directly.
+
+    private val dateKeywordRegex = Regex("""\b(DATUM|DATE|ISSUED|BENUTZT)\b""", RegexOption.IGNORE_CASE)
+
+    // ISO: yyyy-mm-dd (dot variant also seen on some POS systems)
+    private val isoDateRegex = Regex("""\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b""")
+    // Numeric d.m.y / d-m-y with 2- or 4-digit year (dot = German day-first)
+    private val numericDateRegex = Regex("""\b(\d{1,2})([./-])(\d{1,2})\2(\d{4}|\d{2})\b""")
+    // "Nov 30, 2026" / "Nov 30 2026" (US) or "30 November 2026" (EU)
+    private val monthFirstRegex = Regex("""\b([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?\.?,?\s+(\d{4})\b""")
+    private val dayFirstRegex = Regex("""\b(\d{1,2})\.?\s+([A-Za-z]{3,9})\.?\s+(\d{4})\b""")
+
+    private val monthNames: Map<String, Int> = mapOf(
+        "jan" to 1, "januar" to 1, "february" to 2, "feb" to 2, "februar" to 2,
+        "mar" to 3, "mär" to 3, "march" to 3, "märz" to 3, "apr" to 4, "april" to 4,
+        "may" to 5, "mai" to 5, "jun" to 6, "june" to 6, "juni" to 6, "jul" to 7,
+        "july" to 7, "juli" to 7, "aug" to 8, "august" to 8, "sep" to 9, "sept" to 9,
+        "september" to 9, "oct" to 10, "okt" to 10, "october" to 10, "oktober" to 10,
+        "nov" to 11, "november" to 11, "dec" to 12, "dez" to 12, "december" to 12, "dezember" to 12
+    )
+
+    private fun resolveTwoDigitYear(y: Int): Int = if (y < 70) 2000 + y else 1900 + y
+
+    private fun buildDate(y: Int, m: Int, d: Int): String? {
+        if (m !in 1..12) return null
+        val maxDay = when (m) {
+            1, 3, 5, 7, 8, 10, 12 -> 31
+            4, 6, 9, 11 -> 30
+            else -> if ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0) 29 else 28
+        }
+        if (d !in 1..maxDay) return null
+        val currentYear = java.time.LocalDate.now().year
+        if (y > currentYear + 1 || y < 1990) return null // receipt dates are recent
+        val out = java.time.format.DateTimeFormatter.ofPattern("MMM dd, yyyy", java.util.Locale.US)
+        return try {
+            java.time.LocalDate.of(y, m, d).format(out)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Parses one raw date candidate into the canonical display string, or null.
+     *  Dot-separated numbers are read day-first (German convention). For slash/dash
+     *  a day > 12 forces day-first; a month > 12 forces month-first; anything
+     *  ambiguous defaults to day-first (European user base). */
+    private fun normalizeReceiptDate(raw: String): String? {
+        // "#kw#" marks a 2-digit-year dot date that was only accepted because it
+        // sat on a DATUM/DATE keyword line; strip the marker before matching.
+        val cleaned = raw.removePrefix("#kw#")
+        isoDateRegex.matchEntire(cleaned)?.let { m ->
+            return buildDate(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt())
+        }
+        monthFirstRegex.matchEntire(cleaned)?.let { m ->
+            val month = monthNames[m.groupValues[1].lowercase(java.util.Locale.ROOT).take(3)]
+                ?: monthNames[m.groupValues[1].lowercase(java.util.Locale.ROOT)]
+            if (month != null) return buildDate(m.groupValues[3].toInt(), month, m.groupValues[2].toInt())
+        }
+        dayFirstRegex.matchEntire(cleaned)?.let { m ->
+            val month = monthNames[m.groupValues[2].lowercase(java.util.Locale.ROOT).take(3)]
+                ?: monthNames[m.groupValues[2].lowercase(java.util.Locale.ROOT)]
+            if (month != null) return buildDate(m.groupValues[3].toInt(), month, m.groupValues[1].toInt())
+        }
+        numericDateRegex.matchEntire(cleaned)?.let { m ->
+            val a = m.groupValues[1].toInt()
+            val sep = m.groupValues[2]
+            val b = m.groupValues[3].toInt()
+            val yearRaw = m.groupValues[4].toInt()
+            val year = if (yearRaw < 100) resolveTwoDigitYear(yearRaw) else yearRaw
+            return when {
+                sep == "." -> {
+                    // German day-first, but require a 4-digit year unless it came from
+                    // a keyword line (callers pass raw only when confident)
+                    if (yearRaw < 100 && !raw.startsWith("#kw#")) null
+                    else buildDate(year, b, a)
+                }
+                a > 12 -> buildDate(year, b, a)                 // day-first
+                b > 12 -> buildDate(year, a, b)                 // month-first
+                else -> buildDate(year, b, a)                   // ambiguous → day-first
+            }
+        }
+        return null
+    }
+
+    private fun extractReceiptDate(lines: List<String>): String {
+        data class Candidate(val normalized: String, val hasKeyword: Boolean, val index: Int)
+
+        val candidates = mutableListOf<Candidate>()
+        for ((i, line) in lines.withIndex()) {
+            val hasKeyword = dateKeywordRegex.containsMatchIn(line)
+            val upper = line.uppercase()
+            // Prices like "1.29" can masquerade as d.m.yy dates; only accept
+            // 2-digit-year dot dates directly on a DATUM/DATE keyword line.
+            val allowShortDotYear = hasKeyword && !Regex("""[€$£₹]|TOTAL|SUMME|NETTO|MWST""").containsMatchIn(upper)
+
+            val rawCandidates = buildList {
+                isoDateRegex.findAll(line).forEach { add(it.value) }
+                monthFirstRegex.findAll(line).forEach { add(it.value) }
+                dayFirstRegex.findAll(line).forEach { add(it.value) }
+                numericDateRegex.findAll(line).forEach {
+                    val isShortDotYear = it.groupValues[2] == "." && it.groupValues[4].length == 2
+                    if (!isShortDotYear || allowShortDotYear) add(if (isShortDotYear) "#kw#" + it.value else it.value)
+                }
+            }
+            for (raw in rawCandidates) {
+                normalizeReceiptDate(raw)?.let { normalized ->
+                    candidates.add(Candidate(normalized, hasKeyword, i))
+                }
+            }
+        }
+
+        return candidates.firstOrNull { it.hasKeyword }?.normalized
+            ?: candidates.minByOrNull { it.index }?.normalized
+            ?: "Today"
+    }
+
     private fun parseReceiptPrice(priceStr: String): Double {
         if (priceStr.isBlank()) return 0.0
         var cleaned = priceStr.trim()
@@ -460,10 +577,7 @@ object ReceiptProcessor {
             }
         }
 
-        val dateRegex = Regex("""\b(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\w{3}\s+\d{1,2},?\s+\d{4})\b""")
-        val extractedDate = lines.mapNotNull { line ->
-            dateRegex.find(line)?.value
-        }.firstOrNull() ?: "Today"
+        val extractedDate = extractReceiptDate(lines)
 
         if (extractedTotal == 0.0 && items.isNotEmpty()) {
             extractedTotal = items.sumOf { it.price }

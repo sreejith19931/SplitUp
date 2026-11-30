@@ -114,7 +114,11 @@ fun ReceiptAllocationScreen(
             ) {
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(text = extracted.merchantName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text(text = "Base Total: $currencySymbol${String.format(Locale.US, "%.2f", extracted.totalAmount)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                    if (extracted.subtotal > 0.0) {
+                        Text(text = "Netto (before tax): $currencySymbol${String.format(Locale.US, "%.2f", extracted.subtotal)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                        Text(text = "Included Tax/VAT: $currencySymbol${String.format(Locale.US, "%.2f", extracted.taxAmount)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                    }
+                    Text(text = if (extracted.subtotal > 0.0) "Brutto (after tax): $currencySymbol${String.format(Locale.US, "%.2f", extracted.totalAmount)}" else "Base Total: $currencySymbol${String.format(Locale.US, "%.2f", extracted.totalAmount)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
                     if (totalDiscount > 0.0) {
                         Text(text = "Discount: -$currencySymbol${String.format(Locale.US, "%.2f", totalDiscount)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
@@ -124,7 +128,7 @@ fun ReceiptAllocationScreen(
                     if (totalTip > 0.0) {
                         Text(text = "Tip: +$currencySymbol${String.format(Locale.US, "%.2f", totalTip)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
-                    Text(text = "Final Total: $currencySymbol${String.format(Locale.US, "%.2f", calculatedTotal)}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(text = if (extracted.subtotal > 0.0) "To Split (Brutto): $currencySymbol${String.format(Locale.US, "%.2f", calculatedTotal)}" else "Final Total: $currencySymbol${String.format(Locale.US, "%.2f", calculatedTotal)}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
             }
 

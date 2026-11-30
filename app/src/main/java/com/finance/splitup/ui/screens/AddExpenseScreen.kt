@@ -56,7 +56,7 @@ fun AddExpenseScreen(
     val currencySymbol = remember(selectedCurrency) { Currencies.getSymbol(selectedCurrency) }
     var description by rememberSaveable { mutableStateOf(existingExpense?.description ?: existingInvestment?.description ?: "") }
     var paidBy by rememberSaveable { mutableStateOf(existingExpense?.paidBy ?: "You") }
-    var expenseDate by rememberSaveable { mutableStateOf(existingExpense?.date ?: existingInvestment?.date ?: "Today") }
+    var expenseDate by rememberSaveable { mutableStateOf(existingExpense?.date ?: existingInvestment?.date ?: viewModel.currentExtractedReceipt?.date?.takeIf { it.isNotBlank() && !it.equals("Today", ignoreCase = true) } ?: "Today") }
     var selectedPaymentMethod by rememberSaveable { mutableStateOf(existingExpense?.paymentMethod ?: com.finance.splitup.data.PaymentMethods.CASH) }
     var expandedCategoryDropdown by remember { mutableStateOf(false) }
     var expandedCurrencyDropdown by remember { mutableStateOf(false) }

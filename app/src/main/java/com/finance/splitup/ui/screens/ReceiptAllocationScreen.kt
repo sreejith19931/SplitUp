@@ -29,8 +29,36 @@ fun ReceiptAllocationScreen(
     onBack: () -> Unit,
     onExpenseAdded: () -> Unit
 ) {
-    val extracted = viewModel.currentExtractedReceipt ?: com.finance.splitup.data.SampleReceipts.sampleWholeFoods
+    val scannedReceipt = viewModel.currentExtractedReceipt
     val groups = viewModel.groups.collectAsState().value
+
+    if (scannedReceipt == null) {
+        // No receipt scanned (process death / deep-link). Never fabricate one.
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(32.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(Icons.Rounded.DocumentScanner, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+            Text("No receipt scanned", style = SplitUpType.CardTitle)
+            Text(
+                "Scan a receipt first, then allocate it here.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Button(onClick = onBack, shape = RoundedCornerShape(16.dp)) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Back")
+            }
+        }
+        return
+    }
+    val extracted = scannedReceipt
     val currencySymbol = Currencies.getSymbol(extracted.currency)
 
     var isPersonalExpense by remember { mutableStateOf(false) }
@@ -45,6 +73,8 @@ fun ReceiptAllocationScreen(
     var selectedPayer by remember { mutableStateOf("You") }
     var expenseDate by remember(extracted) { mutableStateOf(extracted.date.ifBlank { "Today" }) }
     var splitModeEqual by remember { mutableStateOf(true) }
+    // The calculator card is long; keep it collapsed unless the user wants it.
+    var calculatorExpanded by remember { mutableStateOf(false) }
     var tipPercentText by remember { mutableStateOf("") }
     var tipPercent by remember { mutableStateOf(0) }
     var tipAmountText by remember { mutableStateOf("") }
@@ -164,7 +194,20 @@ fun ReceiptAllocationScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Tip, Tax & Discount Calculator", style = SplitUpType.RowTitle)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Tip, Tax & Discount", style = SplitUpType.RowTitle, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { calculatorExpanded = !calculatorExpanded }, modifier = Modifier.size(32.dp)) {
+                            Icon(
+                                if (calculatorExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = if (calculatorExpanded) "Collapse" else "Expand"
+                            )
+                        }
+                    }
+                    if (calculatorExpanded) {
 
                     Text("Tip", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(
@@ -362,6 +405,7 @@ fun ReceiptAllocationScreen(
                             }
                         }
                     }
+                    }
                 }
             }
 
@@ -501,7 +545,7 @@ fun ReceiptAllocationScreen(
                         ) {
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Smart Match AI", style = SplitUpType.BadgeLabel)
+                            Text("Round-Robin", style = SplitUpType.BadgeLabel)
                         }
                     }
                 }

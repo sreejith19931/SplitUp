@@ -39,7 +39,6 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
 import com.finance.splitup.data.ReceiptProcessor
-import com.finance.splitup.data.SampleReceipts
 import com.finance.splitup.viewmodel.FinanceViewModel
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
@@ -405,23 +404,6 @@ fun ReceiptScannerScreen(
                                 Text("Capture", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.surface, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                             }
 
-                            // Right: Sample Receipt
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                IconButton(
-                                    onClick = {
-                                        coroutineScope.launch {
-                                            viewModel.currentExtractedReceipt = SampleReceipts.sampleWholeFoods
-                                            onReceiptExtracted()
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .size(52.dp)
-                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.9f), CircleShape)
-                                ) {
-                                    Icon(Icons.Rounded.AutoAwesome, contentDescription = "Sample Receipt", tint = MaterialTheme.colorScheme.onPrimary)
-                                }
-                                Text("Sample", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.surface, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
-                            }
                         }
                     }
                 }
@@ -481,16 +463,6 @@ fun ReceiptScannerScreen(
                         ) {
                             Text("Open App Settings")
                         }
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedButton(
-                        onClick = {
-                            viewModel.currentExtractedReceipt = SampleReceipts.sampleWholeFoods
-                            onReceiptExtracted()
-                        },
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Text("Use Sample Receipt Instead")
                     }
                 }
             }

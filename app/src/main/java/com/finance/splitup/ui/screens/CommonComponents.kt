@@ -395,9 +395,13 @@ fun DatePickerFieldToModal(
 
     if (showDatePickerDialog) {
         val initialMillis = remember(selectedDateText) {
+            // Use the shared parser (handles "Today", "MMM dd, yyyy, h:mm a", etc.)
+            // so the calendar opens on the receipt/expense's real date.
             try {
-                val format = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
-                format.parse(com.finance.splitup.data.DateUtils.normalizeExpenseDate(selectedDateText))?.time ?: System.currentTimeMillis()
+                com.finance.splitup.data.DateUtils.parseExpenseDate(selectedDateText)
+                    .atStartOfDay(java.time.ZoneId.systemDefault())
+                    .toInstant()
+                    .toEpochMilli()
             } catch (_: Exception) {
                 System.currentTimeMillis()
             }

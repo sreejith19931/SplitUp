@@ -7,6 +7,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.foundation.text.KeyboardOptions
@@ -27,7 +28,37 @@ fun ReceiptExtractionScreen(
     onBack: () -> Unit,
     onProceedToAllocate: () -> Unit
 ) {
-    val currentReceipt = viewModel.currentExtractedReceipt ?: com.finance.splitup.data.SampleReceipts.sampleWholeFoods
+    val scannedReceipt = viewModel.currentExtractedReceipt
+
+    if (scannedReceipt == null) {
+        // No receipt scanned (e.g. process death restored this screen). Never
+        // fabricate one — send the user back to the scanner.
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(32.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(Icons.Rounded.DocumentScanner, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+            Text("No receipt scanned", style = SplitUpType.CardTitle)
+            Text(
+                "Scan a receipt to review and allocate it.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Button(onClick = onBack, shape = RoundedCornerShape(16.dp)) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Back to Scanner")
+            }
+        }
+        return
+    }
+    val currentReceipt = scannedReceipt
+
     var merchant by remember(currentReceipt) { mutableStateOf(currentReceipt.merchantName) }
     var totalAmount by remember(currentReceipt) { mutableStateOf(formatInputNumber(currentReceipt.totalAmount)) }
     var taxAmount by remember(currentReceipt) { mutableStateOf(formatInputNumber(currentReceipt.taxAmount)) }

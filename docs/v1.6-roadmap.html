@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SplitUp v1.6 Roadmap</title>
+<style>
+  html, body { margin:0; padding:0; background: var(--background); color: var(--foreground); font-family: var(--font-sans); }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted-foreground); font-size: 14px; margin-bottom: 26px; }
+  .phase { border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 18px; background: var(--card); }
+  .phase h2 { font-size: 16px; margin: 0 0 2px; display:flex; align-items:center; gap:10px; }
+  .badge { font-size: 11px; font-weight:600; padding: 3px 9px; border-radius: 999px; background: var(--secondary); color: var(--secondary-foreground); white-space: nowrap; }
+  .badge.p1 { background: color-mix(in srgb, var(--destructive) 14%, transparent); color: var(--destructive); }
+  .badge.p2 { background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--primary); }
+  .badge.p3 { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); }
+  .when { color: var(--muted-foreground); font-size: 12.5px; margin: 2px 0 10px; }
+  ul { margin: 6px 0 0; padding-left: 18px; }
+  li { font-size: 13.5px; line-height: 1.55; margin-bottom: 5px; }
+  li b { font-weight: 600; }
+  .gate { margin-top: 10px; font-size: 12.5px; color: var(--muted-foreground); border-top: 1px dashed var(--border); padding-top: 8px; }
+  .gate b { color: var(--foreground); }
+  .backlog { border: 1px dashed var(--border); border-radius: var(--radius); padding: 14px 20px; }
+  .backlog h2 { font-size: 14px; margin: 0 0 6px; color: var(--muted-foreground); }
+  .backlog li { font-size: 13px; color: var(--muted-foreground); }
+  table { width:100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+  th, td { text-align:left; padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted-foreground); font-weight: 600; font-size: 12px; }
+  .risk-high { color: var(--destructive); font-weight: 600; }
+  .risk-med { color: var(--warning); font-weight: 600; }
+  .risk-low { color: var(--success); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SplitUp v1.6 Roadmap</h1>
+  <div class="sub">Target: ~6 weeks from v1.5-alpha (versionCode 19, on closed testing) → public-ready v1.6. One track, small batches, every phase ends green on tests + release build + closed-testing soak.</div>
+
+  <div class="phase">
+    <h2>Phase 0 — Stabilize v1.5 &amp; Observability <span class="badge p1">Week 1 · must-do before new features</span></h2>
+    <div class="when">Starts now, while v1.5 builds soak on the closed track</div>
+    <ul>
+      <li><b>Crash + update telemetry:</b> watch Play Vitals for the 17→19 update path (data-preservation proof); add a lightweight crash reporter (ACRA/Sentry-free or Crashlytics) so tester reports come with stacks.</li>
+      <li><b>Notification tap-through:</b> OneSignal/FCM open handler → route into the referenced group detail (currently tapping a push just opens the app).</li>
+      <li><b>Approval status sync:</b> requester's local record currently stays "PENDING" forever — sync terminal statuses (approved/rejected) back to senders.</li>
+      <li><b>Cloud hygiene:</b> TTL cleanup for <code>incoming_notifications</code> docs; verify WorkManager sync survives MIUI (in-app "battery optimization" nudge for affected devices).</li>
+      <li><b>Firestore rules test suite:</b> emulator-based unit tests for every match block — the invite/approval incidents showed rules are release-critical and untested.</li>
+    </ul>
+    <div class="gate"><b>Exit gate:</b> no data-loss reports in 1 week of soak; rules tests green; deep-link tap lands on the right group.</div>
+  </div>
+
+  <div class="phase">
+    <h2>Phase 1 — Money Correctness &amp; Data Integrity <span class="badge p1">Weeks 2–3</span></h2>
+    <ul>
+      <li><b>Minor-units migration at call sites:</b> finish moving money math off doubles onto <code>MoneyMath</code> minor-units (foundation + 12 tests already exist); kill all remaining cent-rounding drift.</li>
+      <li><b>DB v24 — per-field LWW merge:</b> field timestamps on sync conflicts so two members editing different fields of the same expense no longer clobber each other (currently last-writer-wins per document).</li>
+      <li><b>Migration test device run:</b> 21→23→24 on a populated device; add a Room migration unit test harness.</li>
+      <li><b>Backup/restore validation:</b> JSON backup round-trip covers all v1.5 entities (investments, approvals); CSV import edge cases (multi-currency, line items).</li>
+    </ul>
+    <div class="gate"><b>Exit gate:</b> penny-accurate splits &amp; settlements in tests; two-device conflict test shows no lost edits; migration path green from a DB-21 fixture.</div>
+  </div>
+
+  <div class="phase">
+    <h2>Phase 2 — Invites, Approvals &amp; Groups Polish <span class="badge p2">Week 3–4</span></h2>
+    <ul>
+      <li><b>Dedicated invite-accept screen:</b> replace the "group no longer exists" fallback with a proper preview (name, members, balance) + Accept button; handle signed-out state inline.</li>
+      <li><b>Approval UX completion:</b> requester sees decision in-app (not just push); approve/reject from the push itself (action buttons); pending-request badge on the bell.</li>
+      <li><b>Member management:</b> clean removal flow (reassign balances first), show pending vs active members clearly, re-invite nudges.</li>
+      <li><b>Push relay hardening:</b> rate-limit per sender, verify sender is a member of the target group before fanning out, bounded daily volume per device.</li>
+    </ul>
+    <div class="gate"><b>Exit gate:</b> two-device test: invite → accept → request → approve → both sides notified, tap-through lands correctly.</div>
+  </div>
+
+  <div class="phase">
+    <h2>Phase 3 — Receipts &amp; Attachments <span class="badge p2">Weeks 4–5</span></h2>
+    <ul>
+      <li><b>Decide receipt sharing without paid Firebase Storage:</b> recommended path — compress receipts to ≤1 MB and store as base64 in the Firestore expense doc (readable by group members via existing member rules), with local-first retention.</li>
+      <li><b>Receipt viewer in group detail:</b> today <code>receiptUrl</code> is written but never displayed — wire viewing for both personal and group expenses.</li>
+      <li><b>OCR follow-ups:</b> per-line confidence UX already live; add "review uncertain lines" flow and better totals-vs-items reconciliation.</li>
+      <li><b>Settle the Entertainment rose color question</b> (<code>#E11D48</code> chip at 22% alpha reads pinkish) — decide keep vs slate.</li>
+    </ul>
+    <div class="gate"><b>Exit gate:</b> a scanned receipt is visible to every group member; storage cost stays inside free Firestore quotas.</div>
+  </div>
+
+  <div class="phase">
+    <h2>Phase 4 — Public Launch Readiness <span class="badge p3">Week 6</span></h2>
+    <ul>
+      <li><b>Play: closed → production</b> once vitals are clean and 2+ weeks of soak pass; staged rollout 10% → 50% → 100%.</li>
+      <li><b>Landing site:</b> swap the "coming to Google Play" teaser for the real badge + listing link in JSON-LD; refresh screenshots from the shipped v1.6 UI.</li>
+      <li><b>ASO pass:</b> Play listing copy, keywords, feature graphic, 8 screenshots, short promo video if time allows.</li>
+      <li><b>Onboarding &amp; demo tour refresh</b> against the new UI; in-app rating prompt (in-app review API) gated to happy moments.</li>
+      <li><b>Privacy &amp; data-safety forms</b> re-audited against actual data flows (contacts, OneSignal, Firestore); localization: EN + DE if budget allows.</li>
+      <li><b>Release engineering:</b> versionCode 20+ = "1.6.0"; keep CI green; document the rules-deploy step in the release checklist (it bit us twice).</li>
+    </ul>
+    <div class="gate"><b>Exit gate:</b> production rollout started, vitals within thresholds, no rules-drift (rules in repo = rules in cloud, verified by CI diff).</div>
+  </div>
+
+  <div class="backlog">
+    <h2>Backlog (not committed to v1.6 — pull in if slack)</h2>
+    <ul>
+      <li>Home-screen widget (this month's spend / who owes whom) and app shortcuts</li>
+      <li>Subscription auto-detection from payment notifications</li>
+      <li>Debt-simplification display (show simplified transfers, not raw pairs)</li>
+      <li>Expense comments / activity reactions</li>
+      <li>Dark-theme deep verification pass + dynamic color option</li>
+      <li>Extract realtime listeners + remaining CloudSyncManager responsibilities into modules (it's still the app's largest file)</li>
+      <li>Export: scheduled monthly PDF statements</li>
+    </ul>
+  </div>
+
+  <div class="backlog" style="margin-top:18px;">
+    <h2>Known risks</h2>
+    <table>
+      <tr><th>Risk</th><th>Impact</th><th>Level</th><th>Mitigation</th></tr>
+      <tr><td>Guest-mode limits (no push, no invites, no approvals)</td><td>Tester confusion</td><td class="risk-med">Medium</td><td>In-app banners (done) + onboarding copy change in Phase 2</td></tr>
+      <tr><td>Rules regressions on deploy</td><td>Feature outage (seen twice)</td><td class="risk-high">High</td><td>Phase 0 rules test suite + CI check that repo rules = deployed rules</td></tr>
+      <tr><td>MIUI battery optimization kills sync/push</td><td>Missed notifications</td><td class="risk-med">Medium</td><td>Targeted in-app guidance + docs; can't fully fix</td></tr>
+      <tr><td>OneSignal relay abuse (client-triggered)</td><td>Spam / quota burn</td><td class="risk-med">Medium</td><td>Phase 2 hardening (auth already live; add rate limits + membership check)</td></tr>
+      <tr><td>DB migration failure on old installs</td><td>Crash on launch</td><td class="risk-low">Low</td><td>Phase 1 migration tests; migrations so far are trivial ALTERs</td></tr>
+    </table>
+  </div>
+</div>
+</body>
+</html>

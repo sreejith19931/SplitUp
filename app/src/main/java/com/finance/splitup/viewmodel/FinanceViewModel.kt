@@ -1737,6 +1737,10 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                     postSystemNotification("✉️ Group Invitation Sent", "Invitation sent to $resolvedName for ${group.name}.", CHANNEL_GROUP_ACTIVITY)
                 } else {
                     postSystemNotification("🎉 Group Member Joined", "$resolvedName has joined ${group.name}!", CHANNEL_GROUP_ACTIVITY)
+                    // Tell the rest of the group even when their app is in the background.
+                    com.finance.splitup.data.CloudSyncManager.sendGroupActivityNotification(
+                        updatedGroup, "Group Member Joined 🎉", "$resolvedName has joined '${group.name}'."
+                    )
                 }
                 if (repository != null) {
                     repository.insertGroup(updatedGroup)
@@ -1806,6 +1810,9 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             // Notify remaining members about the departure
             if (updatedMembers.isNotEmpty()) {
                 postSystemNotification("👥 Group Member Left", "$memberName has left ${group.name} group.", CHANNEL_GROUP_ACTIVITY)
+                com.finance.splitup.data.CloudSyncManager.sendGroupActivityNotification(
+                    updatedGroup, "Group Member Left 👥", "$memberName has left '${group.name}'."
+                )
             }
             logActivity(groupId, selfName, "MEMBER_REMOVED", "Removed member '$memberName'")
             if (repository != null) {

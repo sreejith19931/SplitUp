@@ -1314,7 +1314,8 @@ object CloudSyncManager {
         targetName: String? = null,
         requestType: String? = null,
         targetId: String? = null,
-        payloadJson: String? = null
+        payloadJson: String? = null,
+        push: Boolean = true
     ) {
         val user = auth?.currentUser ?: return
         val db = firestore ?: return
@@ -1410,9 +1411,13 @@ object CloudSyncManager {
             }
         }
 
-        // Also push via the Vercel relay: the sender's Firebase ID token authorizes
-        // the request and the relay (not this APK) holds the OneSignal REST key.
-        sendOneSignalPushNotification(recipientUids, title, body, group.id)
+        // Push via the Vercel relay only when the event actually requires someone's
+        // attention (approval flows). Routine activity stays in the in-app hub.
+        if (push) {
+            // The sender's Firebase ID token authorizes the request and the relay
+            // (not this APK) holds the OneSignal REST key.
+            sendOneSignalPushNotification(recipientUids, title, body, group.id)
+        }
     }
 
     /** Vercel serverless function that verifies the caller's Firebase ID token and

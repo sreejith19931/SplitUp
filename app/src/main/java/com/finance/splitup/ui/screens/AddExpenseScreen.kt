@@ -340,7 +340,9 @@ fun AddExpenseScreen(
                     ) {
                         Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                         Text(
-                            text = "Travel Mode: ~ $targetSymbol${String.format(java.util.Locale.US, "%.2f", converted)} ($defaultCurr)",
+                            // Currency constants embed their symbol ("EUR (€)");
+                            // show the plain code here to avoid "(EUR (€))".
+                            text = "Travel Mode: ~ $targetSymbol${String.format(java.util.Locale.US, "%.2f", converted)} (${defaultCurr.substringBefore(" ")})",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             fontWeight = FontWeight.Bold

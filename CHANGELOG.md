@@ -5,6 +5,26 @@ All notable changes to the SplitUp app will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.spec/v1.0.0.html).
 
+## [1.6-alpha] - 2026-12-04 (versionCode 20)
+
+### Added
+- **Payment detector overhaul:** German decimal amount parsing (12,50 € no longer parses as 1250), European bank/wallet app recognition (PayPal, Revolut, N26, ING, Sparkasse, DKB, Trade Republic, Klarna), German expense/income keywords, false-positive filtering (balance statements, OTP, order/shipping, promos), 90 s dedup debounce, and stable per-transaction notification IDs.
+- **Detected-payment review inbox:** detections persist on-device; new "Detected Payments" screen lists them with Review & Add / Dismiss. Payment notifications are grouped with a tappable group summary; Dashboard shows a review chip when items are pending.
+- **Detection modes:** choose "Ask me first" (review inbox) or "Auto-save" (straight to Personal expenses with a confirmation notification; falls back to the inbox if the save fails) in Security & App Protection.
+- **Due-date reminders:** daily worker reminds about subscriptions, recurring bills and income 2 days before they are due (deduplicated per item per day), including overdue nudges.
+- **Receipt scanner (German):** detects dd.mm.yyyy / dd.mm.yy / ISO / slash dates with DATUM-keyword preference and normalizes to the app format; date and Netto (before tax) fields in the verification screen; Netto/Brutto (after tax) shown on the cost-allocation screen; date pre-fills allocation and Add Expense.
+
+### Fixed
+- Tapping the collapsed payment-notification group no longer opens the app without review options.
+- Dashboard date correctness: last-month expenses with EU-format date strings (CSV imports) no longer count into "This Month"; Budget & Category Analytics card and budget alerts now follow the selected month range; CSV import normalizes European dates and amounts (1.234,56 no longer imports as 0).
+- Guest data loss on app update (cold-start sign-out wipe) and guest→account data transfer.
+- Push delivery via server-side relay (no secrets in APK); approval flows now reliably notify owners/requesters.
+- Date picker always opened on today instead of the expense's real date.
+- Pink wash restored for negative amounts across screens.
+
+### Removed
+- Sample/demo receipt paths from the scanner and receipt screens (empty states instead).
+
 ## [1.5-alpha] - 2026-11-25
 
 ### Added

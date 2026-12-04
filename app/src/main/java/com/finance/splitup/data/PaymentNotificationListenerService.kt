@@ -9,6 +9,7 @@ import android.os.Build
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import kotlinx.coroutines.launch
 import androidx.core.app.NotificationCompat
 import com.finance.splitup.MainActivity
 import com.finance.splitup.data.CategoryDetector
@@ -38,6 +39,22 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         private const val PAYMENT_GROUP = "splitup_payment_detection_group"
         private const val SUMMARY_NOTIFICATION_ID = 2001
         private const val SUMMARY_REQUEST_CODE = 20010
+
+        // How detected payments are handled: REVIEW (default) posts a
+        // "Payment Detected" notification and queues the item for the user;
+        // AUTO saves it straight to Personal expenses and posts a confirmation.
+        const val PREF_PAYMENT_MODE = "payment_detection_mode"
+        const val MODE_REVIEW = "REVIEW"
+        const val MODE_AUTO = "AUTO"
+
+        fun getDetectionMode(context: Context): String =
+            EncryptedPrefs.getPreferences(context, "splitup_prefs")
+                .getString(PREF_PAYMENT_MODE, MODE_REVIEW) ?: MODE_REVIEW
+
+        fun setDetectionMode(context: Context, mode: String) {
+            EncryptedPrefs.getPreferences(context, "splitup_prefs")
+                .edit().putString(PREF_PAYMENT_MODE, mode).apply()
+        }
 
         fun isNotificationListenerEnabled(context: Context): Boolean {
             val packageName = context.packageName
@@ -264,6 +281,11 @@ class PaymentNotificationListenerService : NotificationListenerService() {
             if (now - lastSeen < 90_000L) return
             prefs.edit().putLong("pd_last_seen_$dedupKey", now).apply()
 
+            if (getDetectionMode(applicationContext) == MODE_AUTO) {
+                autoSaveTransaction(applicationContext, detected)
+                return
+            }
+
             // Persist BEFORE posting the notification: the collapsed group
             // summary tap and even a failed notification tap must never lose
             // the detection — the review screen reads this inbox.
@@ -352,6 +374,123 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         // A tappable group summary: tapping the collapsed group in the
         // notification panel opens the review screen with all detections.
         postGroupSummary(context, "$typeText detected: $formattedPrice ($merchantTitle)", notificationManager)
+    }
+
+    /** AUTO mode: write the detected payment straight into Personal expenses
+     *  (same shape as the recurring-expense auto-log) and confirm via a
+     *  notification that deep-links to the Personal tab. */
+    private fun autoSaveTransaction(context: Context, detected: DetectedPaymentTransaction) {
+        // onNotificationPosted is not a suspend function; fire the DB write on IO.
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.SupervisorJob()).launch {
+            try {
+                val database = com.finance.splitup.data.db.AppDatabase.getDatabase(context)
+                val dateStr = com.finance.splitup.data.DateUtils.normalizeExpenseDate("Today")
+                if (detected.isIncome) {
+                    val income = com.finance.splitup.data.db.IncomeEntity(
+                        id = java.util.UUID.randomUUID().toString(),
+                        title = detected.merchantTitle,
+                        amount = detected.amount,
+                        source = detected.merchantTitle,
+                        date = dateStr,
+                        currency = detected.currency,
+                        isDirty = true
+                    )
+                    database.financeDao().insertIncome(income)
+                    database.financeDao().insertExpense(
+                        com.finance.splitup.data.db.ExpenseEntity(
+                            id = java.util.UUID.randomUUID().toString(),
+                            title = detected.merchantTitle,
+                            amount = detected.amount,
+                            category = ExpenseCategories.INCOME,
+                            date = dateStr,
+                            description = "Auto-logged from payment notification",
+                            paidBy = "You",
+                            currency = detected.currency,
+                            paymentMethod = "Direct Deposit",
+                            isDirty = true
+                        )
+                    )
+                } else {
+                    database.financeDao().insertExpense(
+                        com.finance.splitup.data.db.ExpenseEntity(
+                            id = java.util.UUID.randomUUID().toString(),
+                            title = detected.merchantTitle,
+                            amount = detected.amount,
+                            category = detected.category,
+                            date = dateStr,
+                            description = "Auto-logged from payment notification",
+                            paidBy = "You",
+                            currency = detected.currency,
+                            paymentMethod = "Auto Debit",
+                            isDirty = true
+                        )
+                    )
+                }
+                postAutoSavedNotification(
+                    context = context,
+                    amount = detected.amount,
+                    merchantTitle = detected.merchantTitle,
+                    isIncome = detected.isIncome,
+                    currency = detected.currency
+                )
+            } catch (e: Exception) {
+                android.util.Log.e("PaymentDetection", "Auto-save failed", e)
+                // Never lose the payment silently: fall back to the review inbox.
+                PendingPaymentStore.add(
+                    context,
+                    PendingPayment(
+                        id = java.util.UUID.randomUUID().toString(),
+                        title = detected.merchantTitle,
+                        amount = detected.amount,
+                        isIncome = detected.isIncome,
+                        category = detected.category,
+                        currency = detected.currency,
+                        detectedAt = System.currentTimeMillis()
+                    )
+                )
+                postReviewNotification(
+                    context = context,
+                    amount = detected.amount,
+                    merchantTitle = detected.merchantTitle,
+                    isIncome = detected.isIncome,
+                    category = detected.category,
+                    currency = detected.currency
+                )
+            }
+        }
+    }
+
+    private fun postAutoSavedNotification(
+        context: Context,
+        amount: Double,
+        merchantTitle: String,
+        isIncome: Boolean,
+        currency: String
+    ) {
+        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val typeText = if (isIncome) "Income" else "Expense"
+        val formattedPrice = "${Currencies.getSymbol(currency)}${String.format(Locale.getDefault(), "%.2f", amount)}"
+
+        val targetIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("extra_target_screen", "personal_expenses")
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            ("pd_auto_$merchantTitle$amount").hashCode(),
+            targetIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(com.finance.splitup.R.mipmap.ic_launcher_round)
+            .setContentTitle("Auto-logged $typeText ✅")
+            .setContentText("$typeText of $formattedPrice at $merchantTitle saved to your Personal expenses.")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$typeText of $formattedPrice at $merchantTitle was automatically saved to your Personal expenses."))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+        notificationManager.notify(("pd_auto_$merchantTitle$amount$isIncome").hashCode(), builder.build())
     }
 
     private fun postGroupSummary(context: Context, summaryText: String, notificationManager: NotificationManager) {

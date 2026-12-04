@@ -44,6 +44,9 @@ fun SecuritySettingsScreen(
     var pinError by remember { mutableStateOf<String?>(null) }
     var pendingBiometricEnable by remember { mutableStateOf(false) }
     var showNotificationDisclosure by remember { mutableStateOf(false) }
+    var detectionMode by remember {
+        mutableStateOf(PaymentNotificationListenerService.getDetectionMode(context))
+    }
 
     Scaffold(
         topBar = {
@@ -219,6 +222,42 @@ fun SecuritySettingsScreen(
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         Text(if (isNotificationListenerActive) "Notification Access Enabled (Tap to Manage)" else "Grant Notification Access")
+                    }
+
+                    HorizontalDivider()
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("When a payment is detected", style = SplitUpType.ItemTitleMedium)
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            SegmentedButton(
+                                selected = detectionMode == PaymentNotificationListenerService.MODE_REVIEW,
+                                onClick = {
+                                    detectionMode = PaymentNotificationListenerService.MODE_REVIEW
+                                    PaymentNotificationListenerService.setDetectionMode(context, detectionMode)
+                                },
+                                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                            ) {
+                                Text("Ask me first")
+                            }
+                            SegmentedButton(
+                                selected = detectionMode == PaymentNotificationListenerService.MODE_AUTO,
+                                onClick = {
+                                    detectionMode = PaymentNotificationListenerService.MODE_AUTO
+                                    PaymentNotificationListenerService.setDetectionMode(context, detectionMode)
+                                },
+                                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                            ) {
+                                Text("Auto-save")
+                            }
+                        }
+                        Text(
+                            text = if (detectionMode == PaymentNotificationListenerService.MODE_AUTO)
+                                "Detected payments are saved straight to your Personal expenses (with a confirmation notification). You can always edit or delete them later."
+                            else
+                                "Detected payments queue up in the review list — you decide which ones to add.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }

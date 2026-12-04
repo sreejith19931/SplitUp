@@ -80,9 +80,11 @@ fun DashboardScreen(
     onNavigateToInsights: () -> Unit = {},
     onNavigateToSubscriptions: () -> Unit = {},
     onNavigateToNotifications: () -> Unit = {},
-    onNavigateToBudgets: () -> Unit = {}
+    onNavigateToBudgets: () -> Unit = {},
+    onNavigateToPaymentReview: () -> Unit = {}
 ) {
     val expenses by viewModel.expenses.collectAsState()
+    val pendingPayments by viewModel.pendingPayments.collectAsState()
     val budgets by viewModel.budgets.collectAsState()
     val groups by viewModel.groups.collectAsState()
     val recurringExpenses by viewModel.recurringExpenses.collectAsState()
@@ -604,6 +606,19 @@ fun DashboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(horizontal = 2.dp)
                 ) {
+                    if (pendingPayments.isNotEmpty()) {
+                        item {
+                            SuggestionChip(
+                                onClick = onNavigateToPaymentReview,
+                                label = { Text("🔔 ${pendingPayments.size} detected payment${if (pendingPayments.size == 1) "" else "s"} to review", style = SplitUpType.ChipLabelMedium) },
+                                colors = SuggestionChipDefaults.suggestionChipColors(
+                                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                    labelColor = MaterialTheme.colorScheme.primary
+                                ),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                            )
+                        }
+                    }
                     if (exceededBudgetsCount > 0) {
                         item {
                             SuggestionChip(

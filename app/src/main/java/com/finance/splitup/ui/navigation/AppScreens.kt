@@ -37,6 +37,9 @@ data object DataManagementRoute : NavKey
 data object EditProfileRoute : NavKey
 
 @Serializable
+data object PaymentReviewRoute : NavKey
+
+@Serializable
 data class AddExpenseRoute(
     val expenseId: String? = null,
     val investmentId: String? = null,

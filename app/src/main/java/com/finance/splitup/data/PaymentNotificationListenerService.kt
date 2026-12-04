@@ -35,6 +35,9 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         const val EXTRA_DETECTED_CURRENCY = "EXTRA_DETECTED_CURRENCY"
 
         private const val CHANNEL_ID = "splitup_payment_detection_channel"
+        private const val PAYMENT_GROUP = "splitup_payment_detection_group"
+        private const val SUMMARY_NOTIFICATION_ID = 2001
+        private const val SUMMARY_REQUEST_CODE = 20010
 
         fun isNotificationListenerEnabled(context: Context): Boolean {
             val packageName = context.packageName
@@ -261,6 +264,22 @@ class PaymentNotificationListenerService : NotificationListenerService() {
             if (now - lastSeen < 90_000L) return
             prefs.edit().putLong("pd_last_seen_$dedupKey", now).apply()
 
+            // Persist BEFORE posting the notification: the collapsed group
+            // summary tap and even a failed notification tap must never lose
+            // the detection — the review screen reads this inbox.
+            PendingPaymentStore.add(
+                applicationContext,
+                PendingPayment(
+                    id = java.util.UUID.randomUUID().toString(),
+                    title = detected.merchantTitle,
+                    amount = detected.amount,
+                    isIncome = detected.isIncome,
+                    category = detected.category,
+                    currency = detected.currency,
+                    detectedAt = now
+                )
+            )
+
             postReviewNotification(
                 context = applicationContext,
                 amount = detected.amount,
@@ -293,14 +312,11 @@ class PaymentNotificationListenerService : NotificationListenerService() {
             notificationManager.createNotificationChannel(channel)
         }
 
+        // Route to the review inbox: reliable even for the collapsed group
+        // summary (which carries no per-item extras) and lists ALL detections.
         val targetIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(EXTRA_REVIEW_DETECTED_TRANSACTION, true)
-            putExtra(EXTRA_DETECTED_AMOUNT, amount)
-            putExtra(EXTRA_DETECTED_TITLE, merchantTitle)
-            putExtra(EXTRA_DETECTED_IS_INCOME, isIncome)
-            putExtra(EXTRA_DETECTED_CATEGORY, category)
-            putExtra(EXTRA_DETECTED_CURRENCY, currency)
+            putExtra("extra_target_screen", "payment_review")
         }
 
         val pendingIntent = PendingIntent.getActivity(
@@ -315,6 +331,8 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         val symbol = Currencies.getSymbol(currency)
         val formattedPrice = "$symbol$formattedAmount"
 
+        // Group all detections so MIUI/Android collapse them into one entry;
+        // the summary below is the tappable one for the collapsed group.
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(com.finance.splitup.R.mipmap.ic_launcher_round)
             .setLargeIcon(android.graphics.BitmapFactory.decodeResource(context.resources, com.finance.splitup.R.mipmap.ic_launcher_round))
@@ -324,10 +342,41 @@ class PaymentNotificationListenerService : NotificationListenerService() {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
+            .setGroup(PAYMENT_GROUP)
 
         // Stable ID per transaction content: distinct amounts get distinct
         // notifications; an identical re-post replaces itself instead of piling up.
         val notificationId = ("pd_review_${merchantTitle}_${amount}_$isIncome").hashCode()
         notificationManager.notify(notificationId, builder.build())
+
+        // A tappable group summary: tapping the collapsed group in the
+        // notification panel opens the review screen with all detections.
+        postGroupSummary(context, "$typeText detected: $formattedPrice ($merchantTitle)", notificationManager)
+    }
+
+    private fun postGroupSummary(context: Context, summaryText: String, notificationManager: NotificationManager) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return // pre-N: no groups
+        val targetIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("extra_target_screen", "payment_review")
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            SUMMARY_REQUEST_CODE,
+            targetIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val summary = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(com.finance.splitup.R.mipmap.ic_launcher_round)
+            .setContentTitle("SplitUp payment detections")
+            .setContentText(summaryText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(summaryText))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setGroup(PAYMENT_GROUP)
+            .setGroupSummary(true)
+            .build()
+        notificationManager.notify(SUMMARY_NOTIFICATION_ID, summary)
     }
 }

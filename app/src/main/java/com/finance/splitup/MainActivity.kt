@@ -269,6 +269,10 @@ fun SplitUpApp(
 
         com.finance.splitup.data.CloudSyncManager.startListeningForIncomingNotifications(context)
 
+        // The payment detector may have stored detections while the process was
+        // dead; a persistent ViewModel instance needs a refresh to see them.
+        viewModel.refreshPendingPayments()
+
         val currentUser = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
         if (currentUser != null) {
             try {
@@ -384,6 +388,11 @@ fun SplitUpApp(
                 "dashboard" -> {
                     backStack.clear()
                     backStack.add(DashboardRoute)
+                }
+                "payment_review" -> {
+                    // Payment-detection notification tap (including the collapsed
+                    // group summary, which carries no per-item extras).
+                    backStack.add(PaymentReviewRoute)
                 }
             }
         }
@@ -687,6 +696,9 @@ fun SplitUpApp(
                             },
                             onNavigateToNotifications = {
                                 backStack.add(NotificationsRoute)
+                            },
+                            onNavigateToPaymentReview = {
+                                backStack.add(PaymentReviewRoute)
                             },
                             onNavigateToBudgets = {
                                 backStack.add(BudgetRoute)
@@ -1027,6 +1039,31 @@ fun SplitUpApp(
                                     backStack.add(DashboardRoute)
                                     backStack.add(SettingsRoute)
                                 }
+                            }
+                        )
+                    }
+                    is com.finance.splitup.ui.navigation.PaymentReviewRoute -> NavEntry(key) {
+                        com.finance.splitup.ui.screens.PaymentReviewScreen(
+                            viewModel = viewModel,
+                            onBack = {
+                                if (backStack.size > 1) {
+                                    backStack.remove(key)
+                                } else {
+                                    backStack.clear()
+                                    backStack.add(DashboardRoute)
+                                }
+                            },
+                            onAddPayment = { payment ->
+                                viewModel.removePendingPayment(payment.id)
+                                backStack.add(
+                                    AddExpenseRoute(
+                                        initialAmount = payment.amount,
+                                        initialTitle = payment.title,
+                                        initialCategory = payment.category,
+                                        initialIsIncome = payment.isIncome,
+                                        initialCurrency = payment.currency
+                                    )
+                                )
                             }
                         )
                     }

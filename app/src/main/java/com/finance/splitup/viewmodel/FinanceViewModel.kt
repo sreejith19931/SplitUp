@@ -56,6 +56,21 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
     )
     val dismissedNotifications: StateFlow<Set<String>> = _dismissedNotifications.asStateFlow()
 
+    // Payment-detector inbox: detected payments awaiting review. The service
+    // writes through PendingPaymentStore; this flow mirrors it for the UI.
+    private val _pendingPayments = MutableStateFlow<List<com.finance.splitup.data.PendingPayment>>(
+        application?.let { com.finance.splitup.data.PendingPaymentStore.load(it) } ?: emptyList()
+    )
+    val pendingPayments: StateFlow<List<com.finance.splitup.data.PendingPayment>> = _pendingPayments.asStateFlow()
+
+    fun refreshPendingPayments() {
+        _pendingPayments.value = com.finance.splitup.data.PendingPaymentStore.load(getApplication())
+    }
+
+    fun removePendingPayment(id: String) {
+        _pendingPayments.value = com.finance.splitup.data.PendingPaymentStore.remove(getApplication(), id)
+    }
+
     fun dismissNotifications(keys: Collection<String>) {
         _dismissedNotifications.update { current ->
             val updated = current + keys

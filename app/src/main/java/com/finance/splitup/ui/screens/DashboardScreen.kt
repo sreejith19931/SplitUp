@@ -590,9 +590,12 @@ fun DashboardScreen(
             }
 
             item {
+                // Budgets are monthly: compare this month's spend, not all-time.
                 val exceededBudgetsCount = remember(expenses, budgets, viewModel.defaultCurrency) {
                     budgets.count { (cat, limit) ->
-                        val spent = expenses.filter { it.category == cat }.sumOf { Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency) }
+                        val spent = expenses.filter {
+                            it.category == cat && com.finance.splitup.data.DateUtils.matchesDateRange(it.date, it.updatedAt, "This Month")
+                        }.sumOf { Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency) }
                         spent >= limit
                     }
                 }
@@ -668,8 +671,15 @@ fun DashboardScreen(
             }
 
             item {
+                // Mirror the hero card: the analytics donut follows the selected
+                // date-range chips instead of summing all-time spend against
+                // monthly budget limits.
+                val selectedRangeForAnalytics by viewModel.selectedDashboardDateRange.collectAsState()
+                val rangeFilteredExpenses = remember(expenses, selectedRangeForAnalytics) {
+                    expenses.filter { com.finance.splitup.data.DateUtils.matchesDateRange(it.date, it.updatedAt, selectedRangeForAnalytics) }
+                }
                 BudgetAndCategoryAnalyticsCard(
-                    expenses = expenses,
+                    expenses = rangeFilteredExpenses,
                     budgets = budgets,
                     defaultCurrency = viewModel.defaultCurrency,
                     onCategoryClick = { category ->

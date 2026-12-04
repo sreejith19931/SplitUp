@@ -96,9 +96,14 @@ object CsvExportImporter {
             if (tokens.size >= 3) {
                 val title = if (tokens[1].isNotBlank()) tokens[1] else tokens[0]
                 val amountStr = tokens[2]
-                val amount = amountStr.replace(",", ".").toDoubleOrNull() ?: 0.0
+                // Handles both "1,234.56" (EN) and "1.234,56" (DE) conventions
+                val amount = PaymentNotificationListenerService.parseMonetaryAmount(amountStr.trim()) ?: 0.0
                 val category = if (tokens.size > 3 && tokens[3].isNotBlank()) tokens[3] else ExpenseCategories.OTHER
-                val date = if (tokens.size > 4 && tokens[4].isNotBlank()) tokens[4] else "Today"
+                // Normalize into the app-canonical date so range filters
+                // ("This Month" etc.) classify the expense correctly.
+                val date = if (tokens.size > 4 && tokens[4].isNotBlank()) {
+                    DateUtils.normalizeExpenseDate(tokens[4])
+                } else "Today"
                 val paidBy = if (tokens.size > 5 && tokens[5].isNotBlank()) tokens[5] else "You"
                 val currency = if (tokens.size > 6 && tokens[6].isNotBlank()) tokens[6] else Currencies.EUR
                 val paymentMethod = if (tokens.size > 7 && tokens[7].isNotBlank()) tokens[7] else "Cash"

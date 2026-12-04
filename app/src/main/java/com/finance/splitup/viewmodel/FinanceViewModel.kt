@@ -1209,8 +1209,9 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
     }
 
     fun getSpendingForCategory(category: String): Double {
+        // Budgets are monthly, so alerts compare this month's spend only.
         return expenses.value.asSequence()
-            .filter { it.category == category }
+            .filter { it.category == category && com.finance.splitup.data.DateUtils.matchesDateRange(it.date, it.updatedAt, "This Month") }
             .sumOf { Currencies.convert(it.amount, it.currency, defaultCurrency) }
     }
 

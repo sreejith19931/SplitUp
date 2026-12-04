@@ -300,6 +300,8 @@ object DateUtils {
             } catch (_: Exception) {}
         }
 
+        tryParseNumericDate(trimmed)?.let { return "${it.format(outputDateFormat)}, $extractedTime" }
+
         try {
             val shortPattern = java.time.format.DateTimeFormatter.ofPattern("MMM d", java.util.Locale.US)
             val monthDay = java.time.MonthDay.parse(trimmed.take(6).trim(), shortPattern)
@@ -310,6 +312,35 @@ object DateUtils {
         return "${now.format(outputDateFormat)}, $timeStr"
     }
 
+    /** Numeric dates seen in CSV imports and receipts: dd/MM/yyyy, dd.MM.yyyy,
+     *  dd-MM-yy(yy), optionally MM/dd/yyyy when the day can't be first.
+     *  Dot separators are always day-first (German); slash/dash prefer
+     *  day-first when unambiguous. */
+    private val numericDateRegex = Regex("""(\d{1,2})([./-])(\d{1,2})\2(\d{4}|\d{2})(?:\b.*)?""")
+
+    private fun tryParseNumericDate(trimmed: String): java.time.LocalDate? {
+        // The optional suffix allows "15.11.2026, 2:45 PM" style date+time strings.
+        val m = numericDateRegex.matchEntire(trimmed) ?: return null
+        val a = m.groupValues[1].toInt()
+        val sep = m.groupValues[2]
+        val b = m.groupValues[3].toInt()
+        val yearRaw = m.groupValues[4].toInt()
+        val year = if (yearRaw < 100) (if (yearRaw < 70) 2000 + yearRaw else 1900 + yearRaw) else yearRaw
+        val month = when {
+            sep == "." -> b                                   // dd.MM.yyyy (German)
+            a > 12 -> b                                       // day-first
+            b > 12 -> a                                       // month-first
+            else -> b                                         // ambiguous → day-first
+        }
+        val day = when {
+            sep == "." -> a
+            a > 12 -> a
+            b > 12 -> b
+            else -> a
+        }
+        return try { java.time.LocalDate.of(year, month, day) } catch (_: Exception) { null }
+    }
+
     fun parseExpenseDate(dateStr: String, updatedAt: Long = 0L): java.time.LocalDate {
         val trimmed = dateStr.trim()
         if (trimmed.isBlank()) {
@@ -317,6 +348,8 @@ object DateUtils {
                 java.time.Instant.ofEpochMilli(updatedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
             } else java.time.LocalDate.now()
         }
+
+        tryParseNumericDate(trimmed)?.let { return it }
 
         if (trimmed.startsWith("Today", ignoreCase = true)) {
             return if (updatedAt > 0L) {

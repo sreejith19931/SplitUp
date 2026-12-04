@@ -11,7 +11,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import com.finance.splitup.MainActivity
-import com.finance.splitup.ui.screens.detectCategoryFromTitle
+import com.finance.splitup.data.CategoryDetector
 import java.util.Locale
 import java.util.regex.Pattern
 
@@ -35,7 +35,6 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         const val EXTRA_DETECTED_CURRENCY = "EXTRA_DETECTED_CURRENCY"
 
         private const val CHANNEL_ID = "splitup_payment_detection_channel"
-        private const val NOTIFICATION_ID = 2002
 
         fun isNotificationListenerEnabled(context: Context): Boolean {
             val packageName = context.packageName
@@ -53,7 +52,16 @@ class PaymentNotificationListenerService : NotificationListenerService() {
                 "com.infonow.bofa",
                 "net.one97.paytm",
                 "com.phonepe.app",
-                "com.whatsapp"
+                "com.whatsapp",
+                // German / European banking & wallet apps
+                "com.paypal.android.p2pmobile",
+                "com.revolut.android",
+                "de.number26.android",
+                "com.ing.mobile",
+                "com.sparkasse",
+                "de.dkb.portalapp",
+                "de.traderepublic.app",
+                "com.klarna"
             )
             return knownPaymentPackages.any { pkg.contains(it, ignoreCase = true) }
         }
@@ -61,8 +69,8 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         fun extractMerchantName(title: String, text: String): String {
             val fullText = "$title $text".trim()
 
-            // Try to extract merchant after "at", "to", "from", "for"
-            val regex = Regex("(?i)\\b(?:at|to|from|for)\\s+([A-Za-z0-9&'\\s]{2,30}?)(?:\\s+(?:using|via|on|with|ref|id|card|wallet|gpay|paytm|app|bank)|[.,!]|$)", RegexOption.IGNORE_CASE)
+            // English (at/to/from/for) and German (bei/an/von/ueber) prepositions
+            val regex = Regex("(?i)\\b(?:at|to|from|for|bei|an|von|ueber)\\s+([A-Za-z0-9&'\\s]{2,30}?)(?:\\s+(?:using|via|on|with|ref|id|card|wallet|gpay|paytm|app|bank|karte|iban|sepa)|[.,!]|$)", RegexOption.IGNORE_CASE)
             val match = regex.find(fullText)
             if (match != null) {
                 val candidate = match.groupValues[1].trim()
@@ -72,13 +80,13 @@ class PaymentNotificationListenerService : NotificationListenerService() {
             }
 
             // Fallback: If title is not a payment app name, use title, otherwise text
-            val isGenericTitle = listOf("google wallet", "gpay", "paytm", "phonepe", "amex", "bank", "card", "wallet", "notification", "alert").any {
+            val isGenericTitle = listOf("google wallet", "gpay", "paytm", "phonepe", "amex", "bank", "card", "wallet", "notification", "alert", "banking", "sparkasse", "paypal").any {
                 title.lowercase(Locale.ROOT).contains(it)
             }
 
             val raw = if (!isGenericTitle && title.isNotBlank() && title.length < 35) title else text
             val cleaned = raw
-                .replace(Regex("(?i)payment (?:to|at|from)|spent at|debited for|paid to|charged at|received from"), "")
+                .replace(Regex("(?i)payment (?:to|at|from)|spent at|debited for|paid to|charged at|received from|abbuchung(?: an)?|kartenzahlung(?: bei)?|lastschrift(?: an)?|ueberweisung(?: an)?|danke fuer ihren einkauf bei|danke für ihren einkauf bei"), "")
                 .trim()
 
             return if (cleaned.length in 2..40) cleaned else "Detected Transaction"
@@ -102,6 +110,73 @@ class PaymentNotificationListenerService : NotificationListenerService() {
             }
         }
 
+        /** Parses a raw numeric string honoring both EN (1,234.56) and DE
+         *  (1.234,56) conventions: with both separators the last one is the
+         *  decimal; with a single separator, a group of 1-2 digits after it is
+         *  the decimal part, anything longer is a thousands separator. */
+        fun parseMonetaryAmount(rawNumber: String): Double? {
+            val cleaned = rawNumber.trim()
+            if (cleaned.isBlank()) return null
+            val hasComma = cleaned.contains(',')
+            val hasDot = cleaned.contains('.')
+            val normalized = when {
+                hasComma && hasDot ->
+                    if (cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.'))
+                        cleaned.replace(".", "").replace(',', '.')
+                    else cleaned.replace(",", "")
+                hasComma -> {
+                    val parts = cleaned.split(',')
+                    if (parts.size == 2 && parts[1].length <= 2) cleaned.replace(',', '.')
+                    else cleaned.replace(",", "")
+                }
+                hasDot -> {
+                    val parts = cleaned.split('.')
+                    if (parts.size == 2 && parts[1].length <= 2) cleaned
+                    else cleaned.replace(".", "")
+                }
+                else -> cleaned
+            }
+            return normalized.toDoubleOrNull()
+        }
+
+        private const val CURRENCY_CLASS = "([€$£₹]|INR|USD|EUR|GBP|CAD|AUD|JPY|CHF|SGD|AED|CNY)"
+
+        /** Finds the first monetary amount, currency symbol before or after the
+         *  number. Returns (amount, currencyCode) or null. */
+        fun findFirstAmount(content: String, defaultCurrency: String = Currencies.EUR): Pair<Double, String>? {
+            val symbolFirst = Pattern.compile(
+                "(?i)$CURRENCY_CLASS\\s*([0-9][0-9.,]{0,15}[0-9])", Pattern.CASE_INSENSITIVE)
+            val numberFirst = Pattern.compile(
+                "(?i)([0-9][0-9.,]{0,15}[0-9])\\s*$CURRENCY_CLASS", Pattern.CASE_INSENSITIVE)
+
+            val symMatcher = symbolFirst.matcher(content)
+            if (symMatcher.find()) {
+                val amount = parseMonetaryAmount(symMatcher.group(2) ?: "")
+                if (amount != null && amount > 0.0) {
+                    return amount to parseCurrencyFromSymbolOrCode(symMatcher.group(1) ?: "", defaultCurrency)
+                }
+            }
+            val numMatcher = numberFirst.matcher(content)
+            if (numMatcher.find()) {
+                val amount = parseMonetaryAmount(numMatcher.group(1) ?: "")
+                if (amount != null && amount > 0.0) {
+                    return amount to parseCurrencyFromSymbolOrCode(numMatcher.group(2) ?: "", defaultCurrency)
+                }
+            }
+            return null
+        }
+
+        // Notifications that mention these are informational (balance, OTP,
+        // shipping updates, promos) — never a spendable/income event.
+        private val falsePositiveKeywords = listOf(
+            "otp", "verification", "one-time", "balance", "statement",
+            "available", "order", "shipped", "delivery", "coupon", "promo",
+            "you won", "jackpot", "lottery", "login", "signed in", "new sign-in",
+            "added to cart", "wishlist", "invoice available", "draft",
+            // German balance/statement phrasing ("Guthaben erhalten" = income stays allowed)
+            "kontostand", "guthaben beträgt", "neues guthaben", "beträgt", "kontoauszug"
+        )
+
         fun parseNotification(
             title: String,
             text: String,
@@ -114,63 +189,35 @@ class PaymentNotificationListenerService : NotificationListenerService() {
             val fullContent = "$title $text $bigText".trim()
             if (fullContent.isBlank()) return null
 
-            // Regex pattern to extract monetary amounts e.g., $45.20, USD 45, INR 500, €12.50, £9.99
-            val amountPattern = Pattern.compile("([$₹€£]|INR|USD|EUR|GBP|CAD|AUD|JPY|CHF|SGD|AED|CNY)\\s*([0-9,]+(?:\\.[0-9]{1,2})?)", Pattern.CASE_INSENSITIVE)
-            val matcher = amountPattern.matcher(fullContent)
+            val (detectedAmount, detectedCurrency) = findFirstAmount(fullContent, defaultCurrency)
+                ?: return null
 
-            var detectedAmount: Double? = null
-            var detectedCurrency: String? = null
+            val lowerContent = fullContent.lowercase(Locale.ROOT)
+            if (falsePositiveKeywords.any { lowerContent.contains(it) }) return null
 
-            if (matcher.find()) {
-                val rawCurr = matcher.group(1)
-                val rawNum = matcher.group(2)?.replace(",", "")
-                detectedAmount = rawNum?.toDoubleOrNull()
-                if (rawCurr != null) {
-                    detectedCurrency = parseCurrencyFromSymbolOrCode(rawCurr, defaultCurrency)
-                }
-            }
+            val expenseKeywords = listOf(
+                "spent", "paid", "debited", "charged", "purchase", "withdrawn", "payment of", "sent",
+                "abgebucht", "gezahlt", "bezahlt", "kartenzahlung", "lastschrift", "abbuchung", "zahlung über", "verbindlich"
+            )
+            val incomeKeywords = listOf(
+                "received", "credited", "refund", "deposit", "erhalten", "gutgeschrieben", "erstattet", "guthaben", "eingegangen"
+            )
 
-            // Alternative regex if currency symbol is after amount e.g. 45.20 USD or 12.50 €
-            if (detectedAmount == null) {
-                val altPattern = Pattern.compile("([0-9,]+(?:\\.[0-9]{1,2})?)\\s*([$₹€£]|INR|USD|EUR|GBP|CAD|AUD|JPY|CHF|SGD|AED|CNY)", Pattern.CASE_INSENSITIVE)
-                val altMatcher = altPattern.matcher(fullContent)
-                if (altMatcher.find()) {
-                    val rawNum = altMatcher.group(1)?.replace(",", "")
-                    val rawCurr = altMatcher.group(2)
-                    detectedAmount = rawNum?.toDoubleOrNull()
-                    if (rawCurr != null) {
-                        detectedCurrency = parseCurrencyFromSymbolOrCode(rawCurr, defaultCurrency)
-                    }
-                }
-            }
+            val isExpense = expenseKeywords.any { lowerContent.contains(it) }
+            val isIncome = incomeKeywords.any { lowerContent.contains(it) }
 
-            if (detectedCurrency == null) {
-                detectedCurrency = parseCurrencyFromSymbolOrCode(fullContent, defaultCurrency)
-            }
+            if (isExpense || isIncome || isPaymentApp(packageName)) {
+                val transactionIsIncome = isIncome && !isExpense
+                val merchantName = extractMerchantName(title, text)
+                val category = CategoryDetector.detectCategoryFromTitle(merchantName)
 
-            // Only proceed if a valid transaction amount was parsed
-            if (detectedAmount != null && detectedAmount > 0) {
-                val lowerContent = fullContent.lowercase(Locale.ROOT)
-
-                val expenseKeywords = listOf("spent", "paid", "debited", "charged", "purchase", "sent", "withdrawn", "payment of")
-                val incomeKeywords = listOf("received", "credited", "refund", "deposit", "added", "got")
-
-                val isExpense = expenseKeywords.any { lowerContent.contains(it) }
-                val isIncome = incomeKeywords.any { lowerContent.contains(it) }
-
-                if (isExpense || isIncome || isPaymentApp(packageName)) {
-                    val transactionIsIncome = isIncome && !isExpense
-                    val merchantName = extractMerchantName(title, text)
-                    val category = detectCategoryFromTitle(merchantName)
-
-                    return DetectedPaymentTransaction(
-                        amount = detectedAmount,
-                        merchantTitle = merchantName,
-                        isIncome = transactionIsIncome,
-                        category = category,
-                        currency = detectedCurrency
-                    )
-                }
+                return DetectedPaymentTransaction(
+                    amount = detectedAmount,
+                    merchantTitle = merchantName,
+                    isIncome = transactionIsIncome,
+                    category = category,
+                    currency = detectedCurrency
+                )
             }
             return null
         }
@@ -179,14 +226,21 @@ class PaymentNotificationListenerService : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
         val packageName = sbn.packageName ?: return
+        val notification = sbn.notification ?: return
 
-        val extras = sbn.notification?.extras ?: return
+        // Skip ongoing (progress/charging bars) and grouped-summary shells:
+        // their text is noise, not a payment event.
+        if (notification.flags and android.app.Notification.FLAG_ONGOING_EVENT != 0) return
+        if (notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY != 0) return
+        if (sbn.isOngoing) return
+
+        val extras = notification.extras ?: return
         val title = extras.getCharSequence("android.title")?.toString() ?: ""
         val text = extras.getCharSequence("android.text")?.toString() ?: ""
         val bigText = extras.getCharSequence("android.bigText")?.toString() ?: ""
 
-        val userDefaultCurrency = EncryptedPrefs.getPreferences(applicationContext, "splitup_prefs")
-            .getString("default_currency", Currencies.EUR) ?: Currencies.EUR
+        val prefs = EncryptedPrefs.getPreferences(applicationContext, "splitup_prefs")
+        val userDefaultCurrency = prefs.getString("default_currency", Currencies.EUR) ?: Currencies.EUR
 
         val detected = parseNotification(
             title = title,
@@ -198,6 +252,15 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         )
 
         if (detected != null) {
+            // Debounce: notification apps often repost the same event within
+            // seconds (update, group re-post). Suppress identical detections
+            // within a 90-second window so the user never sees duplicates.
+            val dedupKey = "${packageName}|${detected.amount}|${detected.isIncome}|${detected.merchantTitle}"
+            val now = System.currentTimeMillis()
+            val lastSeen = prefs.getLong("pd_last_seen_$dedupKey", 0L)
+            if (now - lastSeen < 90_000L) return
+            prefs.edit().putLong("pd_last_seen_$dedupKey", now).apply()
+
             postReviewNotification(
                 context = applicationContext,
                 amount = detected.amount,
@@ -262,6 +325,9 @@ class PaymentNotificationListenerService : NotificationListenerService() {
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
 
-        notificationManager.notify(NOTIFICATION_ID + (amount * 100).toInt() % 1000, builder.build())
+        // Stable ID per transaction content: distinct amounts get distinct
+        // notifications; an identical re-post replaces itself instead of piling up.
+        val notificationId = ("pd_review_${merchantTitle}_${amount}_$isIncome").hashCode()
+        notificationManager.notify(notificationId, builder.build())
     }
 }

@@ -254,6 +254,18 @@ fun SplitUpApp(
             recurringWork
         )
 
+        // Catch-up check when the app opens: if the daily job was skipped by an
+        // aggressive OEM task killer (MIUI), the user still gets today's
+        // due-date reminders. Reminders are deduped per item per day in prefs.
+        val startupRecurringCheck = androidx.work.OneTimeWorkRequestBuilder<com.finance.splitup.data.RecurringExpenseWorker>()
+            .setConstraints(constraints)
+            .build()
+        androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(
+            "SplitUpRecurringExpenseStartupCheck",
+            androidx.work.ExistingWorkPolicy.KEEP,
+            startupRecurringCheck
+        )
+
         val syncConstraints = androidx.work.Constraints.Builder()
             .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
             .build()

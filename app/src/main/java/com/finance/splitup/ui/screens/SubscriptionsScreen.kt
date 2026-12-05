@@ -200,7 +200,7 @@ fun SubscriptionsScreen(
             existingItem = editingSubscription,
             defaultCurrency = viewModel.defaultCurrency,
             onDismiss = { showAddDialog = false; editingSubscription = null },
-            onConfirm = { title, amount, category, frequency, nextDueDate, _ ->
+            onConfirm = { title, amount, category, frequency, nextDueDate, autoAdd ->
                 if (editingSubscription != null) {
                     viewModel.upsertRecurringExpense(
                         id = editingSubscription!!.id,
@@ -210,7 +210,8 @@ fun SubscriptionsScreen(
                         frequency = frequency,
                         nextDueDate = nextDueDate,
                         currency = viewModel.defaultCurrency,
-                        isIncome = false
+                        isIncome = false,
+                        autoAdd = autoAdd
                     )
                     UiMessage.show("Updated '$title'!")
                 } else {
@@ -221,7 +222,8 @@ fun SubscriptionsScreen(
                         frequency = frequency,
                         nextDueDate = nextDueDate,
                         currency = viewModel.defaultCurrency,
-                        isIncome = false
+                        isIncome = false,
+                        autoAdd = autoAdd
                     )
                     UiMessage.show("Added '$title' to subscriptions!")
                 }
@@ -332,6 +334,9 @@ fun AddSubscriptionDialog(
     var amountText by remember { mutableStateOf(existingItem?.amount?.let { formatInputNumber(it) } ?: "") }
     var category by remember { mutableStateOf(existingItem?.category?.ifBlank { ExpenseCategories.BILLS } ?: ExpenseCategories.BILLS) }
     var frequency by remember { mutableStateOf(existingItem?.frequency ?: "Monthly") }
+    // Consent-based: auto-logging entries must be an explicit user choice,
+    // never a silent default.
+    var autoAdd by remember { mutableStateOf(existingItem?.autoAdd ?: false) }
     var expandedCategoryDropdown by remember { mutableStateOf(false) }
 
     val todayMillis = remember {
@@ -470,6 +475,21 @@ fun AddSubscriptionDialog(
                             .clickable { showDatePicker = true }
                     )
                 }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Auto-log when due", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Off: you get a reminder instead and log it manually.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = autoAdd, onCheckedChange = { autoAdd = it })
+                }
             }
         },
         confirmButton = {
@@ -477,7 +497,7 @@ fun AddSubscriptionDialog(
                 onClick = {
                     val amt = amountText.parseAmount()
                     if (title.isNotBlank() && amt > 0.0) {
-                        onConfirm(title, amt, category, frequency, formattedDueDate, true)
+                        onConfirm(title, amt, category, frequency, formattedDueDate, autoAdd)
                     }
                 },
                 enabled = title.isNotBlank() && amountText.parseAmount() > 0.0,

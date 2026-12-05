@@ -709,7 +709,8 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         frequency: String,
         nextDueDate: String,
         currency: String = defaultCurrency,
-        isIncome: Boolean = false
+        isIncome: Boolean = false,
+        autoAdd: Boolean = false
     ) {
         val recurring = com.finance.splitup.data.db.RecurringExpenseEntity(
             id = id ?: java.util.UUID.randomUUID().toString(),
@@ -719,7 +720,8 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             frequency = frequency,
             nextDueDate = nextDueDate.ifBlank { "Next Month" },
             currency = currency,
-            isIncome = isIncome
+            isIncome = isIncome,
+            autoAdd = autoAdd
         )
         if (repository != null) {
             viewModelScope.launch {
@@ -732,8 +734,8 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         }
     }
 
-    fun addRecurringExpense(title: String, amount: Double, category: String, frequency: String, nextDueDate: String, currency: String = defaultCurrency, isIncome: Boolean = false) {
-        upsertRecurringExpense(null, title, amount, category, frequency, nextDueDate, currency, isIncome)
+    fun addRecurringExpense(title: String, amount: Double, category: String, frequency: String, nextDueDate: String, currency: String = defaultCurrency, isIncome: Boolean = false, autoAdd: Boolean = false) {
+        upsertRecurringExpense(null, title, amount, category, frequency, nextDueDate, currency, isIncome, autoAdd)
     }
 
     /**
@@ -776,7 +778,8 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             frequency = item.frequency,
             nextDueDate = formatted,
             currency = item.currency,
-            isIncome = item.isIncome
+            isIncome = item.isIncome,
+            autoAdd = item.autoAdd
         )
     }
 

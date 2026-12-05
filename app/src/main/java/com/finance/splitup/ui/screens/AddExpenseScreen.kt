@@ -386,14 +386,46 @@ fun AddExpenseScreen(
                     }
                 }
 
-                OutlinedTextField(
-                    value = brokerOrPlatform,
-                    onValueChange = { brokerOrPlatform = it },
-                    label = { Text("Broker / Platform (e.g. Robinhood, Fidelity, Binance)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    singleLine = true
-                )
+                var expandedBrokerDropdown by remember { mutableStateOf(false) }
+                val brokerSuggestions = remember(brokerOrPlatform) {
+                    com.finance.splitup.data.InvestmentBrokers.suggestions(brokerOrPlatform, limit = 6)
+                }
+                ExposedDropdownMenuBox(
+                    expanded = expandedBrokerDropdown && brokerSuggestions.isNotEmpty(),
+                    onExpandedChange = { expandedBrokerDropdown = it }
+                ) {
+                    OutlinedTextField(
+                        value = brokerOrPlatform,
+                        onValueChange = {
+                            brokerOrPlatform = it
+                            expandedBrokerDropdown = true
+                        },
+                        label = { Text("Broker / Platform") },
+                        supportingText = { Text("Zerodha, Groww, Trade Republic, Scalable Capital, Robinhood, Binance…") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, true),
+                        shape = RoundedCornerShape(12.dp),
+                        singleLine = true,
+                        trailingIcon = {
+                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedBrokerDropdown)
+                        }
+                    )
+                    ExposedDropdownMenu(
+                        expanded = expandedBrokerDropdown && brokerSuggestions.isNotEmpty(),
+                        onDismissRequest = { expandedBrokerDropdown = false }
+                    ) {
+                        brokerSuggestions.forEach { broker ->
+                            DropdownMenuItem(
+                                text = { Text(broker) },
+                                onClick = {
+                                    brokerOrPlatform = broker
+                                    expandedBrokerDropdown = false
+                                }
+                            )
+                        }
+                    }
+                }
 
                 Column(
                     modifier = Modifier.fillMaxWidth(),

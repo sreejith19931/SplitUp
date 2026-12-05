@@ -89,27 +89,51 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         fun extractMerchantName(title: String, text: String): String {
             val fullText = "$title $text".trim()
 
-            // English (at/to/from/for) and German (bei/an/von/ueber) prepositions
-            val regex = Regex("(?i)\\b(?:at|to|from|for|bei|an|von|ueber)\\s+([A-Za-z0-9&'\\s]{2,30}?)(?:\\s+(?:using|via|on|with|ref|id|card|wallet|gpay|paytm|app|bank|karte|iban|sepa)|[.,!]|$)", RegexOption.IGNORE_CASE)
-            val match = regex.find(fullText)
-            if (match != null) {
-                val candidate = match.groupValues[1].trim()
-                if (candidate.isNotBlank() && !candidate.equals("you", ignoreCase = true) && candidate.length in 2..35) {
-                    return candidate
-                }
+            /** Normalizes a raw merchant candidate: cuts date/time/amount/IBAN
+             *  tails, drops legal suffixes, caps the word count, sanity-checks. */
+            fun tidy(candidate: String): String? {
+                var c = candidate
+                    .replace(Regex("(?i)\\b(?:GmbH|Gmbh|AG|S\\.?A\\.?R\\.?L\\.?|Ltd|LLC|Inc|Co\\.?\\s?KG)\\b.*$"), "")
+                    .replace(Regex("(?i)\\b(?:am|on)\\s+\\d{1,2}[.,/]\\d{1,2}(?:[.,/]\\d{2,4})?\\b.*$"), "")
+                    .replace(Regex("(?i)\\b(?:um|at)\\s+\\d{1,2}:\\d{2}\\b.*$"), "")
+                    .replace(Regex("\\b\\d{1,3}(?:[.,]\\d{3})*(?:[.,]\\d{2})?\\s*(?:eur|euro|usd|gbp|inr|€|\\$|£)\\b.*$"), "")
+                    .replace(Regex("(?i)\\b(?:iban|sepa|ref|id|karte|card|wallet|gpay|paytm|app|bank)\\b.*$"), "")
+                    .replace(Regex("[,;:!|·•/\\-–\\s]+$"), "")
+                    .replace(Regex("^[,;:!|·•/\\-–\\s]+"), "")
+                    .trim()
+                // Merchants are almost never more than three words.
+                val words = c.split(Regex("\\s+"))
+                if (words.size > 3) c = words.take(3).joinToString(" ")
+                val valid = c.length in 2..35 &&
+                    !c.equals("you", ignoreCase = true) &&
+                    !Regex("^\\d+$").matches(c)
+                return c.takeIf { valid && it.isNotBlank() }
             }
 
+            // 1) Explicit prepositions: paid TO/AT/FOR X, German bei/an/von/ueber
+            val prep = Regex("(?i)\\b(?:at|to|from|for|bei|an|von|ueber)\\s+([A-Za-z0-9&'\\s]{2,35}?)(?:\\s+(?:using|via|on|with|ref|id|card|wallet|gpay|paytm|app|bank|karte|iban|sepa)|[.,!]|$)", RegexOption.IGNORE_CASE)
+            prep.find(fullText)?.let { tidy(it.groupValues[1])?.let { m -> return m } }
+
+            // 2) Verb-led: "You paid Amazon 45.90", "bezahlt REWE 12,50"
+            val verbLed = Regex("(?i)\\b(?:paid|bezahlt|spent|charged)\\s+(?:at|bei|an|to)?\\s*([A-Za-z][A-Za-z0-9&.'\\-]*(?:\\s+[A-Za-z][A-Za-z0-9&.'\\-]*){0,2})")
+            verbLed.find(fullText)?.let { tidy(it.groupValues[1])?.let { m -> return m } }
+
+            // 3) Merchant named AFTER the amount, typical German bank pushes:
+            //    "Kartenzahlung 12,50 EUR REWE Markt GmbH", "PayPal: 12,50 EUR an Amazon"
+            val afterAmount = Regex("(?i)(?:[€$£]?\\s*\\d[\\d.,]*\\s*(?:eur|usd|gbp|inr)?)[,;:]?\\s+(?:an|bei|at|to)?\\s*(?:(?!eur\\b|usd\\b|gbp\\b|inr\\b|euro\\b)([A-Za-z][A-Za-z0-9&.'\\-]*(?:\\s+(?![Ee]ur\\b)[A-Za-z][A-Za-z0-9&.'\\-]*){0,2}))")
+            afterAmount.find(fullText)?.let { tidy(it.groupValues[1])?.let { m -> return m } }
+
             // Fallback: If title is not a payment app name, use title, otherwise text
-            val isGenericTitle = listOf("google wallet", "gpay", "paytm", "phonepe", "amex", "bank", "card", "wallet", "notification", "alert", "banking", "sparkasse", "paypal").any {
+            val isGenericTitle = listOf("google wallet", "gpay", "paytm", "phonepe", "amex", "bank", "card", "wallet", "notification", "alert", "banking", "sparkasse", "paypal", "revolut", "n26", "dkb", "klarna", "trade republic").any {
                 title.lowercase(Locale.ROOT).contains(it)
             }
 
             val raw = if (!isGenericTitle && title.isNotBlank() && title.length < 35) title else text
             val cleaned = raw
-                .replace(Regex("(?i)payment (?:to|at|from)|spent at|debited for|paid to|charged at|received from|abbuchung(?: an)?|kartenzahlung(?: bei)?|lastschrift(?: an)?|ueberweisung(?: an)?|danke fuer ihren einkauf bei|danke für ihren einkauf bei"), "")
+                .replace(Regex("(?i)payment (?:to|at|from)|spent at|debited for|paid to|paid|charged at|received from|abbuchung(?: an| ueber| über)?|kartenzahlung(?: bei| ueber| über)?|lastschrift(?: an)?|ueberweisung(?: an)?|überweisung(?: an)?|danke fuer ihren einkauf bei|danke für ihren einkauf bei"), "")
                 .trim()
 
-            return if (cleaned.length in 2..40) cleaned else "Detected Transaction"
+            return tidy(cleaned) ?: "Detected Transaction"
         }
 
         fun parseCurrencyFromSymbolOrCode(raw: String, defaultCurrency: String = Currencies.EUR): String {

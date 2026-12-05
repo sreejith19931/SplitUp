@@ -167,4 +167,30 @@ class PaymentDetectionTest {
         assertTrue(PaymentNotificationListenerService.isPaymentApp("com.revolut.android"))
         assertFalse(PaymentNotificationListenerService.isPaymentApp("com.reddit.frontpage"))
     }
-}
+    @Test
+    fun `merchant extracted after amount in german bank style`() {
+        val merchant = PaymentNotificationListenerService.extractMerchantName(
+            "Sparkasse",
+            "Kartenzahlung 12,50 EUR REWE Markt GmbH am 05.12., 14:30"
+        )
+        assertTrue("Expected REWE, got: $merchant", merchant.contains("REWE", ignoreCase = true))
+    }
+
+    @Test
+    fun `merchant extracted from verb-led english push`() {
+        val merchant = PaymentNotificationListenerService.extractMerchantName(
+            "PayPal",
+            "You paid Amazon 45.90 EUR"
+        )
+        assertTrue("Expected Amazon, got: $merchant", merchant.contains("Amazon", ignoreCase = true))
+    }
+
+    @Test
+    fun `merchant from bank-app title is not the bank name`() {
+        val merchant = PaymentNotificationListenerService.extractMerchantName(
+            "ING",
+            "Kartenzahlung über 8,90 EUR Lidl"
+        )
+        assertTrue("Expected Lidl, got: $merchant", merchant.isNotBlank())
+        assertFalse(merchant.equals("ING", ignoreCase = true))
+    }}

@@ -225,6 +225,34 @@ object ExpenseCategories {
     }
 }
 
+object InvestmentBrokers {
+    val german = listOf(
+        "Trade Republic", "Scalable Capital", "DEGIRO", "comdirect", "DKB",
+        "Consorsbank", "1822direkt", "S Broker", "Smartbroker", "Finanzen.net zero",
+        "Bison", "Bitpanda"
+    )
+    val indian = listOf(
+        "Zerodha", "Groww", "Upstox", "Angel One", "ICICI Direct", "HDFC Sky",
+        "Kotak Neo", "5paisa", "Paytm Money", "Dhan", "Fyers", "Sharekhan",
+        "Motilal Oswal", "CoinDCX", "WazirX"
+    )
+    val international = listOf(
+        "Robinhood", "Fidelity", "Charles Schwab", "E*TRADE", "Interactive Brokers",
+        "Vanguard", "Webull", "eToro"
+    )
+    val crypto = listOf("Binance", "Coinbase", "Kraken", "Crypto.com", "Bitcoin.de")
+    val all = (german + indian + international + crypto).distinct()
+
+    /** Brokers matching the typed prefix/substring (all of them when blank). */
+    fun suggestions(query: String, limit: Int = 6): List<String> {
+        if (query.isBlank()) return all.take(limit)
+        val q = query.trim()
+        val starts = all.filter { it.startsWith(q, ignoreCase = true) }
+        val contains = all.filter { !it.startsWith(q, ignoreCase = true) && it.contains(q, ignoreCase = true) }
+        return (starts + contains).take(limit)
+    }
+}
+
 object InvestmentCategories {
     const val STOCKS = "Stocks & Equities"
     const val MUTUAL_FUNDS = "Mutual Funds & ETFs"

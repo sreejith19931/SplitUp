@@ -58,6 +58,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Side-by-side installs: debug QA builds never clash with the
+            // Play-signed release on the same device.
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

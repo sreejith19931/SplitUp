@@ -152,7 +152,7 @@ fun EditGroupDetailsDialog(
             Button(onClick = {
                 if (editGroupName.isNotBlank()) {
                     val membersList = editMembersInput.split(",").map { it.trim() }.filter { it.isNotBlank() }
-                    viewModel.updateGroup(group.id, editGroupName, editGroupType, membersList, requireApproval = editRequireApproval)
+                    viewModel.updateGroup(group.id, editGroupName.trim(), editGroupType, membersList, requireApproval = editRequireApproval)
                     onDismiss()
                 }
             }) {

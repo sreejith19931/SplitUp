@@ -5,6 +5,14 @@ All notable changes to the SplitUp app will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.spec/v1.0.0.html).
 
+## [1.6.1-alpha] - 2026-12-05 (device QA fixes)
+
+### Fixed
+- Subscription "Mark Paid" now advances the next due date (Monthly/Weekly/Yearly, skipping missed cycles) so a paid bill stops reminding immediately.
+- Date picker opens on the field's real date for UTC+ time zones (Material3 expects UTC-midnight millis; CET showed the previous day).
+- Dashboard summary card pages are reachable via tappable indicator dots (swipe inside the nested scroll hierarchy was unreliable on some devices).
+- Group names are trimmed on create/edit (no more trailing spaces in dialogs and notifications).
+
 ## [1.6-alpha] - 2026-12-04 (versionCode 20)
 
 ### Added

@@ -575,14 +575,27 @@ fun DashboardScreen(
                                     targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.35f),
                                     label = "dotColor"
                                 )
+                                // Swipe can be unreliable inside the nested scroll
+                                // hierarchy on some devices, so the dots are tappable too
+                                // (24dp hit area around the 6dp visual).
                                 Box(
                                     modifier = Modifier
                                         .padding(horizontal = 3.dp)
-                                        .height(6.dp)
-                                        .width(dotWidth)
-                                        .clip(CircleShape)
-                                        .background(dotColor)
-                                )
+                                        .size(width = 24.dp, height = 24.dp)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) { coroutineScope.launch { pagerState.animateScrollToPage(index) } },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .height(6.dp)
+                                            .width(dotWidth)
+                                            .clip(CircleShape)
+                                            .background(dotColor)
+                                    )
+                                }
                             }
                         }
                     }

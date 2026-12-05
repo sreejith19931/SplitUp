@@ -182,16 +182,7 @@ fun SubscriptionsScreen(
                         defaultCurrency = viewModel.defaultCurrency,
                         onClick = { editingSubscription = item },
                         onLogExpense = {
-                            viewModel.addExpense(
-                                title = item.title,
-                                amount = item.amount,
-                                category = item.category.ifBlank { ExpenseCategories.BILLS },
-                                date = "Today",
-                                description = "Recurring Subscription (${item.frequency})",
-                                paidBy = "You",
-                                currency = item.currency,
-                                paymentMethod = "Debit Card"
-                            )
+                            viewModel.markSubscriptionPaid(item)
                             UiMessage.show("Logged '${item.title}' as personal expense!")
                         },
                         onDelete = {

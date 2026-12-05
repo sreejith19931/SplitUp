@@ -501,7 +501,7 @@ fun CreateGroupScreen(
                         errorMessage = "Please enter a group name."
                     } else {
                         val newGroupId = viewModel.addGroup(
-                            name = groupName,
+                            name = groupName.trim(),
                             type = groupType,
                             members = listOf("You"),
                             pendingMembers = selectedMembers,

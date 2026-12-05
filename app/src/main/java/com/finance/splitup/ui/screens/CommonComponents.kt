@@ -398,8 +398,10 @@ fun DatePickerFieldToModal(
             // Use the shared parser (handles "Today", "MMM dd, yyyy, h:mm a", etc.)
             // so the calendar opens on the receipt/expense's real date.
             try {
+                // Material3 DatePickerState expects UTC-midnight millis; using the
+                // system zone shifted the opening day one back for positive offsets (CET).
                 com.finance.splitup.data.DateUtils.parseExpenseDate(selectedDateText)
-                    .atStartOfDay(java.time.ZoneId.systemDefault())
+                    .atStartOfDay(java.time.ZoneOffset.UTC)
                     .toInstant()
                     .toEpochMilli()
             } catch (_: Exception) {

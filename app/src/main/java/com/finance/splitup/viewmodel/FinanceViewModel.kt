@@ -736,6 +736,50 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         upsertRecurringExpense(null, title, amount, category, frequency, nextDueDate, currency, isIncome)
     }
 
+    /**
+     * Logs a subscription payment and advances its due date so a paid bill stops
+     * reminding immediately (previously only the auto-add worker advanced dates).
+     */
+    fun markSubscriptionPaid(item: com.finance.splitup.data.db.RecurringExpenseEntity) {
+        addExpense(
+            title = item.title,
+            amount = item.amount,
+            category = item.category.ifBlank { ExpenseCategories.BILLS },
+            date = "Today",
+            description = "Recurring Subscription (${item.frequency})",
+            paidBy = "You",
+            currency = item.currency,
+            paymentMethod = "Debit Card"
+        )
+        val frequency = item.frequency.lowercase(java.util.Locale.US)
+        var next = com.finance.splitup.data.DateUtils.parseExpenseDate(item.nextDueDate)
+        var advanced = when (frequency) {
+            "weekly" -> next.plusWeeks(1)
+            "yearly" -> next.plusYears(1)
+            else -> next.plusMonths(1)
+        }
+        val today = java.time.LocalDate.now()
+        // Skip missed cycles so a long-overdue item doesn't keep firing reminders.
+        while (advanced.isBefore(today)) {
+            advanced = when (frequency) {
+                "weekly" -> advanced.plusWeeks(1)
+                "yearly" -> advanced.plusYears(1)
+                else -> advanced.plusMonths(1)
+            }
+        }
+        val formatted = advanced.format(java.time.format.DateTimeFormatter.ofPattern("MMM dd, yyyy", java.util.Locale.US))
+        upsertRecurringExpense(
+            id = item.id,
+            title = item.title,
+            amount = item.amount,
+            category = item.category,
+            frequency = item.frequency,
+            nextDueDate = formatted,
+            currency = item.currency,
+            isIncome = item.isIncome
+        )
+    }
+
     fun deleteRecurringExpense(id: String) {
         if (repository != null) {
             viewModelScope.launch {

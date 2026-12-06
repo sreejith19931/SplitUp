@@ -47,7 +47,8 @@ data class AddExpenseRoute(
     val initialTitle: String? = null,
     val initialCategory: String? = null,
     val initialIsIncome: Boolean = false,
-    val initialCurrency: String? = null
+    val initialCurrency: String? = null,
+    val pendingPaymentId: String? = null
 ) : NavKey
 
 @Serializable

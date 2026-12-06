@@ -1066,14 +1066,17 @@ fun SplitUpApp(
                                 }
                             },
                             onAddPayment = { payment ->
-                                viewModel.removePendingPayment(payment.id)
+                                // Keep the detection in the inbox while the form is
+                                // open — it is removed only after the expense is
+                                // saved, so abandoning the form keeps it reviewable.
                                 backStack.add(
                                     AddExpenseRoute(
                                         initialAmount = payment.amount,
                                         initialTitle = payment.title,
                                         initialCategory = payment.category,
                                         initialIsIncome = payment.isIncome,
-                                        initialCurrency = payment.currency
+                                        initialCurrency = payment.currency,
+                                        pendingPaymentId = payment.id
                                     )
                                 )
                             }
@@ -1087,6 +1090,7 @@ fun SplitUpApp(
                             initialCategory = key.initialCategory,
                             initialIsIncome = key.initialIsIncome,
                             initialCurrency = key.initialCurrency,
+                            pendingPaymentId = key.pendingPaymentId,
                             viewModel = viewModel,
                             onBack = {
                                 if (backStack.size > 1) {

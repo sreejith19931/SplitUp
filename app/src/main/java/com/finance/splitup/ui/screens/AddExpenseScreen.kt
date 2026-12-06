@@ -40,6 +40,7 @@ fun AddExpenseScreen(
     initialCategory: String? = null,
     initialIsIncome: Boolean = false,
     initialCurrency: String? = null,
+    pendingPaymentId: String? = null,
     viewModel: FinanceViewModel,
     onBack: () -> Unit,
     onNavigateToScanner: () -> Unit = {}
@@ -871,6 +872,10 @@ fun AddExpenseScreen(
                             }
                         }
                         viewModel.currentExtractedReceipt = null
+                        // Remove the source detection only after the expense is
+                        // actually saved — abandoning the form must keep it in the
+                        // review inbox so it can be continued later.
+                        pendingPaymentId?.let { viewModel.removePendingPayment(it) }
                         onBack()
                     }
                 },

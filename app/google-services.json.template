@@ -17,6 +17,19 @@
           "current_key": "YOUR_FIREBASE_API_KEY"
         }
       ]
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "YOUR_DEBUG_MOBILE_SDK_APP_ID",
+        "android_client_info": {
+          "package_name": "com.finance.splitup.debug"
+        }
+      },
+      "api_key": [
+        {
+          "current_key": "YOUR_FIREBASE_API_KEY"
+        }
+      ]
     }
   ],
   "configuration_version": "1"

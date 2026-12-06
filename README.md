@@ -5,20 +5,22 @@
 [![Android](https://img.shields.io/badge/Platform-Android-3DDC84?style=flat&logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0+-7f52ff?style=flat&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack_Compose-UI-4285F4?style=flat&logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
-[![Version](https://img.shields.io/badge/Version-1.4--alpha-blue.svg)](https://github.com/sreejith19931/SplitUp/releases)
+[![Version](https://img.shields.io/badge/Version-1.6.1-alpha-blue.svg)](https://github.com/sreejith19931/SplitUp/releases)
 [![Website](https://img.shields.io/badge/Website-splitupfin.vercel.app-000000?style=flat&logo=vercel)](https://splitupfin.vercel.app)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 ---
 
-## ⚡ What's New in v1.4 (Alpha)
+## ⚡ What's New in v1.6.1-alpha
 
-- **Actionable Push Notifications:** Inline Approve/Decline actions, 4 dedicated notification channels, and deep-link routing straight to target screens.
-- **Group Governance & Owner Approvals:** Creator-only approval workflow for unowned group expense edits and deletions.
-- **Full-Screen Notifications Hub:** Replaced legacy notification sheets with a dedicated screen and smooth transitions.
-- **Smart Budgets & AI OCR Enhancements:** Category spending limits, mid-month pacing forecasts, and receipt scanning for discounts/coupons.
-- **Security & Offline Sync:** Configurable biometric lock timeout, real-time offline sync badge, and multi-user cloud persistence.
-- **Interactive Demo Tour:** Guided walkthrough across Dashboard, Quick Actions, Personal Expenses, Groups, and Settings.
+- Approval request cards (notification hub + group detail) show the exact requested change as a field-by-field diff (title, amount, paid-by, date, split, category) instead of a generic summary.
+- PayPal / Venmo / Revolut payments open the payer's payment app directly when the payee hasn't set a handle (Play Store → website fallbacks); the settlement is still recorded and the payee is notified.
+- Expense owner (payer) or group owner can now edit/delete their own expenses without an approval round-trip.
+- Approval pushes and action cards are delivered only to the addressed approver, and undeliverable requests are never created — changes without an addressable approver (e.g. name-only payee settlements) apply directly.
+- Subscription "Mark Paid" now advances the next due date (Monthly/Weekly/Yearly, skipping missed cycles) so a paid bill stops reminding immediately.
+- Date picker opens on the field's real date for UTC+ time zones (Material3 expects UTC-midnight millis; CET showed the previous day).
+- Dashboard summary card pages are reachable via tappable indicator dots (swipe inside the nested scroll hierarchy was unreliable on some devices).
+- Group names are trimmed on create/edit (no more trailing spaces in dialogs and notifications).
 ---
 
 ## ✨ Key Features

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.spec/v1.0.0.htm
 
 ## [1.6.1-alpha] - 2026-12-05 (device QA fixes)
 
+### Added
+- Approval request cards (notification hub + group detail) show the exact requested change as a field-by-field diff (title, amount, paid-by, date, split, category) instead of a generic summary.
+- PayPal / Venmo / Revolut payments open the payer's payment app directly when the payee hasn't set a handle (Play Store → website fallbacks); the settlement is still recorded and the payee is notified.
+
+### Changed
+- Expense owner (payer) or group owner can now edit/delete their own expenses without an approval round-trip.
+- Approval pushes and action cards are delivered only to the addressed approver, and undeliverable requests are never created — changes without an addressable approver (e.g. name-only payee settlements) apply directly.
+
 ### Fixed
 - Subscription "Mark Paid" now advances the next due date (Monthly/Weekly/Yearly, skipping missed cycles) so a paid bill stops reminding immediately.
 - Date picker opens on the field's real date for UTC+ time zones (Material3 expects UTC-midnight millis; CET showed the previous day).

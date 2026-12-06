@@ -16,13 +16,16 @@ def get_latest_changelog():
     with open(changelog_path, "r", encoding="utf-8") as f:
         content = f.read()
 
-    match = re.search(r'##\s+\[([\d\.]+)\](.*?)(?=\n##\s+\[|\Z)', content, re.DOTALL)
+    # Accept any version tag (1.4, 1.6.1-alpha, …) — \d-only regexes silently
+    # skipped alpha-suffixed headings and synced the wrong section.
+    match = re.search(r'##\s+\[([\w\.\-]+)\](.*?)(?=\n##\s+\[|\Z)', content, re.DOTALL)
     if match:
         version = match.group(1)
         section_text = match.group(2)
-        # Extract main top-level bullet points (lines starting with "- **")
-        matches = re.findall(r'(-\s+\*\*.*?(?=\n\s*-|\n[^\s-]|\Z))', section_text, re.DOTALL)
-        bullets = [m.strip()[2:] for m in matches] if matches else [line.strip()[2:] for line in section_text.splitlines() if line.strip().startswith("- ")]
+        # Extract top-level bullets (column-0 "- " lines only, so the heading
+        # remainder like " - 2026-12-05 (...)" and nested sub-bullets stay out).
+        bullets = [line[2:].strip() for line in section_text.splitlines()
+                   if line.startswith("- ")]
         return version, bullets
     raise ValueError("Latest changelog section not found")
 
@@ -59,19 +62,19 @@ def update_landing_page(version, bullets):
         content = f.read()
 
     content = re.sub(
-        r'<div class="version-badge">\s*SplitUp v[\d\.]+ is out\s*</div>',
+        r'<div class="version-badge">\s*SplitUp v[\w\.\-]+ is out\s*</div>',
         f'<div class="version-badge">\n            SplitUp v{version} is out\n        </div>',
         content
     )
 
     content = re.sub(
-        r'Download Android APK \(v[\d\.]+\)',
+        r'Download Android APK \(v[\w\.\-]+\)',
         f'Download Android APK (v{version})',
         content
     )
 
     content = re.sub(
-        r'<div class="release-title">What\'s New in v[\d\.]+</div>',
+        r'<div class="release-title">What\'s New in v[\w\.\-]+</div>',
         f'<div class="release-title">What\'s New in v{version}</div>',
         content
     )

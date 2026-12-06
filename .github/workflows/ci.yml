@@ -32,6 +32,28 @@ jobs:
             cp app/google-services.json.template app/google-services.json
           fi
 
+      - name: Ensure debug client present (self-heal stale secret)
+        run: |
+          python3 - <<'PY'
+          import copy, json, os
+          path = 'app/google-services.json'
+          if not os.path.isfile(path):
+              raise SystemExit('google-services.json missing; cannot self-heal')
+          d = json.load(open(path, encoding='utf-8'))
+          pkgs = {c['client_info']['android_client_info']['package_name'] for c in d.get('client', [])}
+          if 'com.finance.splitup.debug' not in pkgs:
+              prod = next((c for c in d.get('client', []) if c['client_info']['android_client_info']['package_name'] == 'com.finance.splitup'), None)
+              if prod is None:
+                  raise SystemExit('no production client found; cannot derive debug client')
+              dbg = copy.deepcopy(prod)
+              dbg['client_info']['android_client_info']['package_name'] = 'com.finance.splitup.debug'
+              d.setdefault('client', []).append(dbg)
+              json.dump(d, open(path, 'w', encoding='utf-8'))
+              print('Injected debug client for com.finance.splitup.debug')
+          else:
+              print('Debug client already present')
+          PY
+
       - name: Grant Execute Permission for Gradle
         run: chmod +x gradlew
 

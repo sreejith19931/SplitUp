@@ -2040,13 +2040,14 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             val group = groups.value.find { it.id == groupId } ?: repository?.getGroupById(groupId) ?: return@launch
             val deletedExpense = group.expenses.find { it.id == expenseId } ?: return@launch
 
-            val requiresApproval = group.requireApproval && !isGroupOwner(group)
+            val requiresApproval = group.requireApproval &&
+                    !isGroupOwner(group) && !isPayerSelf(deletedExpense.paidBy, group)
+            val ownerEmail = if (requiresApproval) {
+                resolveOwnerEmail(group, currentUserName, currentUserEmail)
+            } else null
 
-            if (requiresApproval) {
+            if (requiresApproval && ownerEmail != null) {
                 val ownerName = group.createdBy.ifBlank { group.members.firstOrNull() ?: "Owner" }
-                val ownerEmail = group.memberEmails.find { e ->
-                    e.isNotBlank() && !isUserMatch(e, currentUserName, currentUserEmail)
-                } ?: group.memberEmails.firstOrNull() ?: ownerName
                 createApprovalRequest(
                     group = group,
                     targetId = expenseId,
@@ -2056,6 +2057,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                     payloadJson = expenseId
                 )
             } else {
+                // Group owner, expense owner, or no addressable approver — apply directly
                 val updatedGroup = group.copy(
                     expenses = group.expenses.filter { it.id != expenseId },
                     updatedAt = System.currentTimeMillis()
@@ -2074,6 +2076,19 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         }
     }
 
+    /** True when the signed-in user is the member who paid for the expense
+     *  (resolving paidBy via display name or the group's member emails);
+     *  expense owners manage their own expenses without approval. */
+    private fun isPayerSelf(paidBy: String, group: Group): Boolean {
+        if (paidBy.isBlank()) return false
+        if (isUserMatch(paidBy, currentUserName, currentUserEmail)) return true
+        // paidBy may hold a display name produced on another device when this
+        // account joined later; resolve via the group's member emails too.
+        val idx = group.members.indexOfFirst { it.equals(paidBy, ignoreCase = true) }
+        val email = if (idx >= 0) group.memberEmails.getOrNull(idx) else null
+        return !email.isNullOrBlank() && isUserMatch(email, currentUserName, currentUserEmail)
+    }
+
     fun updateGroupExpense(groupId: String, expense: GroupExpense) {
         viewModelScope.launch {
             if (!verifyGroupActiveOrPurge(groupId)) return@launch
@@ -2082,13 +2097,14 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                 date = com.finance.splitup.data.DateUtils.normalizeExpenseDate(expense.date)
             )
 
-            val requiresApproval = group.requireApproval && !isGroupOwner(group)
+            val requiresApproval = group.requireApproval &&
+                    !isGroupOwner(group) && !isPayerSelf(normalizedExpense.paidBy, group)
+            val ownerEmail = if (requiresApproval) {
+                resolveOwnerEmail(group, currentUserName, currentUserEmail)
+            } else null
 
-            if (requiresApproval) {
+            if (requiresApproval && ownerEmail != null) {
                 val ownerName = group.createdBy.ifBlank { group.members.firstOrNull() ?: "Owner" }
-                val ownerEmail = group.memberEmails.find { e ->
-                    e.isNotBlank() && !isUserMatch(e, currentUserName, currentUserEmail)
-                } ?: group.memberEmails.firstOrNull() ?: ownerName
                 val payload = kotlinx.serialization.json.Json.encodeToString(GroupExpense.serializer(), normalizedExpense)
                 createApprovalRequest(
                     group = group,
@@ -2099,6 +2115,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                     payloadJson = payload
                 )
             } else {
+                // Group owner, expense owner, or no addressable approver — apply directly
                 val updatedExpenses = group.expenses.map { if (it.id == normalizedExpense.id) normalizedExpense else it }
                 val updatedGroup = group.copy(
                     expenses = updatedExpenses,
@@ -2218,6 +2235,25 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         return isUserMatch(group.createdBy, selfName, selfEmail)
     }
 
+    /** Resolve the group OWNER's real, queryable email. Returns null when no email
+     *  can be found — callers skip approval and apply the change directly, because
+     *  a request addressed to a display name could never be delivered or approved. */
+    fun resolveOwnerEmail(group: Group, selfName: String, selfEmail: String): String? {
+        fun normalize(e: String?) = e?.trim()?.lowercase()
+        val owner = group.createdBy.trim()
+        // 1. Member-email entry recorded for the owner's display-name row.
+        val idx = group.members.indexOfFirst { it.equals(owner, ignoreCase = true) }
+        if (idx >= 0) {
+            normalize(group.memberEmails.getOrNull(idx))?.takeIf { it.isNotBlank() }?.let { return it }
+        }
+        // 2. createdBy may itself be an email address.
+        if (owner.contains('@')) return normalize(owner)
+        // 3. Any other member email (best effort, previous behaviour).
+        normalize(group.memberEmails.find { e -> e.isNotBlank() && !isUserMatch(e, selfName, selfEmail) })
+            ?.takeIf { it.isNotBlank() }?.let { return it }
+        return null
+    }
+
     fun recordSettlementPayment(
         group: Group,
         payer: String,
@@ -2247,10 +2283,29 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
 
         if (requiresApproval) {
             val payload = kotlinx.serialization.json.Json.encodeToString(GroupExpense.serializer(), settlementExpense)
-            val payeeEmail = group.memberEmails.find { email ->
-                val idx = group.members.indexOfFirst { it.equals(actualPayee, ignoreCase = true) }
-                idx != -1 && group.memberEmails.getOrNull(idx) == email
-            } ?: actualPayee
+            // The payee must be addressable by a real email, or the request could
+            // never be delivered or approved — in that case record it directly.
+            val idx = group.members.indexOfFirst { it.equals(actualPayee, ignoreCase = true) }
+            val payeeEmail = if (idx >= 0) {
+                group.memberEmails.getOrNull(idx)?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+            } else null
+
+            if (payeeEmail == null) {
+                addGroupExpense(
+                    groupId = group.id,
+                    title = settlementExpense.title,
+                    amount = settlementExpense.amount,
+                    paidBy = settlementExpense.paidBy,
+                    splitAmong = settlementExpense.splitAmong,
+                    date = settlementExpense.date,
+                    currency = settlementExpense.currency,
+                    splitMode = settlementExpense.splitMode,
+                    memberSplits = settlementExpense.memberSplits,
+                    category = settlementExpense.category
+                )
+                onResult(false)
+                return
+            }
 
             createApprovalRequest(
                 group = group,
@@ -2292,9 +2347,9 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             targetId = targetId,
             requestType = requestType,
             requestedBy = currentUserName,
-            requestedByEmail = currentUserEmail,
+            requestedByEmail = currentUserEmail.trim().lowercase(),
             ownerName = ownerName,
-            ownerEmail = ownerEmail.ifBlank { ownerName },
+            ownerEmail = ownerEmail.trim().lowercase(),
             payloadJson = payloadJson,
             status = "PENDING",
             timestamp = System.currentTimeMillis()

@@ -1321,19 +1321,28 @@ object CloudSyncManager {
         val db = firestore ?: return
         val senderUid = user.uid
 
-        val recipientUids = group.memberUids.filter { it != senderUid }.distinct().toMutableSet()
+        // Approval requests are addressed to a specific approver (ownerEmail);
+        // only that member hears about them. Routine activity stays a broadcast.
+        val isAddressed = !targetEmail.isNullOrBlank()
+        val recipientUids: MutableSet<String> = if (isAddressed) {
+            mutableSetOf()
+        } else {
+            group.memberUids.filter { it != senderUid }.distinct().toMutableSet()
+        }
 
         // 1. Fetch group from cloud to get updated memberUids if local is empty
-        try {
-            val globalGroupDoc = db.collection("groups").document(group.id).get().await()
-            if (globalGroupDoc.exists()) {
-                val cloudGroup = globalGroupDoc.toObject(Group::class.java)
-                if (cloudGroup != null) {
-                    recipientUids.addAll(cloudGroup.memberUids.filter { it != senderUid })
+        if (!isAddressed) {
+            try {
+                val globalGroupDoc = db.collection("groups").document(group.id).get().await()
+                if (globalGroupDoc.exists()) {
+                    val cloudGroup = globalGroupDoc.toObject(Group::class.java)
+                    if (cloudGroup != null) {
+                        recipientUids.addAll(cloudGroup.memberUids.filter { it != senderUid })
+                    }
                 }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed fetching cloud group for member UIDs", e)
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed fetching cloud group for member UIDs", e)
         }
 
         // 2. Resolve UIDs by member emails or targetEmail
@@ -1357,12 +1366,13 @@ object CloudSyncManager {
             }
         }
 
-        // 3. Resolve UIDs by displayName if still empty
+        // 3. Resolve UIDs by name — always needed for an addressed request whose
+        //    email lookup came up empty.
         val candidateNames = (group.members + listOfNotNull(targetName, group.createdBy))
             .filter { it.isNotBlank() && !it.equals("You", ignoreCase = true) && !it.equals(user.displayName, ignoreCase = true) }
             .distinct()
 
-        if (recipientUids.isEmpty()) {
+        if (recipientUids.isEmpty() && !(isAddressed && targetEmail.isNullOrBlank())) {
             for (name in candidateNames) {
                 try {
                     val userDocs = db.collection("users")
@@ -1533,15 +1543,22 @@ object CloudSyncManager {
                             )
 
                             CoroutineScope(Dispatchers.IO).launch {
-                                try {
-                                    repository.upsertApprovalRequest(req)
-                                } catch (e: Exception) {
-                                    Log.e(TAG, "Failed saving incoming approval request to local DB", e)
+                                // Only the addressed approver gets a card in their inbox;
+                                // other members would otherwise hold a request they can
+                                // never act on.
+                                val isAddressee = ownerEmail.equals(user.email ?: "", ignoreCase = true) ||
+                                        ownerName.equals(user.displayName ?: "", ignoreCase = true) ||
+                                        ownerName.equals("you", ignoreCase = true)
+                                if (isAddressee) {
+                                    try {
+                                        repository.upsertApprovalRequest(req)
+                                    } catch (e: Exception) {
+                                        Log.e(TAG, "Failed saving incoming approval request to local DB", e)
+                                    }
                                 }
+                                showSystemNotification(context, title, body, requestId)
                             }
                         }
-
-                        showSystemNotification(context, title, body, requestId)
                     }
 
                     doc.reference.delete()

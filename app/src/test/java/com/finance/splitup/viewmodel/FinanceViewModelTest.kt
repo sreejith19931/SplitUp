@@ -452,7 +452,12 @@ class FinanceViewModelTest {
     @Test
     fun testGroupApprovalSettlementRecordCreation() {
         val viewModel = FinanceViewModel()
-        viewModel.addGroup("Approval Group", "Trip", listOf("Alice", "Bob"), requireApproval = true)
+        // memberEmails are index-aligned with members; self is prepended.
+        viewModel.addGroup(
+            "Approval Group", "Trip", listOf("Alice", "Bob"),
+            memberEmails = listOf("", "alice@example.com", ""),
+            requireApproval = true
+        )
         val group = viewModel.groups.value.first { it.name == "Approval Group" }
         assertTrue(group.requireApproval)
 
@@ -469,6 +474,31 @@ class FinanceViewModelTest {
         )
 
         assertTrue(pendingTriggered)
+    }
+
+    @Test
+    fun testGroupApprovalSettlementFallbackWhenPayeeUnaddressable() {
+        // Payee has no resolvable email: an approval request could never be
+        // delivered or approved, so the settlement records directly instead.
+        val viewModel = FinanceViewModel()
+        viewModel.addGroup("Approval Group NB", "Trip", listOf("Alice", "Bob"), requireApproval = true)
+        val group = viewModel.groups.value.first { it.name == "Approval Group NB" }
+
+        var pendingTriggered = false
+        viewModel.recordSettlementPayment(
+            group = group,
+            payer = "You",
+            payee = "Alice",
+            amount = 30.0,
+            currency = Currencies.EUR,
+            onResult = { isPending ->
+                pendingTriggered = isPending
+            }
+        )
+
+        assertFalse(pendingTriggered)
+        val updatedGroup = viewModel.groups.value.first { it.id == group.id }
+        assertTrue(updatedGroup.expenses.any { it.category == ExpenseCategories.SETTLEMENT })
     }
 
     @Test

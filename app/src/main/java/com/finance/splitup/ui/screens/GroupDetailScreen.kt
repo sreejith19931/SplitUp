@@ -51,6 +51,7 @@ import com.google.zxing.qrcode.QRCodeWriter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.finance.splitup.data.ApprovalChangeFormatter
 import com.finance.splitup.data.Currencies
 import com.finance.splitup.data.ExpenseCategories
 import com.finance.splitup.data.Group
@@ -1082,6 +1083,18 @@ fun GroupDetailContent(
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primary) {
                                         Text(reqBadge, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = SplitUpType.MicroLabel, color = MaterialTheme.colorScheme.onPrimary)
+                                    }
+                                }
+                                val changeLines = ApprovalChangeFormatter.changeLines(req, group)
+                                if (changeLines.isNotEmpty()) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        changeLines.forEach { line ->
+                                            Text(
+                                                "• $line",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                                            )
+                                        }
                                     }
                                 }
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

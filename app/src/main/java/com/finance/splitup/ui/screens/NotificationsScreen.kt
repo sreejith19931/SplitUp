@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.finance.splitup.data.ApprovalChangeFormatter
 import com.finance.splitup.ui.theme.CrimsonDanger
 import com.finance.splitup.ui.theme.EmeraldSuccess
 import com.finance.splitup.viewmodel.FinanceViewModel
@@ -455,6 +456,38 @@ fun NotificationsScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.95f)
                                 )
+
+                                // Exact change details: proposed value vs current value
+                                val changeLines = ApprovalChangeFormatter.changeLines(
+                                    req,
+                                    groups.find { it.id == req.groupId }
+                                )
+                                if (changeLines.isNotEmpty()) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Text(
+                                                "Requested change",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                                            )
+                                            changeLines.forEach { line ->
+                                                Text(
+                                                    "• $line",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.95f)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),

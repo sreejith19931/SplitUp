@@ -8,6 +8,45 @@ import com.finance.splitup.data.UiMessage
 
 object PaymentDeepLinkHelper {
 
+    /** Opens the payment app itself when the payee hasn't set a handle: launch
+     *  the app, fall back to its Play Store listing, then to its website. */
+    private fun launchAppToPaymentPage(
+        context: Context,
+        packageName: String,
+        fallbackWebUrl: String,
+        appName: String
+    ): Boolean {
+        val launchIntent = try {
+            context.packageManager.getLaunchIntentForPackage(packageName)
+        } catch (_: Exception) {
+            null
+        }
+        return try {
+            if (launchIntent != null) {
+                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                com.finance.splitup.MainActivity.isExternalActionInProgress = true
+                context.startActivity(launchIntent)
+                true
+            } else {
+                val store = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName"))
+                store.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(store)
+                true
+            }
+        } catch (_: Exception) {
+            try {
+                val web = Intent(Intent.ACTION_VIEW, Uri.parse(fallbackWebUrl))
+                web.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                com.finance.splitup.MainActivity.isExternalActionInProgress = true
+                context.startActivity(web)
+                true
+            } catch (e: Exception) {
+                UiMessage.show("Could not launch $appName: ${e.localizedMessage}")
+                false
+            }
+        }
+    }
+
     fun launchUpiPayment(
         context: Context,
         vpa: String,
@@ -47,8 +86,8 @@ object PaymentDeepLinkHelper {
         val cleanHandle = paypalHandle.trim().removePrefix("@")
         if (cleanHandle.isBlank()) {
             val displayName = payeeName.ifBlank { "Recipient" }
-            UiMessage.showLong("$displayName has not set up their PayPal username.")
-            return false
+            UiMessage.showLong("$displayName hasn't added a PayPal username — opening PayPal to send it manually.")
+            return launchAppToPaymentPage(context, "com.paypal.android.p2pmobile", "https://www.paypal.com/", "PayPal")
         }
         return try {
             val formattedAmount = String.format(Locale.US, "%.2f", amount)
@@ -76,8 +115,8 @@ object PaymentDeepLinkHelper {
         val cleanHandle = venmoHandle.trim().removePrefix("@")
         if (cleanHandle.isBlank()) {
             val displayName = payeeName.ifBlank { "Recipient" }
-            UiMessage.showLong("$displayName has not set up their Venmo username.")
-            return false
+            UiMessage.showLong("$displayName hasn't added a Venmo username — opening Venmo to send it manually.")
+            return launchAppToPaymentPage(context, "com.venmo", "https://venmo.com/", "Venmo")
         }
         return try {
             val formattedAmount = String.format(Locale.US, "%.2f", amount)
@@ -99,8 +138,8 @@ object PaymentDeepLinkHelper {
         val cleanTag = revolutTag.trim().removePrefix("@")
         if (cleanTag.isBlank()) {
             val displayName = payeeName.ifBlank { "Recipient" }
-            UiMessage.showLong("$displayName has not set up their Revolut tag.")
-            return false
+            UiMessage.showLong("$displayName hasn't added a Revolut tag — opening Revolut to send it manually.")
+            return launchAppToPaymentPage(context, "com.revolut.revolut", "https://revolut.com/", "Revolut")
         }
         return try {
             val uri = Uri.parse("https://revolut.me/$cleanTag")

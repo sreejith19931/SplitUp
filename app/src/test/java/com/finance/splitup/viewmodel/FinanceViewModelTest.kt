@@ -110,6 +110,31 @@ class FinanceViewModelTest {
     }
 
     @Test
+    fun testUpdateGroupRealignsMemberEmails() {
+        val viewModel = FinanceViewModel()
+        viewModel.addGroup(
+            "AlignTrip", "Trip",
+            listOf("Alice", "Bob"),
+            memberEmails = listOf("you@x.com", "alice@x.com", "bob@x.com")
+        )
+        val group = viewModel.groups.value.first { it.name == "AlignTrip" }
+        assertEquals(listOf("You", "Alice", "Bob"), group.members)
+        assertEquals(listOf("you@x.com", "alice@x.com", "bob@x.com"), group.memberEmails)
+
+        // Reorder members via the edit dialog path: emails must follow their
+        // owner BY NAME, not stay positional (old bug: Ben inherited Ava's email).
+        viewModel.updateGroup(group.id, group.name, group.type, listOf("Bob", "You", "Alice"))
+        val reordered = viewModel.groups.value.first { it.id == group.id }
+        assertEquals(listOf("bob@x.com", "you@x.com", "alice@x.com"), reordered.memberEmails)
+
+        // Removing a member drops their email; remaining emails stay aligned.
+        viewModel.updateGroup(reordered.id, reordered.name, reordered.type, listOf("You", "Alice"))
+        val shrunk = viewModel.groups.value.first { it.id == group.id }
+        assertEquals(listOf("You", "Alice"), shrunk.members)
+        assertEquals(listOf("you@x.com", "alice@x.com"), shrunk.memberEmails)
+    }
+
+    @Test
     fun testMemberManagement() {
         val viewModel = FinanceViewModel()
         viewModel.addGroup("Roommates", "Roommates", listOf("Alice"))

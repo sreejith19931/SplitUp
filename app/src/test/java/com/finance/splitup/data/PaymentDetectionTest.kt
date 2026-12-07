@@ -185,6 +185,43 @@ class PaymentDetectionTest {
         assertTrue("Expected Amazon, got: $merchant", merchant.contains("Amazon", ignoreCase = true))
     }
 
+    // ---------- single-digit amounts (regression: old regex required 2+ digits) ----------
+
+    @Test
+    fun `single digit dollar amount detected`() {
+        val result = PaymentNotificationListenerService.parseNotification(
+            title = "Chime",
+            text = "You spent $5 at Starbucks",
+            packageName = "com.chime"
+        )
+        assertNotNull("Single-digit dollar amount must be detected", result)
+        assertEquals(5.0, result!!.amount, 0.001)
+        assertFalse(result.isIncome)
+    }
+
+    @Test
+    fun `single digit euro amount detected`() {
+        val result = PaymentNotificationListenerService.parseNotification(
+            title = "Bank",
+            text = "Kartenzahlung 9 EUR bei Bakery",
+            packageName = "de.test.bank"
+        )
+        assertNotNull("Single-digit 9 EUR must be detected", result)
+        assertEquals(9.0, result!!.amount, 0.001)
+        assertEquals(Currencies.EUR, result.currency)
+    }
+
+    @Test
+    fun `two digit amounts still detected after regex change`() {
+        val result = PaymentNotificationListenerService.parseNotification(
+            title = "Bank",
+            text = "Payment of 12,50 EUR at REWE",
+            packageName = "de.test.bank"
+        )
+        assertNotNull(result)
+        assertEquals(12.50, result!!.amount, 0.001)
+    }
+
     @Test
     fun `merchant from bank-app title is not the bank name`() {
         val merchant = PaymentNotificationListenerService.extractMerchantName(

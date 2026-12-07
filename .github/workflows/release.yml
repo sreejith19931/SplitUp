@@ -34,7 +34,14 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git add README.md landing/index.html
-          git diff --quiet && git diff --staged --quiet || (git commit -m "chore: auto-sync version and changelogs [skip ci]" && git push)
+          # Only react to changes the sync itself made — unrelated worktree
+          # noise (e.g. chmod on gradlew) must not trigger a bogus commit.
+          if ! git diff --quiet -- README.md landing/index.html || ! git diff --staged --quiet -- README.md landing/index.html; then
+            git commit -m "chore: auto-sync version and changelogs [skip ci]"
+            git push origin HEAD:main || echo "sync commit could not be pushed (non-branch checkout); release continues"
+          else
+            echo "Docs already in sync — nothing to commit"
+          fi
 
       - name: Restore google-services.json
         run: |

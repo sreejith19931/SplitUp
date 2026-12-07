@@ -899,7 +899,7 @@ object CloudSyncManager {
                             if (existing == null && context != null) {
                                 val title = "Approval Needed ✋ • ${req.groupName}"
                                 val body = "${req.requestedBy} requested to ${if (req.requestType == "EXPENSE_EDIT") "edit an expense" else if (req.requestType == "EXPENSE_DELETE") "delete an expense" else "record a settlement"} in '${req.groupName}'"
-                                showSystemNotification(context, title, body, req.id)
+                                showSystemNotification(context, title, body, req.id, req.groupId)
                             }
                         }
                     }
@@ -1556,7 +1556,7 @@ object CloudSyncManager {
                                         Log.e(TAG, "Failed saving incoming approval request to local DB", e)
                                     }
                                 }
-                                showSystemNotification(context, title, body, requestId)
+                                showSystemNotification(context, title, body, requestId, groupId)
                             }
                         }
                     }
@@ -1566,7 +1566,7 @@ object CloudSyncManager {
             }
     }
 
-    private fun showSystemNotification(context: Context, title: String, body: String, requestId: String? = null) {
+    private fun showSystemNotification(context: Context, title: String, body: String, requestId: String? = null, groupId: String? = null) {
         val hasPermission = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
             androidx.core.content.ContextCompat.checkSelfPermission(
                 context,
@@ -1588,6 +1588,12 @@ object CloudSyncManager {
 
         val intent = android.content.Intent(context, com.finance.splitup.MainActivity::class.java).apply {
             flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+            // Deep-link the tap when we know the group (approval requests and
+            // group activity otherwise just opened the app's current screen).
+            if (!groupId.isNullOrBlank()) {
+                putExtra("extra_target_screen", "group_detail")
+                putExtra("extra_group_id", groupId)
+            }
         }
         val pendingIntent = android.app.PendingIntent.getActivity(
             context,
@@ -1596,7 +1602,9 @@ object CloudSyncManager {
             android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notificationId = (System.currentTimeMillis() % 10000).toInt()
+        // Full-millisecond ID masked positive — the old "millis % 10000" wrapped
+        // every ~10 s, so two pushes arriving close together replaced each other.
+        val notificationId = (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
 
         val builder = androidx.core.app.NotificationCompat.Builder(context, SplitUpMessagingService.CHANNEL_ID)
             .setSmallIcon(com.finance.splitup.R.mipmap.ic_launcher_round)

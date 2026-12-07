@@ -2138,13 +2138,29 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         viewModelScope.launch {
             if (!verifyGroupActiveOrPurge(groupId)) return@launch
             val group = groups.value.find { it.id == groupId } ?: repository?.getGroupById(groupId) ?: return@launch
+            val newMembers = members.ifEmpty { group.members }.distinct()
+
+            // The Edit Group dialog rebuilds the member list from free text, so
+            // members may be renamed, reordered or removed. memberEmails is
+            // resolved POSITIONALLY against members everywhere (payer/approver
+            // email resolution), so it must be re-aligned here: carry each
+            // member's email by name match, drop emails of removed members.
+            val alignedEmails = newMembers.map { mName ->
+                val oldIdx = group.members.indexOfFirst { it.equals(mName, ignoreCase = true) }
+                if (oldIdx >= 0) group.memberEmails.getOrNull(oldIdx)?.trim()?.lowercase() ?: "" else ""
+            }
+            // pendingMembers are invitees that are not in the members list
+            // (the Edit dialog only edits members), so they are left untouched.
+
             val updatedGroup = group.copy(
                 name = name.ifBlank { group.name },
                 type = type,
                 emoji = emoji.ifBlank { group.emoji },
                 colorHex = colorHex.ifBlank { group.colorHex },
-                members = members.ifEmpty { group.members },
-                requireApproval = requireApproval
+                members = newMembers,
+                memberEmails = alignedEmails,
+                requireApproval = requireApproval,
+                updatedAt = System.currentTimeMillis()
             )
             if (repository != null) {
                 repository.insertGroup(updatedGroup)
@@ -2409,7 +2425,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                     } catch (_: Exception) {}
                 }
                 "EXPENSE_DELETE" -> {
-                    val group = groups.value.find { it.id == request.groupId }
+                    val group = groups.value.find { it.id == request.groupId } ?: repository?.getGroupById(request.groupId)
                     if (group != null) {
                         val updatedGroup = group.copy(
                             expenses = group.expenses.filter { it.id != request.targetId },
@@ -2429,7 +2445,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                 "EXPENSE_EDIT", "EXPENSE_ADD" -> {
                     try {
                         val editedExpense = kotlinx.serialization.json.Json.decodeFromString(GroupExpense.serializer(), request.payloadJson)
-                        val group = groups.value.find { it.id == request.groupId }
+                        val group = groups.value.find { it.id == request.groupId } ?: repository?.getGroupById(request.groupId)
                         if (group != null) {
                             val updatedExpenses = if (group.expenses.any { it.id == editedExpense.id }) {
                                 group.expenses.map { if (it.id == editedExpense.id) editedExpense else it }

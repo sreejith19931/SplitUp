@@ -133,10 +133,26 @@ class SplitUpMessagingService : FirebaseMessagingService() {
             else -> CHANNEL_DEFAULT
         }
 
+        // Tap routing: extras must match what MainActivity's intent router
+        // understands (extra_target_screen / extra_group_id). The old
+        // "navigation_group_id"/"notification_type" pair was never read
+        // anywhere, so tapping an FCM notification just opened the app.
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra("navigation_group_id", groupId)
-            putExtra("notification_type", type)
+            when {
+                type == "APPROVAL_REQUEST" && groupId.isNotBlank() -> {
+                    putExtra("extra_target_screen", "group_detail")
+                    putExtra("extra_group_id", groupId)
+                }
+                type == "PAYMENT_DETECTED" -> putExtra("extra_target_screen", "payment_review")
+                type == "BUDGET_ALERT" -> putExtra("extra_target_screen", "dashboard")
+                type == "SUBSCRIPTION" -> putExtra("extra_target_screen", "personal_expenses")
+                groupId.isNotBlank() -> {
+                    putExtra("extra_target_screen", "group_detail")
+                    putExtra("extra_group_id", groupId)
+                }
+                else -> putExtra("extra_target_screen", "groups")
+            }
         }
         val pendingIntent = PendingIntent.getActivity(
             this,

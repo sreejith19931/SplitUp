@@ -186,12 +186,15 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         private const val CURRENCY_CLASS = "([€$£₹]|INR|USD|EUR|GBP|CAD|AUD|JPY|CHF|SGD|AED|CNY)"
 
         /** Finds the first monetary amount, currency symbol before or after the
-         *  number. Returns (amount, currencyCode) or null. */
+         *  number. Returns (amount, currencyCode) or null.
+         *  The digit group also accepts single-digit amounts ("$5", "€9") —
+         *  the old pattern required at least two digits and silently dropped
+         *  small cash-style amounts. */
         fun findFirstAmount(content: String, defaultCurrency: String = Currencies.EUR): Pair<Double, String>? {
             val symbolFirst = Pattern.compile(
-                "(?i)$CURRENCY_CLASS\\s*([0-9][0-9.,]{0,15}[0-9])", Pattern.CASE_INSENSITIVE)
+                "(?i)$CURRENCY_CLASS\\s*([0-9](?:[0-9.,]{0,15}[0-9])?)", Pattern.CASE_INSENSITIVE)
             val numberFirst = Pattern.compile(
-                "(?i)([0-9][0-9.,]{0,15}[0-9])\\s*$CURRENCY_CLASS", Pattern.CASE_INSENSITIVE)
+                "(?i)([0-9](?:[0-9.,]{0,15}[0-9])?)\\s*$CURRENCY_CLASS", Pattern.CASE_INSENSITIVE)
 
             val symMatcher = symbolFirst.matcher(content)
             if (symMatcher.find()) {

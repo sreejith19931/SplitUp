@@ -148,7 +148,7 @@ fun NotificationsScreen(
             // not silence the next cycle's reminder for the same item.
             val key = "recurring_${r.id}_${r.nextDueDate}"
             val actionText = if (isInc) "expected on" else "due on"
-            val msg = "'${r.title}' (${com.finance.splitup.data.Currencies.getSymbol(r.currency)}${r.amount}) $actionText ${r.nextDueDate}."
+            val msg = "'${r.title}' (${com.finance.splitup.data.Currencies.getSymbol(r.currency)}${String.format(java.util.Locale.US, "%.2f", r.amount)}) $actionText ${r.nextDueDate}."
             if (!dismissedNotifications.contains(key)) {
                 list.add(
                     AlertItem.Subscription(

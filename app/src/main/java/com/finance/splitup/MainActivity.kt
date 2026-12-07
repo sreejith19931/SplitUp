@@ -79,17 +79,23 @@ class MainActivity : FragmentActivity() {
                 if (currentUserId != "guest" && currentUserId != "local_demo" && !hasCompletedOnboarding) {
                     isCheckingCloudOnboarding = true
                     // Retry: right after a manual sign-in on a fresh install the
-                    // first Firestore read can race token acquisition — silently
-                    // swallowing that failure used to dump EXISTING users into the
-                    // destructive onboarding flow.
+                    // first Firestore read can race token acquisition (a pm clear
+                    // wipes the cached credential too), and silently swallowing
+                    // that failure used to dump EXISTING users into the
+                    // destructive onboarding flow. Exponential backoff up to ~22s
+                    // covers even cold Play-Services token fetches; a SUCCESSFUL
+                    // read with exists=false is definitive (real new account) and
+                    // stops retrying immediately.
                     var checkDone = false
-                    for (attempt in 0 until 3) {
+                    for (attempt in 0 until 5) {
                         try {
+                            android.util.Log.d("MainActivity", "Onboarding check attempt ${attempt + 1} uid=$currentUserId")
                             val userDoc = com.google.firebase.firestore.FirebaseFirestore.getInstance()
                                 .collection("users")
                                 .document(currentUserId)
                                 .get()
                                 .await()
+                            android.util.Log.d("MainActivity", "Onboarding check doc exists=${userDoc.exists()} isOnboardingCompleted=${userDoc.getBoolean("isOnboardingCompleted")} has_completed=${userDoc.getBoolean("has_completed_onboarding")} fields=${userDoc.data?.keys}")
                             if (userDoc.exists() && (userDoc.getBoolean("isOnboardingCompleted") == true || userDoc.getBoolean("has_completed_onboarding") == true)) {
                                 prefs.edit()
                                     .putBoolean("has_completed_onboarding_$currentUserId", true)
@@ -99,10 +105,12 @@ class MainActivity : FragmentActivity() {
                             }
                             checkDone = true
                             break
-                        } catch (_: Exception) {
-                            kotlinx.coroutines.delay(800L * (attempt + 1))
+                        } catch (e: Exception) {
+                            android.util.Log.w("MainActivity", "Onboarding check attempt ${attempt + 1} failed", e)
+                            kotlinx.coroutines.delay(1500L * (1 shl attempt))
                         }
                     }
+                    android.util.Log.d("MainActivity", "Onboarding check finished checkDone=$checkDone hasCompletedOnboarding=$hasCompletedOnboarding")
                     // checkDone=false means the network is simply unavailable: treat
                     // like a fresh install (the destructive-write guard inside
                     // onboarding completion still protects existing cloud data).

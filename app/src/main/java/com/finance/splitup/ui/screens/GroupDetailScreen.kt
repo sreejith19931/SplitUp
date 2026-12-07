@@ -155,6 +155,13 @@ fun GroupDetailContent(
         allPendingReqs.filter { it.groupId == group.id && it.status == "PENDING" }
     }
 
+    // Catch-up: pull this group's approval requests straight from the cloud
+    // when the page opens, so the required approver always sees them here
+    // even if the push notification and the global poll both missed them.
+    LaunchedEffect(group.id) {
+        viewModel.refreshGroupApprovalRequests(group.id)
+    }
+
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val blinkAlpha = remember { Animatable(1f) }
@@ -586,6 +593,19 @@ fun GroupDetailContent(
                             )
                         }
                     }
+                }
+            }
+
+            // Actionable approvals for the required approver, visible on the
+            // DEFAULT tab too — the Activity Feed section below is tab-1-only
+            // and was easy to miss.
+            if (selectedGroupTab == 0 && groupPendingReqs.isNotEmpty()) {
+                item {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text("Pending Approvals ✋", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+                }
+                items(groupPendingReqs, key = { "top_req_${it.id}" }) { req ->
+                    PendingApprovalCard(req = req, group = group, viewModel = viewModel)
                 }
             }
 
@@ -1053,74 +1073,7 @@ fun GroupDetailContent(
                         Text("Pending Approvals ✋", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
                     }
                     items(groupPendingReqs, key = { "req_${it.id}" }) { req ->
-                        Card(
-                            modifier = Modifier
-                                .animateItem()
-                                .fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                val reqText = if (req.requestType == "SETTLEMENT_RECORD") {
-                                    try {
-                                        val exp = kotlinx.serialization.json.Json.decodeFromString(com.finance.splitup.data.GroupExpense.serializer(), req.payloadJson)
-                                        val sym = Currencies.getSymbol(exp.currency)
-                                        val amtStr = String.format(Locale.US, "%.2f", exp.amount)
-                                        "${req.requestedBy} sent payment of $sym$amtStr (Waiting for your approval)"
-                                    } catch (_: Exception) {
-                                        "${req.requestedBy} sent a settlement payment"
-                                    }
-                                } else {
-                                    "${req.requestedBy} requested ${req.requestType.lowercase().replace("_", " ")}"
-                                }
-                                val reqBadge = if (req.requestType == "SETTLEMENT_RECORD") "SETTLEMENT" else req.requestType.replace("_", " ")
-
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text(reqText, style = SplitUpType.ItemTitle, color = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.weight(1f))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primary) {
-                                        Text(reqBadge, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = SplitUpType.MicroLabel, color = MaterialTheme.colorScheme.onPrimary)
-                                    }
-                                }
-                                val changeLines = ApprovalChangeFormatter.changeLines(req, group)
-                                if (changeLines.isNotEmpty()) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        changeLines.forEach { line ->
-                                            Text(
-                                                "• $line",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onTertiaryContainer
-                                            )
-                                        }
-                                    }
-                                }
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(
-                                        onClick = { viewModel.approveGroupRequest(req) },
-                                        modifier = Modifier.weight(1f).height(36.dp),
-                                        shape = RoundedCornerShape(8.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldSuccess, contentColor = androidx.compose.ui.graphics.Color.White)
-                                    ) {
-                                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(if (req.requestType == "SETTLEMENT_RECORD") "Confirm Receipt" else "Approve", style = SplitUpType.ChipLabel)
-                                    }
-                                    OutlinedButton(
-                                        onClick = { viewModel.rejectGroupRequest(req) },
-                                        modifier = Modifier.weight(1f).height(36.dp),
-                                        shape = RoundedCornerShape(8.dp),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonDanger)
-                                    ) {
-                                        Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Decline", style = SplitUpType.ChipLabel)
-                                    }
-                                }
-                            }
-                        }
+                        PendingApprovalCard(req = req, group = group, viewModel = viewModel)
                     }
                 }
 
@@ -1957,3 +1910,82 @@ private fun formatNameToFirstAndLastInitial(name: String, currentUserName: Strin
 }
 
 
+
+/**
+ * One actionable approval-request card: exact requested change, Approve and
+ * Decline. Shared by the top-of-page section (default tab) and the Activity
+ * Feed section so both always stay in sync.
+ */
+@Composable
+fun PendingApprovalCard(
+    req: com.finance.splitup.data.db.GroupApprovalRequestEntity,
+    group: com.finance.splitup.data.Group,
+    viewModel: com.finance.splitup.viewmodel.FinanceViewModel
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            val reqText = if (req.requestType == "SETTLEMENT_RECORD") {
+                try {
+                    val exp = kotlinx.serialization.json.Json.decodeFromString(com.finance.splitup.data.GroupExpense.serializer(), req.payloadJson)
+                    val sym = Currencies.getSymbol(exp.currency)
+                    val amtStr = String.format(Locale.US, "%.2f", exp.amount)
+                    "${req.requestedBy} sent payment of $sym$amtStr (Waiting for your approval)"
+                } catch (_: Exception) {
+                    "${req.requestedBy} sent a settlement payment"
+                }
+            } else {
+                "${req.requestedBy} requested ${req.requestType.lowercase().replace("_", " ")}"
+            }
+            val reqBadge = if (req.requestType == "SETTLEMENT_RECORD") "SETTLEMENT" else req.requestType.replace("_", " ")
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(reqText, style = SplitUpType.ItemTitle, color = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.weight(1f))
+                Spacer(modifier = Modifier.width(6.dp))
+                Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primary) {
+                    Text(reqBadge, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = SplitUpType.MicroLabel, color = MaterialTheme.colorScheme.onPrimary)
+                }
+            }
+            val changeLines = ApprovalChangeFormatter.changeLines(req, group)
+            if (changeLines.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    changeLines.forEach { line ->
+                        Text(
+                            "• $line",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                    }
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { viewModel.approveGroupRequest(req) },
+                    modifier = Modifier.weight(1f).height(36.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldSuccess, contentColor = androidx.compose.ui.graphics.Color.White)
+                ) {
+                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(if (req.requestType == "SETTLEMENT_RECORD") "Confirm Receipt" else "Approve", style = SplitUpType.ChipLabel)
+                }
+                OutlinedButton(
+                    onClick = { viewModel.rejectGroupRequest(req) },
+                    modifier = Modifier.weight(1f).height(36.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonDanger)
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Decline", style = SplitUpType.ChipLabel)
+                }
+            }
+        }
+    }
+}

@@ -235,7 +235,11 @@ fun FindFriendsScreen(
                                     onClick = {
                                         // WhatsApp suppresses custom schemes, so share the
                                         // https link — the landing page shows the app-open banner.
-                                        val inviteUrl = "https://splitupfin.vercel.app/invite"
+                                        // Sender identity params let the recipient's app add the
+                                        // sender to Recent Friends automatically.
+                                        val senderEmail = java.net.URLEncoder.encode(viewModel.currentUserEmail.ifBlank { "" }, "UTF-8")
+                                        val senderName = java.net.URLEncoder.encode(viewModel.currentUserName.ifBlank { "" }, "UTF-8")
+                                        val inviteUrl = "https://splitupfin.vercel.app/invite?email=$senderEmail&name=$senderName"
                                         val inviteText = "Hey ${contact.name}! Join me on SplitUp to easily split bills & expenses: $inviteUrl"
                                         val intent = Intent(Intent.ACTION_SEND).apply {
                                             type = "text/plain"

@@ -390,7 +390,9 @@ fun BudgetAndCategoryAnalyticsCard(
                             val spent = remember(categoryExpenses, defaultCurrency) {
                                 categoryExpenses.sumOf { Currencies.convert(it.amount, it.currency, defaultCurrency) }
                             }
-                            val limit = budgets[category] ?: 200.0
+                            // Unset budget: no progress bar rather than a
+                            // phantom default limit.
+                            val limit = budgets[category] ?: 0.0
                             val rawProgress = if (limit > 0) (spent / limit).toFloat() else 0f
                             val animatedProgress by animateFloatAsState(
                                 targetValue = rawProgress.coerceIn(0f, 1f),

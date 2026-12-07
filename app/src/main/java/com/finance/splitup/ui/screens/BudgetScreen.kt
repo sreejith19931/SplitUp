@@ -71,7 +71,13 @@ fun BudgetScreen(
     }
 
     val spendingByCategory = remember(expenses, defaultCurrency) {
-        expenses.filter { it.amount > 0 && it.category != ExpenseCategories.INCOME }
+        // Budgets are monthly — compare this month's spend, not lifetime spend,
+        // or the progress bars would show a user "over budget" for spending
+        // that happened months ago.
+        expenses.filter {
+            it.amount > 0 && it.category != ExpenseCategories.INCOME &&
+                com.finance.splitup.data.DateUtils.matchesDateRange(it.date, it.updatedAt, "This Month")
+        }
             .groupBy { it.category }
             .mapValues { entry ->
                 entry.value.sumOf { Currencies.convert(it.amount, it.currency, defaultCurrency) }

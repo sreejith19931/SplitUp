@@ -32,5 +32,29 @@ class SplitUpApplication : Application() {
 
         // Initialize OneSignal with App ID
         OneSignal.initWithContext(this, "607e86ec-f74c-4419-ab95-2e420c912bde")
+
+        // Route push taps. The FCM service's extras only apply to FCM-sent
+        // messages — every relay push arrives through OneSignal, whose taps
+        // otherwise opened the app with no navigation at all. groupId travels
+        // in the relay's whitelisted data payload; the group page's catch-up
+        // fetch then surfaces the pending approval even before sync runs.
+        OneSignal.Notifications.addClickListener(object : com.onesignal.notifications.INotificationClickListener {
+            override fun onClick(event: com.onesignal.notifications.INotificationClickEvent) {
+                try {
+                    val data = event.notification.additionalData
+                    val groupId = data?.optString("groupId").orEmpty().trim()
+                    if (groupId.isNotBlank()) {
+                        val intent = android.content.Intent(this@SplitUpApplication, com.finance.splitup.MainActivity::class.java).apply {
+                            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
+                            putExtra("extra_target_screen", "group_detail")
+                            putExtra("extra_group_id", groupId)
+                        }
+                        startActivity(intent)
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.w("SplitUpApplication", "Push tap routing failed", e)
+                }
+            }
+        })
     }
 }

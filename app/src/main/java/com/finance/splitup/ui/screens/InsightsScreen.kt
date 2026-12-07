@@ -32,6 +32,7 @@ fun InsightsScreen(
     onBack: () -> Unit
 ) {
     val expenses by viewModel.expenses.collectAsState()
+    val incomes by viewModel.incomes.collectAsState()
     val currencySymbol = Currencies.getSymbol(viewModel.defaultCurrency)
 
     val investments by viewModel.investments.collectAsState()
@@ -41,9 +42,13 @@ fun InsightsScreen(
             .sumOf { Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency) }
     }
 
-    val totalIncome = remember(expenses, viewModel.defaultCurrency) {
+    // Income = registered income records PLUS legacy INCOME-category expense
+    // rows (the Dashboard uses the same formula) — counting only one source
+    // made Insights and Dashboard disagree.
+    val totalIncome = remember(expenses, incomes, viewModel.defaultCurrency) {
         expenses.filter { it.amount > 0 && it.category == com.finance.splitup.data.ExpenseCategories.INCOME }
-            .sumOf { Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency) }
+            .sumOf { Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency) } +
+            incomes.sumOf { Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency) }
     }
 
     val totalPortfolio = remember(investments, viewModel.defaultCurrency) {

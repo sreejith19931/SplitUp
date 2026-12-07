@@ -87,12 +87,12 @@ object CsvExportImporter {
     }
 
     fun parseExpensesFromCsv(csvText: String): List<Expense> {
-        val lines = csvText.lines().filter { it.isNotBlank() }
-        if (lines.size <= 1) return emptyList()
+        val rows = splitCsvRows(csvText)
+        if (rows.size <= 1) return emptyList()
 
         val parsedExpenses = mutableListOf<Expense>()
-        for (i in 1 until lines.size) {
-            val tokens = parseCsvLine(lines[i])
+        for (i in 1 until rows.size) {
+            val tokens = parseCsvLine(rows[i])
             if (tokens.size >= 3) {
                 val title = if (tokens[1].isNotBlank()) tokens[1] else tokens[0]
                 val amountStr = tokens[2]
@@ -126,6 +126,30 @@ object CsvExportImporter {
             }
         }
         return parsedExpenses
+    }
+
+    /** Splits raw CSV text into logical rows, joining physical lines that sit
+     *  inside a quoted field — quoted descriptions with embedded newlines used
+     *  to split into bogus rows. An unterminated trailing quote flushes at EOF. */
+    internal fun splitCsvRows(csvText: String): List<String> {
+        val rows = mutableListOf<String>()
+        val sb = StringBuilder()
+        var inQuotes = false
+        for (ch in csvText) {
+            when {
+                ch == '"' -> {
+                    inQuotes = !inQuotes
+                    sb.append(ch)
+                }
+                (ch == '\n' || ch == '\r') && !inQuotes -> {
+                    if (sb.isNotEmpty()) rows.add(sb.toString())
+                    sb.clear()
+                }
+                else -> sb.append(ch)
+            }
+        }
+        if (sb.isNotBlank()) rows.add(sb.toString())
+        return rows
     }
 
     private fun escapeCsv(value: String): String {

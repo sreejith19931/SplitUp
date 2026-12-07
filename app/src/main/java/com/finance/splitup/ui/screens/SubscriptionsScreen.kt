@@ -339,16 +339,21 @@ fun AddSubscriptionDialog(
     var autoAdd by remember { mutableStateOf(existingItem?.autoAdd ?: false) }
     var expandedCategoryDropdown by remember { mutableStateOf(false) }
 
+    // Express "today" as the picker's UTC-midnight millis of the LOCAL date,
+    // or IST/western users get the wrong day preselected in the dialog.
     val todayMillis = remember {
-        java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        java.time.LocalDate.now().atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
     }
     var nextDueDateMillis by remember { mutableStateOf<Long?>(todayMillis) }
     var showDatePicker by remember { mutableStateOf(false) }
 
     val formattedDueDate = remember(nextDueDateMillis) {
         nextDueDateMillis?.let { millis ->
+            // Material3 DatePicker returns UTC-midnight millis — convert in UTC
+            // like the canonical picker in CommonComponents, or the date shifts
+            // back a day for users west of UTC.
             java.time.Instant.ofEpochMilli(millis)
-                .atZone(java.time.ZoneId.systemDefault())
+                .atZone(java.time.ZoneId.of("UTC"))
                 .format(java.time.format.DateTimeFormatter.ofPattern("MMM dd, yyyy", Locale.US))
         } ?: existingItem?.nextDueDate ?: "Select Due Date"
     }

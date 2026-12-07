@@ -144,7 +144,9 @@ fun NotificationsScreen(
         }
         recurringExpenses.forEach { r ->
             val isInc = r.isIncome || r.category == com.finance.splitup.data.ExpenseCategories.INCOME
-            val key = "recurring_${r.id}"
+            // Key includes the due date: dismissing one cycle's reminder must
+            // not silence the next cycle's reminder for the same item.
+            val key = "recurring_${r.id}_${r.nextDueDate}"
             val actionText = if (isInc) "expected on" else "due on"
             val msg = "'${r.title}' (${com.finance.splitup.data.Currencies.getSymbol(r.currency)}${r.amount}) $actionText ${r.nextDueDate}."
             if (!dismissedNotifications.contains(key)) {

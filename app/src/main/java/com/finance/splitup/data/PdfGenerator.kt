@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
+import com.finance.splitup.domain.CalculateGroupSettlementsUseCase
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
@@ -708,60 +709,15 @@ object PdfGenerator {
         }
     }
 
+    /** Delegates to the canonical settlement use case — the previous private
+     *  re-implementation drifted from it (no self-canonicalization of "You"/
+     *  emails, naive per-member CUSTOM share conversion), so exported PDFs
+     *  could show different balances than the app screen. */
     private fun calculateGroupNetBalances(group: Group, targetCurrency: String): Map<String, Double> {
-        fun matchMember(name: String): String {
-            val trimmed = name.trim()
-            return group.members.firstOrNull { it.equals(trimmed, ignoreCase = true) } ?: trimmed
-        }
-        val balances = group.members.associateWith { 0.0 }.toMutableMap()
-        for (expense in group.expenses) {
-            val matchedPayer = matchMember(expense.paidBy)
-            val isIncome = expense.category == ExpenseCategories.INCOME || expense.amount < 0
-            val converted = Currencies.convert(kotlin.math.abs(expense.amount), expense.currency, targetCurrency)
-            if (isIncome) {
-                balances[matchedPayer] = (balances[matchedPayer] ?: 0.0) - converted
-                if (expense.splitMode == "CUSTOM" && expense.memberSplits.isNotEmpty()) {
-                    for ((member, share) in expense.memberSplits) {
-                        val m = matchMember(member)
-                        balances[m] = (balances[m] ?: 0.0) + Currencies.convert(kotlin.math.abs(share), expense.currency, targetCurrency)
-                    }
-                } else {
-                    val cleanSplit = expense.splitAmong.map { matchMember(it) }.distinct()
-                    if (cleanSplit.isNotEmpty()) {
-                        val rawShare = converted / cleanSplit.size
-                        val roundedShare = kotlin.math.round(rawShare * 100) / 100.0
-                        val rem = kotlin.math.round((converted - (roundedShare * cleanSplit.size)) * 100) / 100.0
-                        cleanSplit.forEachIndexed { i, m ->
-                            balances[m] = (balances[m] ?: 0.0) + (if (i == 0) roundedShare + rem else roundedShare)
-                        }
-                    }
-                }
-            } else {
-                balances[matchedPayer] = (balances[matchedPayer] ?: 0.0) + converted
-                if (expense.splitMode == "CUSTOM" && expense.memberSplits.isNotEmpty()) {
-                    for ((member, share) in expense.memberSplits) {
-                        val m = matchMember(member)
-                        balances[m] = (balances[m] ?: 0.0) - Currencies.convert(kotlin.math.abs(share), expense.currency, targetCurrency)
-                    }
-                } else {
-                    val cleanSplit = expense.splitAmong.map { matchMember(it) }.distinct()
-                    if (cleanSplit.isNotEmpty()) {
-                        val rawShare = converted / cleanSplit.size
-                        val roundedShare = kotlin.math.round(rawShare * 100) / 100.0
-                        val rem = kotlin.math.round((converted - (roundedShare * cleanSplit.size)) * 100) / 100.0
-                        cleanSplit.forEachIndexed { i, m ->
-                            balances[m] = (balances[m] ?: 0.0) - (if (i == 0) roundedShare + rem else roundedShare)
-                        }
-                    }
-                }
-            }
-        }
-        val rounded = balances.mapValues { kotlin.math.round(it.value * 100) / 100.0 }.toMutableMap()
-        val residual = kotlin.math.round(rounded.values.sum() * 100) / 100.0
-        if (kotlin.math.abs(residual) in 0.009..0.05 && rounded.isNotEmpty()) {
-            val maxKey = rounded.maxByOrNull { kotlin.math.abs(it.value) }?.key
-            if (maxKey != null) rounded[maxKey] = kotlin.math.round((rounded[maxKey]!! - residual) * 100) / 100.0
-        }
-        return rounded
+        return CalculateGroupSettlementsUseCase().calculateNetBalances(
+            group = group,
+            targetCurrency = targetCurrency,
+            currentUserName = "You"
+        )
     }
 }

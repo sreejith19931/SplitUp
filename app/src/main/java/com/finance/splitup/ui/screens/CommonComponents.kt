@@ -613,7 +613,10 @@ fun ProfileQRCodeDialog(
         val hashBytes = java.security.MessageDigest.getInstance("SHA-256").digest(email.toByteArray())
         hashBytes.take(8).joinToString("") { "%02x".format(it) }
     }
-    val qrText = "https://splitupfin.vercel.app/user?id=$userToken&name=${java.net.URLEncoder.encode(name, "UTF-8")}"
+    // The email travels in the payload: the scanning app resolves it to a
+    // friend entry (MainActivity routes ?email= to addRecentFriend). Without
+    // it the QR opened the app and then did nothing.
+    val qrText = "https://splitupfin.vercel.app/user?id=$userToken&name=${java.net.URLEncoder.encode(name, "UTF-8")}&email=${java.net.URLEncoder.encode(email, "UTF-8")}"
     val qrBitmap by produceState<android.graphics.Bitmap?>(initialValue = null, qrText) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             try {

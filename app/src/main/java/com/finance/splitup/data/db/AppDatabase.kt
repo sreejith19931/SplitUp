@@ -172,6 +172,9 @@ interface FinanceDao {
     @Query("SELECT * FROM group_approval_requests WHERE groupId = :groupId ORDER BY timestamp DESC")
     fun getPendingApprovalRequestsForGroup(groupId: String): Flow<List<GroupApprovalRequestEntity>>
 
+    @Query("SELECT * FROM group_approval_requests ORDER BY timestamp DESC")
+    suspend fun getAllApprovalRequests(): List<GroupApprovalRequestEntity>
+
     @Upsert
     suspend fun upsertApprovalRequest(request: GroupApprovalRequestEntity)
 

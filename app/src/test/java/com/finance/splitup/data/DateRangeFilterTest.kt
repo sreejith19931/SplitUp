@@ -118,6 +118,21 @@ class DateRangeFilterTest {
     }
 
     @Test
+    fun `csv importer joins multi-line quoted descriptions`() {
+        // A quoted description containing a newline must not split the row —
+        // the old line-based reader produced a bogus second record.
+        val csv = listOf(
+            "ID,Title,Amount,Category,Date,PaidBy,Currency,PaymentMethod,Description",
+            "1,Cafe,\"12,50\",Food & Dining,20.11.2026,You,EUR,Card,\"Two lines:\nsecond line\""
+        ).joinToString("\n")
+
+        val expenses = CsvExportImporter.parseExpensesFromCsv(csv)
+        assertEquals(1, expenses.size)
+        assertEquals(12.50, expenses[0].amount, 0.001)
+        assertTrue(expenses[0].description.contains("second line"))
+    }
+
+    @Test
     fun `parseExpenseDate still handles canonical formats`() {
         val today = LocalDate.now()
         val canonical = "%02d-%02d-%04d".format(today.monthValue, today.dayOfMonth, today.year)

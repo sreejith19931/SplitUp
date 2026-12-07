@@ -873,8 +873,10 @@ fun PersonalExpensesScreen(
                     }
 
                     items(ExpenseCategories.expenseCategories, key = { it }) { category ->
-                        val currentLimit = budgets[category] ?: 200.0
-                        var limitText by remember { mutableStateOf(formatInputNumber(currentLimit)) }
+                        // Prefill empty for unset budgets — showing a phantom
+                        // 200 makes users believe a limit already exists.
+                        val currentLimit = budgets[category] ?: 0.0
+                        var limitText by remember(category) { mutableStateOf(currentLimit.takeIf { it > 0 }?.let { formatInputNumber(it) } ?: "") }
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),

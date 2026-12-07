@@ -423,20 +423,9 @@ class PaymentNotificationListenerService : NotificationListenerService() {
                         isDirty = true
                     )
                     database.financeDao().insertIncome(income)
-                    database.financeDao().insertExpense(
-                        com.finance.splitup.data.db.ExpenseEntity(
-                            id = java.util.UUID.randomUUID().toString(),
-                            title = detected.merchantTitle,
-                            amount = detected.amount,
-                            category = ExpenseCategories.INCOME,
-                            date = dateStr,
-                            description = "Auto-logged from payment notification",
-                            paidBy = "You",
-                            currency = detected.currency,
-                            paymentMethod = "Direct Deposit",
-                            isDirty = true
-                        )
-                    )
+                    // No duplicate INCOME-category expense row: invisible in every
+                    // list yet counted by totalIncome, and deleting the income from
+                    // the Income tab left the phantom expense behind forever.
                 } else {
                     database.financeDao().insertExpense(
                         com.finance.splitup.data.db.ExpenseEntity(
@@ -512,8 +501,8 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(com.finance.splitup.R.mipmap.ic_launcher_round)
             .setContentTitle("Auto-logged $typeText ✅")
-            .setContentText("$typeText of $formattedPrice at $merchantTitle saved to your Personal expenses.")
-            .setStyle(NotificationCompat.BigTextStyle().bigText("$typeText of $formattedPrice at $merchantTitle was automatically saved to your Personal expenses."))
+            .setContentText(if (isIncome) "$typeText of $formattedPrice from $merchantTitle saved to your Income records." else "$typeText of $formattedPrice at $merchantTitle saved to your Personal expenses.")
+            .setStyle(NotificationCompat.BigTextStyle().bigText(if (isIncome) "$typeText of $formattedPrice from $merchantTitle was automatically saved to your Income records." else "$typeText of $formattedPrice at $merchantTitle was automatically saved to your Personal expenses."))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)

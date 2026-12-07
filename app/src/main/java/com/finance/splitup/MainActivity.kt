@@ -306,11 +306,26 @@ fun SplitUpApp(
         val data = intent.data
 
         if (data != null && (data.scheme == "splitup" || ((data.scheme == "https" || data.scheme == "http") && (data.host == "splitupfin.vercel.app" || data.host == "splitup.finance" || data.host == "splitup.app")))) {
-            val groupId = data.getQueryParameter("id")
-                ?: data.getQueryParameter("groupId")
-                ?: if (data.path?.startsWith("/group") == true || data.path?.startsWith("/invite") == true || data.path?.startsWith("/join") == true) data.lastPathSegment else null
+            val path = data.path ?: ""
+            // Profile links (/user?id=<token>&email=...) are NOT group links:
+            // the query param "id" there is a user token, and treating it as a
+            // group id fired a bogus "group does not exist" toast and pushed a
+            // nonexistent GroupDetail route.
+            val isUserProfilePath = path.startsWith("/user")
+            val groupId = if (isUserProfilePath) {
+                null
+            } else {
+                data.getQueryParameter("id")
+                    ?: data.getQueryParameter("groupId")
+                    ?: if (path.startsWith("/group") || path.startsWith("/invite") || path.startsWith("/join")) data.lastPathSegment else null
+            }
             val userEmail = data.getQueryParameter("email")
             val userName = data.getQueryParameter("name") ?: userEmail?.substringBefore("@") ?: ""
+            // Consume the deep link immediately: on activity recreation
+            // (rotation, process restore) LaunchedEffect re-runs with the same
+            // intent and would otherwise re-join and re-notify.
+            intent.data = null
+            intent.replaceExtras(android.os.Bundle())
 
             if (!groupId.isNullOrBlank() && groupId != "invite" && groupId != "group" && groupId != "user" && groupId != "join") {
                 viewModel.joinGroupViaInvite(

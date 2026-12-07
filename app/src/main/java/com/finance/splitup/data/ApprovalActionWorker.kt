@@ -51,6 +51,9 @@ class ApprovalActionWorker(
             val req = dao.getApprovalRequestById(reqId)
                 ?: dao.getPendingApprovalRequestsForOwner().firstOrNull()?.find { it.id == reqId }
             if (req == null) return Result.success()
+            // A request already decided in the hub must not be re-applied by a
+            // late notification action.
+            if (req.status != "PENDING") return Result.success()
 
             val groupEntity = dao.getGroupById(req.groupId) ?: return Result.success()
             val group = groupEntity.toDomain()
@@ -76,40 +79,37 @@ class ApprovalActionWorker(
 
             when (action) {
                 ACTION_APPROVE -> {
+                    // Apply the change FIRST and only then mark APPROVED — the old
+                    // order marked the request approved before touching the group,
+                    // so a failed apply (e.g. undecodable payload) silently lost
+                    // the change while the request disappeared as "approved".
+                    val applied = try {
+                        applyApprovedChange(req, group, repository)
+                        true
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed to apply approved change for $reqId", e)
+                        false
+                    }
+                    if (!applied) {
+                        // Undecodable payload is a permanent error: mark FAILED so
+                        // the request doesn't retry forever or vanish as approved.
+                        dao.updateApprovalRequestStatus(req.id, "FAILED")
+                        CloudSyncManager.updateApprovalRequestStatusInCloud(req.id, "FAILED")
+                        notificationManager.notify(
+                            System.currentTimeMillis().toInt(),
+                            NotificationCompat.Builder(applicationContext, SplitUpMessagingService.CHANNEL_GROUP_APPROVALS)
+                                .setSmallIcon(com.finance.splitup.R.mipmap.ic_launcher_round)
+                                .setContentTitle("Request could not be applied ⚠️")
+                                .setContentText("${req.requestedBy}'s ${req.requestType} request in '${req.groupName}' was marked for review in the app.")
+                                .setAutoCancel(true)
+                                .setContentIntent(clickPendingIntent)
+                                .build()
+                        )
+                        return Result.success()
+                    }
+
                     dao.updateApprovalRequestStatus(req.id, "APPROVED")
                     CloudSyncManager.updateApprovalRequestStatusInCloud(req.id, "APPROVED")
-
-                    when (req.requestType) {
-                        "SETTLEMENT_RECORD" -> {
-                            val expense = kotlinx.serialization.json.Json.decodeFromString(
-                                com.finance.splitup.data.GroupExpense.serializer(), req.payloadJson
-                            )
-                            val updatedExpenses = listOf(expense) + group.expenses.filter { it.id != expense.id }
-                            val updatedGroup = group.copy(expenses = updatedExpenses, updatedAt = System.currentTimeMillis())
-                            repository.insertGroup(updatedGroup)
-                            CloudSyncManager.syncGroupToCloud(updatedGroup, repository, applicationContext)
-                        }
-                        "EXPENSE_EDIT", "EXPENSE_ADD" -> {
-                            val expense = kotlinx.serialization.json.Json.decodeFromString(
-                                com.finance.splitup.data.GroupExpense.serializer(), req.payloadJson
-                            )
-                            val updatedExpenses = if (group.expenses.any { it.id == expense.id }) {
-                                group.expenses.map { if (it.id == expense.id) expense else it }
-                            } else {
-                                listOf(expense) + group.expenses
-                            }
-                            val updatedGroup = group.copy(expenses = updatedExpenses, updatedAt = System.currentTimeMillis())
-                            repository.insertGroup(updatedGroup)
-                            CloudSyncManager.syncGroupToCloud(updatedGroup, repository, applicationContext)
-                        }
-                        "EXPENSE_DELETE" -> {
-                            val updatedExpenses = group.expenses.filter { it.id != req.targetId }
-                            val updatedGroup = group.copy(expenses = updatedExpenses, updatedAt = System.currentTimeMillis())
-                            repository.insertGroup(updatedGroup)
-                            CloudSyncManager.syncGroupToCloud(updatedGroup, repository, applicationContext)
-                            CloudSyncManager.deleteGroupExpenseFromCloud(req.groupId, req.targetId)
-                        }
-                    }
 
                     notificationManager.notify(
                         System.currentTimeMillis().toInt(),
@@ -146,6 +146,37 @@ class ApprovalActionWorker(
         } catch (e: Exception) {
             Log.e(TAG, "Failed to apply approval action for $reqId", e)
             Result.retry()
+        }
+    }
+
+    /** Applies an approved request's change to the group. Throws on bad
+     *  payloads so the caller can mark the request FAILED instead of losing it. */
+    private suspend fun applyApprovedChange(
+        req: com.finance.splitup.data.db.GroupApprovalRequestEntity,
+        group: com.finance.splitup.data.Group,
+        repository: OfflineFirstFinanceRepository
+    ) {
+        when (req.requestType) {
+            "SETTLEMENT_RECORD", "EXPENSE_EDIT", "EXPENSE_ADD" -> {
+                val expense = kotlinx.serialization.json.Json.decodeFromString(
+                    com.finance.splitup.data.GroupExpense.serializer(), req.payloadJson
+                )
+                val updatedExpenses = if (group.expenses.any { it.id == expense.id }) {
+                    group.expenses.map { if (it.id == expense.id) expense else it }
+                } else {
+                    listOf(expense) + group.expenses
+                }
+                val updatedGroup = group.copy(expenses = updatedExpenses, updatedAt = System.currentTimeMillis())
+                repository.insertGroup(updatedGroup)
+                CloudSyncManager.syncGroupToCloud(updatedGroup, repository, applicationContext)
+            }
+            "EXPENSE_DELETE" -> {
+                val updatedExpenses = group.expenses.filter { it.id != req.targetId }
+                val updatedGroup = group.copy(expenses = updatedExpenses, updatedAt = System.currentTimeMillis())
+                repository.insertGroup(updatedGroup)
+                CloudSyncManager.syncGroupToCloud(updatedGroup, repository, applicationContext)
+                CloudSyncManager.deleteGroupExpenseFromCloud(req.groupId, req.targetId)
+            }
         }
     }
 

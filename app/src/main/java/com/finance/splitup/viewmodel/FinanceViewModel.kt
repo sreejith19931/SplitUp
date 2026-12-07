@@ -403,7 +403,12 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             val app = getApplication<Application>()
             app.getSharedPreferences("splitup_sync_prefs", android.content.Context.MODE_PRIVATE).edit().clear().apply()
             prefs?.edit()?.clear()?.apply()
+            // A full wipe must also drop detected payments awaiting review and
+            // receipt images — both survive Room's clearAllLocalData otherwise.
+            com.finance.splitup.data.PendingPaymentStore.clearAll(app)
+            java.io.File(app.filesDir, "receipts").listFiles()?.forEach { it.delete() }
         } catch (_: Exception) {}
+        refreshPendingPayments()
 
         val currentUser = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
         if (currentUser != null) {
@@ -1263,7 +1268,9 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
     }
 
     fun getBudgetForCategory(category: String): Double {
-        return budgets.value[category] ?: 200.0
+        // No invented default: an unset budget must never trigger warnings.
+        // Callers treat limit <= 0 as "no budget configured".
+        return budgets.value[category] ?: -1.0
     }
 
     fun saveBitmapToInternalStorage(bitmap: android.graphics.Bitmap, filename: String = "${java.util.UUID.randomUUID()}.jpg"): String? {
@@ -1333,18 +1340,20 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         lineItems: List<com.finance.splitup.data.ReceiptLineItem> = emptyList()
     ) {
         if (!category.equals(ExpenseCategories.INCOME, ignoreCase = true)) {
-            val currentSpending = getSpendingForCategory(category)
             val limit = getBudgetForCategory(category)
-            val convertedAmount = Currencies.convert(amount, currency, defaultCurrency)
-            val projected = currentSpending + convertedAmount
-            if (projected > limit) {
-                val msg = "Warning: Adding '$title' (${Currencies.getSymbol(currency)}${String.format(java.util.Locale.US, "%.2f", amount)}) exceeds your monthly $category budget limit (${Currencies.getSymbol(defaultCurrency)}${String.format(java.util.Locale.US, "%.0f", limit)})!"
-                budgetWarningMessage = msg
-                postSystemNotification("SplitUp Budget Exceeded", msg, CHANNEL_FINANCIAL_ALERTS)
-            } else if (projected >= limit * 0.8) {
-                val msg = "Alert: $category spending is at ${(projected / limit * 100).toInt()}% of monthly limit (${Currencies.getSymbol(defaultCurrency)}${String.format(java.util.Locale.US, "%.0f", limit)})."
-                budgetWarningMessage = msg
-                postSystemNotification("SplitUp Budget Alert", msg, CHANNEL_FINANCIAL_ALERTS)
+            if (limit > 0) {
+                val currentSpending = getSpendingForCategory(category)
+                val convertedAmount = Currencies.convert(amount, currency, defaultCurrency)
+                val projected = currentSpending + convertedAmount
+                if (projected > limit) {
+                    val msg = "Warning: Adding '$title' (${Currencies.getSymbol(currency)}${String.format(java.util.Locale.US, "%.2f", amount)}) exceeds your monthly $category budget limit (${Currencies.getSymbol(defaultCurrency)}${String.format(java.util.Locale.US, "%.0f", limit)})!"
+                    budgetWarningMessage = msg
+                    postSystemNotification("SplitUp Budget Exceeded", msg, CHANNEL_FINANCIAL_ALERTS)
+                } else if (projected >= limit * 0.8) {
+                    val msg = "Alert: $category spending is at ${(projected / limit * 100).toInt()}% of monthly limit (${Currencies.getSymbol(defaultCurrency)}${String.format(java.util.Locale.US, "%.0f", limit)})."
+                    budgetWarningMessage = msg
+                    postSystemNotification("SplitUp Budget Alert", msg, CHANNEL_FINANCIAL_ALERTS)
+                }
             }
         }
 
@@ -1822,7 +1831,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             if (!verifyGroupActiveOrPurge(groupId)) return@launch
             val selfName = currentUserName
             if (memberName == "You" || memberName.equals(selfName, ignoreCase = true)) return@launch
-            val group = groups.value.find { it.id == groupId } ?: return@launch
+            val group = groups.value.find { it.id == groupId } ?: repository?.getGroupById(groupId) ?: return@launch
             
             val targetNameLower = memberName.lowercase().trim()
             val targetClean = targetNameLower.replace(" ", "").replace(".", "")
@@ -1877,6 +1886,16 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                     updatedGroup, "Group Member Left 👥", "$memberName has left '${group.name}'."
                 )
             }
+            // The removed member must hear about it too — without this they only
+            // find out when their local copy silently changes on next sync.
+            if (resolvedEmail.isNotBlank() || memberName.isNotBlank()) {
+                com.finance.splitup.data.CloudSyncManager.sendGroupActivityNotification(
+                    group, "Removed from '${group.name}' 👋",
+                    "$selfName removed you from '${group.name}'.",
+                    targetEmail = resolvedEmail.ifBlank { null },
+                    targetName = memberName
+                )
+            }
             logActivity(groupId, selfName, "MEMBER_REMOVED", "Removed member '$memberName'")
             if (repository != null) {
                 repository.insertGroup(updatedGroup)
@@ -1923,15 +1942,23 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                         val updatedEmails = if (currentEmail.isNotBlank() && !group.memberEmails.map { it.lowercase() }.contains(currentEmail)) group.memberEmails + currentEmail else group.memberEmails
 
                         val joinedGroup = group.copy(members = updatedMembers, pendingMembers = updatedPending, memberUids = updatedUids, memberEmails = updatedEmails)
+                        // Idempotent: re-opening the invite link when already a
+                        // member must not fire another "Member Joined" push.
+                        val wasAlreadyMember = updatedMembers.size == group.members.size &&
+                            updatedUids.size == group.memberUids.size &&
+                            updatedEmails.size == group.memberEmails.size &&
+                            group.members.any { isUserMatch(it, currentUserName, currentEmail) }
 
                         if (repository != null) {
                             repository.insertGroup(joinedGroup)
                         }
                         com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(joinedGroup, repository, getApplication())
-                        postSystemNotification(
-                            "Member Joined Group! 🎉",
-                            "$currentUserName has accepted the invite and joined '${group.name}'."
-                        )
+                        if (!wasAlreadyMember) {
+                            postSystemNotification(
+                                "Member Joined Group! 🎉",
+                                "$currentUserName has accepted the invite and joined '${group.name}'."
+                            )
+                        }
                         onJoined()
                     } else {
                         onError("Group not found")
@@ -2007,11 +2034,11 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             val currentSpending = getSpendingForCategory(category)
             val limit = getBudgetForCategory(category)
             val projected = currentSpending + amount
-            if (projected > limit) {
+            if (limit > 0 && projected > limit) {
                 val msg = "Warning: Adding '$actualTitle' ($symbol${String.format(java.util.Locale.US, "%.2f", amount)}) exceeds $category budget limit ($symbol${String.format(java.util.Locale.US, "%.0f", limit)})!"
                 budgetWarningMessage = msg
                 postSystemNotification("SplitUp Budget Exceeded", msg, CHANNEL_FINANCIAL_ALERTS)
-            } else if (projected >= limit * 0.8) {
+            } else if (limit > 0 && projected >= limit * 0.8) {
                 val msg = "Alert: $category spending reached ${(projected / limit * 100).toInt()}% of monthly limit ($symbol${String.format(java.util.Locale.US, "%.0f", limit)})."
                 budgetWarningMessage = msg
                 postSystemNotification("SplitUp Budget Alert", msg, CHANNEL_FINANCIAL_ALERTS)
@@ -2399,6 +2426,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
 
     fun approveGroupRequest(request: com.finance.splitup.data.db.GroupApprovalRequestEntity) {
         viewModelScope.launch {
+            var applyFailed = false
             when (request.requestType) {
                 "SETTLEMENT_RECORD" -> {
                     try {
@@ -2422,7 +2450,10 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                             val amtFormatted = String.format(java.util.Locale.US, "%.2f", settlementExpense.amount)
                             logActivity(group.id, request.ownerName, "EXPENSE_ADDED", "Approved settlement of $symbol$amtFormatted from ${request.requestedBy}", referenceId = settlementExpense.id)
                         }
-                    } catch (_: Exception) {}
+                    } catch (e: Exception) {
+                        android.util.Log.e("FinanceViewModel", "Failed to apply approved settlement for ${request.id}", e)
+                        applyFailed = true
+                    }
                 }
                 "EXPENSE_DELETE" -> {
                     val group = groups.value.find { it.id == request.groupId } ?: repository?.getGroupById(request.groupId)
@@ -2465,7 +2496,10 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                                 }
                             }
                         }
-                    } catch (_: Exception) {}
+                    } catch (e: Exception) {
+                        android.util.Log.e("FinanceViewModel", "Failed to apply approved edit for ${request.id}", e)
+                        applyFailed = true
+                    }
                 }
                 "MEMBER_REMOVE" -> {
                     val group = groups.value.find { it.id == request.groupId }
@@ -2487,6 +2521,17 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                         }
                     }
                 }
+            }
+            if (applyFailed) {
+                // The change could not be decoded/applied — do NOT mark the request
+                // approved (that used to make the change vanish silently).
+                if (repository != null) {
+                    repository.updateApprovalRequestStatus(request.id, "FAILED")
+                }
+                _pendingApprovalRequestsFallback.update { current -> current.filter { it.id != request.id } }
+                com.finance.splitup.data.CloudSyncManager.updateApprovalRequestStatusInCloud(request.id, "FAILED")
+                postSystemNotification("Request could not be applied ⚠️", "${request.requestedBy}'s ${request.requestType} request in '${request.groupName}' failed to apply.", CHANNEL_GROUP_ACTIVITY, groupId = request.groupId)
+                return@launch
             }
             if (repository != null) {
                 repository.updateApprovalRequestStatus(request.id, "APPROVED")
@@ -2524,6 +2569,21 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                     "Request Declined ❌",
                     "${request.ownerName} declined ${request.requestedBy}'s ${request.requestType} request in '${request.groupName}'."
                 )
+            }
+        }
+    }
+
+    /** Catch-up fetch of this group's approval requests straight from the
+     *  cloud, so the required approver always sees pending requests on the
+     *  group page even if the realtime notification and the global poll both
+     *  missed them. Runs when the group page is opened. */
+    fun refreshGroupApprovalRequests(groupId: String) {
+        if (repository == null) return // guests have no approvals
+        viewModelScope.launch {
+            try {
+                com.finance.splitup.data.CloudSyncManager.fetchGroupApprovalRequestsFromCloud(groupId, repository)
+            } catch (e: Exception) {
+                android.util.Log.e("FinanceViewModel", "Group approval catch-up failed for $groupId", e)
             }
         }
     }

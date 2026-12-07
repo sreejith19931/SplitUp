@@ -57,6 +57,15 @@ fun GlobalSearchScreen(
 
     val focusRequester = remember { FocusRequester() }
 
+    // Save recents only after the user stops typing — saving on every
+    // keystroke polluted the list with partial words ("co", "cof", "coff").
+    LaunchedEffect(query) {
+        if (query.trim().length >= 2) {
+            kotlinx.coroutines.delay(1200)
+            if (query.trim().length >= 2) saveSearchQuery(query)
+        }
+    }
+
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(100)
         try {
@@ -108,12 +117,7 @@ fun GlobalSearchScreen(
                 title = {
                     OutlinedTextField(
                         value = query,
-                        onValueChange = {
-                            query = it
-                            if (it.isNotBlank()) {
-                                saveSearchQuery(it)
-                            }
-                        },
+                        onValueChange = { query = it },
                         placeholder = { Text("Search personal & group expenses...") },
                         modifier = Modifier
                             .fillMaxWidth()

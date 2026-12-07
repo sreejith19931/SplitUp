@@ -59,6 +59,11 @@ object PendingPaymentStore {
         return remaining
     }
 
+    /** Drops every detected payment (used by "delete all data"). */
+    fun clearAll(context: Context) {
+        save(context, emptyList())
+    }
+
     private fun save(context: Context, list: List<PendingPayment>) {
         val editor = EncryptedPrefs.getPreferences(context, "splitup_prefs").edit()
         if (list.isEmpty()) editor.remove(KEY)

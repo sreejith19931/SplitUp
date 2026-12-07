@@ -59,20 +59,10 @@ class RecurringExpenseWorker(
                                     isDirty = true
                                 )
                                 database.financeDao().insertIncome(incomeEntity)
-
-                                val expenseEntity = com.finance.splitup.data.db.ExpenseEntity(
-                                    id = UUID.randomUUID().toString(),
-                                    title = cursor.title,
-                                    amount = cursor.amount,
-                                    category = ExpenseCategories.INCOME,
-                                    date = cursor.nextDueDate,
-                                    description = "Automated Recurring Income (${cursor.frequency})",
-                                    paidBy = "You",
-                                    currency = cursor.currency,
-                                    paymentMethod = "Direct Deposit",
-                                    isDirty = true
-                                )
-                                database.financeDao().insertExpense(expenseEntity)
+                                // No duplicate INCOME-category expense row: those are
+                                // filtered out of every list but still counted by
+                                // totalIncome — and deleting the income from the Income
+                                // tab left the invisible phantom expense behind forever.
                             } else {
                                 val expenseEntity = com.finance.splitup.data.db.ExpenseEntity(
                                     id = UUID.randomUUID().toString(),

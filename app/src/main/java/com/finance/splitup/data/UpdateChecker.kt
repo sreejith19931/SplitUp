@@ -77,15 +77,25 @@ object UpdateChecker {
         }
     }
 
-    private fun isNewerVersion(latest: String, current: String): Boolean {
-        val partsLatest = latest.split(".").map { it.toIntOrNull() ?: 0 }
-        val partsCurrent = current.split(".").map { it.toIntOrNull() ?: 0 }
-        for (i in 0 until maxOf(partsLatest.size, partsCurrent.size)) {
-            val l = partsLatest.getOrElse(i) { 0 }
-            val c = partsCurrent.getOrElse(i) { 0 }
+    internal fun isNewerVersion(latest: String, current: String): Boolean {
+        // Split off pre-release suffixes ("-alpha", "-beta"): "1-alpha" parsed as
+        // 1 and stable 1.6.1 was reported "up to date" against current 1.6.1-alpha.
+        val latestParsed = parseVersion(latest)
+        val currentParsed = parseVersion(current)
+        for (i in 0 until maxOf(latestParsed.first.size, currentParsed.first.size)) {
+            val l = latestParsed.first.getOrElse(i) { 0 }
+            val c = currentParsed.first.getOrElse(i) { 0 }
             if (l != c) return l > c
         }
-        return false
+        // Same numeric version: a stable release supersedes its alpha/beta.
+        return currentParsed.second && !latestParsed.second
+    }
+
+    /** (numeric parts, hasPreReleaseSuffix) */
+    private fun parseVersion(version: String): Pair<List<Int>, Boolean> {
+        val base = version.substringBefore('-').trim()
+        val hasSuffix = version.contains('-')
+        return Pair(base.split(".").map { it.toIntOrNull() ?: 0 }, hasSuffix)
     }
 
     fun openReleaseUrl(context: Context, url: String) {

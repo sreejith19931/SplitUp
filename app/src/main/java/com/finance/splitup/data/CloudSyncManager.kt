@@ -30,6 +30,11 @@ enum class SyncStatus {
 object CloudSyncManager {
     private const val TAG = "CloudSyncManager"
     private const val SYNC_TIMEOUT_MS = 15_000L
+
+    /** Resolved (approved/rejected/failed) approval-request rows are dropped
+     *  from the local DB one day after their decision so the table cannot
+     *  grow without bound. */
+    private const val HOUSEKEEPING_KEEP_MS = 24L * 60 * 60 * 1000
     private const val PREFS_NAME = "splitup_sync_prefs"
     private const val KEY_LAST_SYNCED_AT = "last_synced_at"
 
@@ -143,6 +148,11 @@ object CloudSyncManager {
             val email = user.email?.lowercase()
             val localGroups = repository.getAllGroups().firstOrNull() ?: emptyList()
             val localGroupMap = localGroups.associateBy { it.id }
+            // Groups still marked dirty were never (or not yet) successfully
+            // pushed. The whereArrayContains queries can momentarily lag a just-
+            // committed batch, so deleting a dirty group here would destroy data
+            // that only exists locally — keep it and let the next push upload it.
+            val dirtyIds = repository.getDirtyGroups().map { it.id }.toSet()
 
             val userCloudSnapshot = db.collection("users").document(uid).collection("groups").get().await()
             val userCloudIds = userCloudSnapshot.documents.map { it.id }.toSet()
@@ -173,7 +183,8 @@ object CloudSyncManager {
             for ((id, group) in localGroupMap) {
                 val isInCloud = allCloudIds.contains(id)
                 val isTombstoned = deletedGroupIds.contains(id)
-                if (isTombstoned || (!isInCloud && !group.name.isBlank())) {
+                val isStillDirty = dirtyIds.contains(id)
+                if (isTombstoned || (!isInCloud && !group.name.isBlank() && !isStillDirty)) {
                     Log.w(TAG, "Mismatch / Tombstoned group found on phone: ID=$id, Name=${group.name}")
                     repository.deleteGroup(id)
                 } else {
@@ -849,6 +860,72 @@ object CloudSyncManager {
         }
     }
 
+    /**
+     * Catch-up fetch for ONE group's approval requests, run when that group's
+     * page is opened. The global poll and the realtime incoming-notification
+     * listener can both miss a request (app closed, notification cleared,
+     * poll not fired yet) — then the required approver saw no trace of the
+     * request anywhere, including the group page where they're meant to act.
+     *
+     * Rules constrain reads to requests addressed to me (ownerEmail) or sent
+     * by me (requestedByEmail), so both queries must constrain those fields.
+     */
+    suspend fun fetchGroupApprovalRequestsFromCloud(groupId: String, repository: FinanceRepository) {
+        val db = firestore ?: return
+        val user = auth?.currentUser ?: return
+        val email = (user.email ?: "").lowercase().trim()
+        if (email.isBlank()) return
+        try {
+            withTimeout(SYNC_TIMEOUT_MS) {
+                // Requests waiting for MY approval in this group.
+                val forMe = try {
+                    db.collection("approval_requests")
+                        .whereEqualTo("groupId", groupId)
+                        .whereEqualTo("ownerEmail", email)
+                        .whereEqualTo("status", "PENDING")
+                        .get()
+                        .await()
+                } catch (e: Exception) {
+                    Log.w(TAG, "Group approval fetch (approver) failed for $groupId", e)
+                    null
+                }
+                for (doc in forMe?.documents ?: emptyList()) {
+                    val req = doc.toObject(com.finance.splitup.data.db.GroupApprovalRequestEntity::class.java)
+                    if (req != null && req.status == "PENDING") {
+                        repository.upsertApprovalRequest(req)
+                    }
+                }
+
+                // My own sent requests in this group: reconcile their decided
+                // status and clean up resolved rows (same rules as the global
+                // fetch's sender branch).
+                val fromMe = try {
+                    db.collection("approval_requests")
+                        .whereEqualTo("groupId", groupId)
+                        .whereEqualTo("requestedByEmail", email)
+                        .get()
+                        .await()
+                } catch (e: Exception) {
+                    Log.w(TAG, "Group approval fetch (sender) failed for $groupId", e)
+                    null
+                }
+                for (doc in fromMe?.documents ?: emptyList()) {
+                    val req = doc.toObject(com.finance.splitup.data.db.GroupApprovalRequestEntity::class.java)
+                    if (req == null) continue
+                    val existing = repository.getApprovalRequestById(req.id)
+                    if (existing != null && existing.status != req.status) {
+                        repository.upsertApprovalRequest(existing.copy(status = req.status))
+                    }
+                    if (req.status != "PENDING" && System.currentTimeMillis() - req.timestamp > HOUSEKEEPING_KEEP_MS) {
+                        repository.deleteApprovalRequest(req.id)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "fetchGroupApprovalRequestsFromCloud failed for $groupId", e)
+        }
+    }
+
     suspend fun fetchApprovalRequestsFromCloud(repository: FinanceRepository, context: Context? = null) {
         val db = firestore ?: return
         val user = auth?.currentUser ?: return
@@ -867,9 +944,12 @@ object CloudSyncManager {
                     .await()
                 val asSender: com.google.firebase.firestore.QuerySnapshot? = if (email.isNotBlank()) {
                     try {
+                        // Fetch ALL my sent requests (any status) so decided ones
+                        // can be reconciled into the local DB — the old PENDING-only
+                        // query meant a decided request kept its local row stuck at
+                        // PENDING forever and resolved rows were never cleaned up.
                         db.collection("approval_requests")
                             .whereEqualTo("requestedByEmail", email)
-                            .whereEqualTo("status", "PENDING")
                             .get()
                             .await()
                     } catch (_: Exception) {
@@ -901,8 +981,36 @@ object CloudSyncManager {
                                 val body = "${req.requestedBy} requested to ${if (req.requestType == "EXPENSE_EDIT") "edit an expense" else if (req.requestType == "EXPENSE_DELETE") "delete an expense" else "record a settlement"} in '${req.groupName}'"
                                 showSystemNotification(context, title, body, req.id, req.groupId)
                             }
+                        } else if (isFromMe) {
+                            // Reconcile decisions on requests I sent + housekeeping.
+                            val existing = repository.getApprovalRequestById(req.id)
+                            if (existing != null && existing.status != req.status) {
+                                repository.upsertApprovalRequest(existing.copy(status = req.status))
+                            }
+                            // Drop resolved rows so the local table doesn't grow
+                            // without bound.
+                            val resolvedAge = System.currentTimeMillis() -
+                                    (if (existing != null) maxOf(existing.timestamp, req.timestamp) else req.timestamp)
+                            if (req.status != "PENDING" && resolvedAge > HOUSEKEEPING_KEEP_MS) {
+                                repository.deleteApprovalRequest(req.id)
+                            }
                         }
                     }
+                }
+
+                // Sweep locally-resolved rows (ones I decided) that no longer have
+                // a PENDING cloud doc to update them — the asOwner query only sees
+                // PENDING, so without this sweep they would live forever.
+                try {
+                    for (local in repository.getAllApprovalRequests()) {
+                        if (local.status != "PENDING" &&
+                            System.currentTimeMillis() - local.timestamp > HOUSEKEEPING_KEEP_MS
+                        ) {
+                            repository.deleteApprovalRequest(local.id)
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Approval-request housekeeping sweep failed", e)
                 }
             }
         } catch (e: Exception) {

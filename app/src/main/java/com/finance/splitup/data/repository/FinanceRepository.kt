@@ -44,6 +44,8 @@ interface FinanceRepository {
     suspend fun getApprovalRequestById(id: String): com.finance.splitup.data.db.GroupApprovalRequestEntity?
     suspend fun upsertApprovalRequest(request: com.finance.splitup.data.db.GroupApprovalRequestEntity)
     suspend fun updateApprovalRequestStatus(id: String, status: String)
+    suspend fun getAllApprovalRequests(): List<com.finance.splitup.data.db.GroupApprovalRequestEntity>
+    suspend fun deleteApprovalRequest(id: String)
 
     fun getAllIncomes(): Flow<List<IncomeEntity>>
     suspend fun getIncomeCount(): Int
@@ -186,6 +188,14 @@ class OfflineFirstFinanceRepository(private val dao: FinanceDao) : FinanceReposi
 
     override suspend fun updateApprovalRequestStatus(id: String, status: String) {
         dao.updateApprovalRequestStatus(id, status)
+    }
+
+    override suspend fun getAllApprovalRequests(): List<com.finance.splitup.data.db.GroupApprovalRequestEntity> {
+        return dao.getAllApprovalRequests()
+    }
+
+    override suspend fun deleteApprovalRequest(id: String) {
+        dao.deleteApprovalRequest(id)
     }
 
     override fun getAllIncomes(): Flow<List<IncomeEntity>> {

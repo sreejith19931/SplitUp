@@ -35,6 +35,7 @@ object CloudSyncManager {
      *  from the local DB one day after their decision so the table cannot
      *  grow without bound. */
     private const val HOUSEKEEPING_KEEP_MS = 24L * 60 * 60 * 1000
+    private const val ACTIVITY_LOG_CATCHUP_LIMIT = 100L
     private const val PREFS_NAME = "splitup_sync_prefs"
     private const val KEY_LAST_SYNCED_AT = "last_synced_at"
 
@@ -923,6 +924,47 @@ object CloudSyncManager {
             }
         } catch (e: Exception) {
             Log.e(TAG, "fetchGroupApprovalRequestsFromCloud failed for $groupId", e)
+        }
+    }
+
+    /**
+     * Catch-up fetch for ONE group's activity log, run when that group's page
+     * is opened. Activity logs are stored in a shared per-group subcollection
+     * (groups/{id}/activityLogs) so the feed survives reinstalls and shows
+     * other members' actions — the local Room table alone would reset to
+     * empty on a fresh install.
+     *
+     * Upsert by log id makes the merge idempotent; entries already local are
+     * simply replaced. Local rows that are NOT in the cloud snapshot (logs
+     * written offline and never synced) are kept — we only add.
+     */
+    suspend fun fetchGroupActivityLogsFromCloud(groupId: String, repository: FinanceRepository) {
+        val db = firestore ?: return
+        if (auth?.currentUser == null) return
+        try {
+            withTimeout(SYNC_TIMEOUT_MS) {
+                val snap = try {
+                    db.collection("groups").document(groupId)
+                        .collection("activityLogs")
+                        .orderBy("timestamp", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                        .limit(ACTIVITY_LOG_CATCHUP_LIMIT)
+                        .get()
+                        .await()
+                } catch (e: Exception) {
+                    Log.w(TAG, "Activity log fetch failed for $groupId", e)
+                    null
+                } ?: return@withTimeout
+                for (doc in snap.documents) {
+                    try {
+                        val log = doc.toObject(com.finance.splitup.data.db.ActivityLogEntity::class.java) ?: continue
+                        repository.insertActivityLog(log)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Skipping unparsable activity log ${doc.id} for $groupId", e)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "fetchGroupActivityLogsFromCloud failed for $groupId", e)
         }
     }
 

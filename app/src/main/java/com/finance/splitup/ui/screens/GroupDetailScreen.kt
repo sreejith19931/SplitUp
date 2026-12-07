@@ -160,6 +160,9 @@ fun GroupDetailContent(
     // even if the push notification and the global poll both missed them.
     LaunchedEffect(group.id) {
         viewModel.refreshGroupApprovalRequests(group.id)
+        // Also catch up the shared activity log (survives reinstalls,
+        // shows other members' actions).
+        viewModel.refreshGroupActivityLogs(group.id)
     }
 
     val listState = rememberLazyListState()

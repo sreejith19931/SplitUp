@@ -77,6 +77,14 @@ service cloud.firestore {
       match /expenses/{expenseId} {
         allow read, write: if isGroupMember(groupId);
       }
+
+      // Shared activity log (audit trail shown in the group's Activity Feed).
+      // Members write their own log entries with the entry id as doc id; any
+      // member can read so the feed survives reinstalls on every device.
+      match /activityLogs/{logId} {
+        allow read: if isGroupMember(groupId);
+        allow create, update: if isGroupMember(groupId);
+      }
     }
 
     // ---------- Group approval requests ----------

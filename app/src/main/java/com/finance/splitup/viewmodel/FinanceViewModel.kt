@@ -541,7 +541,51 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         if (repository != null) {
             viewModelScope.launch {
                 repository.insertActivityLog(log)
+                // Mirror the log into the shared per-group subcollection so the
+                // feed survives reinstalls and shows other members' actions.
+                // Idempotent (doc id = log id); best-effort — the local row is
+                // already inserted, a failed write just skips the cloud copy.
+                if (groupId.isNotBlank()) {
+                    try {
+                        val userAuth = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
+                        if (userAuth != null) {
+                            val db = com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                            db.collection("groups").document(groupId)
+                                .collection("activityLogs").document(log.id)
+                                .set(
+                                    mapOf(
+                                        "id" to log.id,
+                                        "groupId" to groupId,
+                                        "timestamp" to log.timestamp,
+                                        "actorName" to log.actorName,
+                                        "actionType" to log.actionType,
+                                        "description" to log.description,
+                                        "referenceId" to log.referenceId,
+                                        "payloadJson" to log.payloadJson,
+                                        "isUndone" to log.isUndone
+                                    )
+                                )
+                                .await()
+                        }
+                    } catch (e: Exception) {
+                        android.util.Log.w("FinanceViewModel", "Activity log cloud mirror failed (local copy kept)", e)
+                    }
+                }
             }
+        }
+    }
+
+    /** Catch-up fetch of the group's shared activity log when its page opens. */
+    fun refreshGroupActivityLogs(groupId: String) {
+        val repo = repository ?: return
+        if (groupId.isBlank()) return
+        viewModelScope.launch {
+            try {
+                com.google.firebase.auth.FirebaseAuth.getInstance().currentUser ?: return@launch
+            } catch (_: Exception) {
+                return@launch
+            }
+            com.finance.splitup.data.CloudSyncManager.fetchGroupActivityLogsFromCloud(groupId, repo)
         }
     }
 

@@ -8,7 +8,7 @@
 //
 // Required env var: ONESIGNAL_REST_KEY (Vercel → Settings → Environment Variables).
 
-const ONESIGNAL_APP_ID = "607e86ec-f74c-4419-ab95-2e420c912bde";
+const ONESIGNAL_APP_ID = process.env.ONESIGNAL_APP_ID || "607e86ec-f74c-4419-ab95-2e420c912bde";
 const FIREBASE_PROJECT_ID = "splitup-8b56a";
 const CERTS_URL =
   "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";

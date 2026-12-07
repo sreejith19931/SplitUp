@@ -1403,6 +1403,36 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         budgetWarningMessage = null
     }
 
+    /**
+     * Bulk-imports parsed CSV expenses (Data Management → Import CSV).
+     * Deliberately silent: no budget warnings, no high-value alerts, no
+     * category learning — historical data shouldn't spam the user.
+     */
+    fun importExpensesFromCsv(expenses: List<Expense>, onDone: (imported: Int) -> Unit) {
+        if (expenses.isEmpty()) {
+            onDone(0)
+            return
+        }
+        val normalized = expenses.map { it.copy(date = com.finance.splitup.data.DateUtils.normalizeExpenseDate(it.date)) }
+        if (repository != null) {
+            viewModelScope.launch {
+                try {
+                    normalized.forEach { expense ->
+                        repository.insertExpense(expense)
+                        com.finance.splitup.data.CloudSyncManager.syncExpenseToCloud(expense, getApplication())
+                    }
+                    triggerImmediateSync()
+                } catch (e: Exception) {
+                    android.util.Log.e("FinanceViewModel", "CSV import failed", e)
+                }
+                onDone(normalized.size)
+            }
+        } else {
+            _expensesFallback.update { current -> normalized.asReversed() + current }
+            onDone(normalized.size)
+        }
+    }
+
     fun deleteExpense(id: String) {
         if (repository != null) {
             viewModelScope.launch {
@@ -1949,10 +1979,32 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                             updatedEmails.size == group.memberEmails.size &&
                             group.members.any { isUserMatch(it, currentUserName, currentEmail) }
 
+                        // Transactional member append: two people joining at the same
+                        // moment previously raced on a whole-document read-modify-write
+                        // and one of them silently dropped off the members list.
+                        var cloudWriteSucceeded = false
+                        try {
+                            db.runTransaction { txn ->
+                                val snap = txn.get(db.collection("groups").document(groupId))
+                                if (!snap.exists()) throw IllegalStateException("Group no longer exists")
+                                val cloud = snap.toObject(Group::class.java) ?: group
+                                val tMembers = if (cloud.members.any { isUserMatch(it, currentUserName, currentEmail) }) cloud.members else cloud.members + currentUserName
+                                val tPending = cloud.pendingMembers.filter { !isUserMatch(it, currentUserName, currentEmail) }
+                                val tUids = if (currentUid.isNotBlank() && !cloud.memberUids.contains(currentUid)) cloud.memberUids + currentUid else cloud.memberUids
+                                val tEmails = if (currentEmail.isNotBlank() && !cloud.memberEmails.map { it.lowercase() }.contains(currentEmail)) cloud.memberEmails + currentEmail else cloud.memberEmails
+                                txn.set(db.collection("groups").document(groupId), cloud.copy(members = tMembers, pendingMembers = tPending, memberUids = tUids, memberEmails = tEmails))
+                            }.await()
+                            cloudWriteSucceeded = true
+                        } catch (e: Exception) {
+                            android.util.Log.w("FinanceViewModel", "Transactional join failed for $groupId; falling back to whole-doc sync", e)
+                        }
+
                         if (repository != null) {
                             repository.insertGroup(joinedGroup)
                         }
-                        com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(joinedGroup, repository, getApplication())
+                        if (!cloudWriteSucceeded) {
+                            com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(joinedGroup, repository, getApplication())
+                        }
                         if (!wasAlreadyMember) {
                             postSystemNotification(
                                 "Member Joined Group! 🎉",

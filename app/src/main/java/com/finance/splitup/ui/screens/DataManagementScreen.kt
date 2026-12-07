@@ -255,6 +255,41 @@ fun DataManagementScreen(
                         Text("Export CSV Transactions")
                     }
 
+                    // CSV Import Button — mirrors the personal-expenses export:
+                    // pick a file, parse it, bulk-insert. Each row becomes a new
+                    // expense (fresh id), so re-importing the same file creates
+                    // duplicates by design.
+                    val csvImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                        if (uri != null) {
+                            try {
+                                val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                                if (text.isNullOrBlank()) {
+                                    UiMessage.show("Could not read the selected file")
+                                } else {
+                                    val parsed = CsvExportImporter.parseExpensesFromCsv(text)
+                                    if (parsed.isEmpty()) {
+                                        UiMessage.show("No expense rows found in that file")
+                                    } else {
+                                        viewModel.importExpensesFromCsv(parsed) { imported ->
+                                            UiMessage.show("Imported $imported expense(s) from CSV ✅")
+                                        }
+                                    }
+                                }
+                            } catch (e: Exception) {
+                                UiMessage.show("CSV import failed: ${e.localizedMessage}")
+                            }
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { csvImportLauncher.launch("*/*") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Import CSV Transactions")
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)

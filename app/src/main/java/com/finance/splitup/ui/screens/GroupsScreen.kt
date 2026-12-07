@@ -184,7 +184,7 @@ fun GroupsScreen(
                         ) {
                             item {
                                 val currencySymbol = com.finance.splitup.data.Currencies.getSymbol(viewModel.defaultCurrency)
-                                val totalNetOwed = groups.sumOf { group ->
+                                val totalNetOwed = groups.filter { !it.isArchived }.sumOf { group ->
                                     viewModel.getUserNetBalance(group, viewModel.defaultCurrency)
                                 }
                                 Card(

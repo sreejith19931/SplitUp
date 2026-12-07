@@ -2201,21 +2201,24 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
     }
 
     fun getUserNetBalance(group: Group, targetCurrency: String = group.expenses.firstOrNull()?.currency ?: defaultCurrency): Double {
-        return calculateGroupMetricsUseCase.calculateUserNetBalance(group, currentUserName, targetCurrency)
+        // Email resolves "self" even when the group's stored display name is
+        // stale (profile renamed after joining, or a name created on another
+        // device) — omitting it made group cards show 0.0 / "Settled up".
+        return calculateGroupMetricsUseCase.calculateUserNetBalance(group, currentUserName, targetCurrency, currentUserEmail)
     }
 
     fun calculateNetBalances(
         group: Group,
         targetCurrency: String = group.expenses.firstOrNull()?.currency ?: defaultCurrency
     ): Map<String, Double> {
-        return calculateGroupSettlementsUseCase.calculateNetBalances(group, targetCurrency, currentUserName)
+        return calculateGroupSettlementsUseCase.calculateNetBalances(group, targetCurrency, currentUserName, currentUserEmail)
     }
 
     fun calculateSettlements(
         group: Group,
         targetCurrency: String = group.expenses.firstOrNull()?.currency ?: defaultCurrency
     ): List<Settlement> {
-        return calculateGroupSettlementsUseCase.calculateSettlements(group, targetCurrency, currentUserName)
+        return calculateGroupSettlementsUseCase.calculateSettlements(group, targetCurrency, currentUserName, currentUserEmail)
     }
 
     fun exportBackupJson(): String {

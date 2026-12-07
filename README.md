@@ -13,6 +13,7 @@
 
 ## ⚡ What's New in v1.6.2-alpha
 
+- **Approval-request transparency for requesters:** when a change needs the owner's (or payee's) approval, the group page now shows "Your change is awaiting approval" with the approver's name, the affected expense card is badged "⏳ Edit/Delete pending approval", and retrying the same unchanged request says "Already pending" instead of silently re-sending — the owner now receives exactly ONE request per change (re-edits replace the earlier request's payload). Approved/declined decisions are pushed to the requester directly.
 - **Group Activity Feed now survives reinstalls and shows other members' actions:** every activity entry is mirrored to a shared cloud subcollection (idempotent), and opening a group catches up the last 100 entries — the feed no longer resets to empty on a fresh install.
 - Pending approval requests load straight on the group page (catch-up fetch in addition to the push/poll paths) — actionable approval cards now on the default tab too.
 - CSV import of transactions from the Data & Backups screen (silent — no budget warnings or category learning for historical data; both `1,234.56` and `1.234,56` amounts, quoted fields).

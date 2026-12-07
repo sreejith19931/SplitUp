@@ -613,6 +613,20 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         _pendingApprovalRequestsFallback.asStateFlow()
     }
 
+    /** The signed-in user's OWN pending requests — powers the "approval
+     *  pending" badge so a requester can see why their change hasn't applied. */
+    val myPendingApprovalRequests: StateFlow<List<com.finance.splitup.data.db.GroupApprovalRequestEntity>> = if (repository != null) {
+        repository.getPendingApprovalRequestsForOwner()
+            .map { list ->
+                list.filter { req ->
+                    req.status == "PENDING" && isUserMatch(req.requestedBy, currentUserName, currentUserEmail)
+                }
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), _pendingApprovalRequestsFallback.value)
+    } else {
+        _pendingApprovalRequestsFallback.asStateFlow()
+    }
+
     private val _incomesFallback = MutableStateFlow<List<com.finance.splitup.data.db.IncomeEntity>>(emptyList())
     private val _investmentsFallback = MutableStateFlow<List<com.finance.splitup.data.db.InvestmentEntity>>(emptyList())
     private val _recurringExpensesFallback = MutableStateFlow<List<com.finance.splitup.data.db.RecurringExpenseEntity>>(emptyList())
@@ -2500,6 +2514,28 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         }
     }
 
+    /** Whether an existing approval request targets the same underlying
+     *  change. Expense edits/deletes share one target id per expense, so id
+     *  equality suffices; a settlement's target id is a fresh UUID on every
+     *  attempt, so the payload CONTENT (ignoring the generated id) is
+     *  compared instead — repeated submits/undos no longer stack duplicate
+     *  requests on the owner. */
+    private fun sameApprovalTarget(
+        existing: com.finance.splitup.data.db.GroupApprovalRequestEntity,
+        targetId: String,
+        requestType: String,
+        payloadJson: String
+    ): Boolean {
+        if (requestType != "SETTLEMENT_RECORD") return existing.targetId == targetId
+        return try {
+            val a = kotlinx.serialization.json.Json.decodeFromString(GroupExpense.serializer(), existing.payloadJson).copy(id = "")
+            val b = kotlinx.serialization.json.Json.decodeFromString(GroupExpense.serializer(), payloadJson).copy(id = "")
+            a == b
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun createApprovalRequest(
         group: Group,
         targetId: String,
@@ -2508,40 +2544,72 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         ownerEmail: String,
         payloadJson: String
     ) {
-        val req = com.finance.splitup.data.db.GroupApprovalRequestEntity(
-            groupId = group.id,
-            groupName = group.name,
-            targetId = targetId,
-            requestType = requestType,
-            requestedBy = currentUserName,
-            requestedByEmail = currentUserEmail.trim().lowercase(),
-            ownerName = ownerName,
-            ownerEmail = ownerEmail.trim().lowercase(),
-            payloadJson = payloadJson,
-            status = "PENDING",
-            timestamp = System.currentTimeMillis()
-        )
         viewModelScope.launch {
+            val requesterEmail = currentUserEmail.trim().lowercase()
+
+            // One pending request per (group, request type, requester, change).
+            // Retrying an unchanged request is a no-op; retrying after editing
+            // replaces the payload so the owner always sees ONE current request.
+            var existingId: String? = null
+            var isUpdate = false
+            if (repository != null) {
+                val existing = repository.getAllApprovalRequests().firstOrNull { req ->
+                    req.status == "PENDING" &&
+                            req.groupId == group.id &&
+                            req.requestType == requestType &&
+                            (req.requestedByEmail.isBlank() || req.requestedByEmail == requesterEmail) &&
+                            sameApprovalTarget(req, targetId, requestType, payloadJson)
+                }
+                if (existing != null) {
+                    if (existing.payloadJson == payloadJson) {
+                        postSystemNotification(
+                            "Already Pending ⏳",
+                            "Your ${if (requestType == "EXPENSE_EDIT") "edit" else if (requestType == "EXPENSE_DELETE") "delete" else "settlement"} request in '${group.name}' is already awaiting approval from $ownerName.",
+                            CHANNEL_GROUP_ACTIVITY
+                        )
+                        return@launch
+                    }
+                    existingId = existing.id
+                    isUpdate = true
+                }
+            }
+
+            val req = com.finance.splitup.data.db.GroupApprovalRequestEntity(
+                id = existingId ?: java.util.UUID.randomUUID().toString(),
+                groupId = group.id,
+                groupName = group.name,
+                targetId = targetId,
+                requestType = requestType,
+                requestedBy = currentUserName,
+                requestedByEmail = requesterEmail,
+                ownerName = ownerName,
+                ownerEmail = ownerEmail.trim().lowercase(),
+                payloadJson = payloadJson,
+                status = "PENDING",
+                timestamp = System.currentTimeMillis()
+            )
             if (repository != null) {
                 repository.upsertApprovalRequest(req)
             }
             com.finance.splitup.data.CloudSyncManager.syncApprovalRequestToCloud(req)
-            com.finance.splitup.data.CloudSyncManager.sendGroupActivityNotification(
-                group = group,
-                title = "Approval Needed ✋ • ${group.name}",
-                body = "${currentUserName} requested to ${if (requestType == "EXPENSE_EDIT") "edit an expense" else if (requestType == "EXPENSE_DELETE") "delete an expense" else "record a settlement"} in '${group.name}'",
-                requestId = req.id,
-                targetEmail = ownerEmail,
-                targetName = ownerName,
-                requestType = requestType,
-                targetId = targetId,
-                payloadJson = payloadJson
-            )
+            if (!isUpdate) {
+                com.finance.splitup.data.CloudSyncManager.sendGroupActivityNotification(
+                    group = group,
+                    title = "Approval Needed ✋ • ${group.name}",
+                    body = "${currentUserName} requested to ${if (requestType == "EXPENSE_EDIT") "edit an expense" else if (requestType == "EXPENSE_DELETE") "delete an expense" else "record a settlement"} in '${group.name}'",
+                    requestId = req.id,
+                    targetEmail = ownerEmail,
+                    targetName = ownerName,
+                    requestType = requestType,
+                    targetId = targetId,
+                    payloadJson = payloadJson
+                )
+            }
             val msgTitle = if (requestType == "SETTLEMENT_RECORD") "Settlement Approval Requested ✉️" else "Approval Request Sent ✉️"
             val msgBody = when (requestType) {
                 "SETTLEMENT_RECORD" -> "Your recorded settlement payment in '${group.name}' was sent to $ownerName for approval."
-                "EXPENSE_EDIT" -> "Your edited expense in '${group.name}' was sent to $ownerName for approval."
-                "EXPENSE_DELETE" -> "Your request to delete expense in '${group.name}' was sent to $ownerName for approval."
+                "EXPENSE_EDIT" -> if (isUpdate) "Your updated expense in '${group.name}' replaced the earlier pending request for $ownerName." else "Your edited expense in '${group.name}' was sent to $ownerName for approval."
+                "EXPENSE_DELETE" -> if (isUpdate) "Your delete request in '${group.name}' was renewed for $ownerName." else "Your request to delete expense in '${group.name}' was sent to $ownerName for approval."
                 else -> "Your request in '${group.name}' was sent to $ownerName for approval."
             }
             postSystemNotification(msgTitle, msgBody, CHANNEL_GROUP_ACTIVITY)
@@ -2667,10 +2735,14 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             postSystemNotification(notifTitle, notifMsg, CHANNEL_GROUP_ACTIVITY, groupId = request.groupId)
             val group = groups.value.find { it.id == request.groupId }
             if (group != null) {
+                // Tell the REQUESTER their change has gone through — a group
+                // broadcast can miss them entirely.
                 com.finance.splitup.data.CloudSyncManager.sendGroupActivityNotification(
                     group,
                     "Request Approved! ✅",
-                    "${request.ownerName} approved ${request.requestedBy}'s ${request.requestType} request in '${request.groupName}'."
+                    "${request.ownerName} approved your ${if (request.requestType == "SETTLEMENT_RECORD") "settlement" else if (request.requestType == "EXPENSE_EDIT") "expense edit" else if (request.requestType == "EXPENSE_DELETE") "expense delete" else "request"} in '${request.groupName}'.",
+                    targetEmail = request.requestedByEmail.ifBlank { null },
+                    targetName = request.requestedBy
                 )
             }
         }
@@ -2688,10 +2760,13 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             postSystemNotification(notifTitle, notifMsg, CHANNEL_GROUP_ACTIVITY, groupId = request.groupId)
             val group = groups.value.find { it.id == request.groupId }
             if (group != null) {
+                // Tell the REQUESTER their request was declined.
                 com.finance.splitup.data.CloudSyncManager.sendGroupActivityNotification(
                     group,
                     "Request Declined ❌",
-                    "${request.ownerName} declined ${request.requestedBy}'s ${request.requestType} request in '${request.groupName}'."
+                    "${request.ownerName} declined your ${if (request.requestType == "SETTLEMENT_RECORD") "settlement" else if (request.requestType == "EXPENSE_EDIT") "expense edit" else if (request.requestType == "EXPENSE_DELETE") "expense delete" else "request"} in '${request.groupName}'.",
+                    targetEmail = request.requestedByEmail.ifBlank { null },
+                    targetName = request.requestedBy
                 )
             }
         }

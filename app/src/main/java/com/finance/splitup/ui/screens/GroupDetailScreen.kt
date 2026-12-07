@@ -154,6 +154,12 @@ fun GroupDetailContent(
     val groupPendingReqs = remember(allPendingReqs, group.id) {
         allPendingReqs.filter { it.groupId == group.id && it.status == "PENDING" }
     }
+    // The signed-in user's OWN pending requests — shown so a requester can
+    // see WHY their change hasn't taken effect yet.
+    val myPendingReqs by viewModel.myPendingApprovalRequests.collectAsState()
+    val myGroupPendingReqs = remember(myPendingReqs, group.id) {
+        myPendingReqs.filter { it.groupId == group.id }
+    }
 
     // Catch-up: pull this group's approval requests straight from the cloud
     // when the page opens, so the required approver always sees them here
@@ -838,6 +844,40 @@ fun GroupDetailContent(
                     }
                 }
 
+                if (myGroupPendingReqs.isNotEmpty()) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f)
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("⏳", fontSize = 16.sp)
+                                Text(
+                                    text = if (myGroupPendingReqs.size == 1)
+                                        "Your ${when (myGroupPendingReqs.first().requestType) {
+                                            "EXPENSE_EDIT" -> "edited expense"
+                                            "EXPENSE_DELETE" -> "delete request"
+                                            "SETTLEMENT_RECORD" -> "recorded settlement"
+                                            else -> "change"
+                                        }} is awaiting approval from ${if (myGroupPendingReqs.first().ownerName.isBlank()) "the group owner" else myGroupPendingReqs.first().ownerName}."
+                                    else
+                                        "${myGroupPendingReqs.size} of your changes are awaiting approval.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                            }
+                        }
+                    }
+                }
+
                 item {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text("Expense History", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -933,6 +973,18 @@ fun GroupDetailContent(
                                                             color = MaterialTheme.colorScheme.tertiaryContainer
                                                         ) {
                                                             Text(text = "Custom", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = SplitUpType.MicroLabel, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                                                        }
+                                                    }
+                                                    // This expense has a change the group owner still has to approve —
+                                                    // the requester sees WHY it hasn't applied yet.
+                                                    myGroupPendingReqs.firstOrNull { it.targetId == expense.id }?.let { pendingReq ->
+                                                        Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                                                            Text(
+                                                                text = if (pendingReq.requestType == "EXPENSE_DELETE") "⏳ Delete pending approval" else "⏳ Edit pending approval",
+                                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                                style = SplitUpType.MicroLabel,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
                                                         }
                                                     }
                                                 }

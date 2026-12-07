@@ -130,7 +130,19 @@ fun GroupsScreen(
                     if (showJoinDialog) {
                         JoinGroupDialog(
                             onDismiss = { showJoinDialog = false },
-                            onJoin = { groupId ->
+                            onJoin = { rawInput ->
+                                // Accept a full invite URL or QR payload, not just
+                                // the bare id — users paste what they copied.
+                                val groupId = (try {
+                                    val uri = android.net.Uri.parse(rawInput.trim())
+                                    if (uri.scheme == "http" || uri.scheme == "https" || uri.scheme == "splitup") {
+                                        uri.getQueryParameter("groupId")
+                                            ?: uri.getQueryParameter("id")
+                                            ?: if (uri.path?.startsWith("/invite") == true || uri.path?.startsWith("/group") == true || uri.path?.startsWith("/join") == true) uri.lastPathSegment else null
+                                    } else null
+                                } catch (_: Exception) {
+                                    null
+                                }) ?: rawInput.trim()
                                 showJoinDialog = false
                                 viewModel.joinGroupViaInvite(
                                     groupId = groupId,

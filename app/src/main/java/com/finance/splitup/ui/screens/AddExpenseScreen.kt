@@ -870,6 +870,20 @@ fun AddExpenseScreen(
                                     lineItems = editableLineItems
                                 )
                             }
+                            // Honor the recurrence toggle on the expense path too —
+                            // previously only the income branch created a recurring
+                            // entry, so "recurring" expenses silently never repeated.
+                            if (isRecurring) {
+                                viewModel.addRecurringExpense(
+                                    title = title,
+                                    amount = amt,
+                                    category = selectedCategory,
+                                    frequency = recurringFrequency,
+                                    nextDueDate = finalDate,
+                                    currency = selectedCurrency,
+                                    isIncome = false
+                                )
+                            }
                         }
                         viewModel.currentExtractedReceipt = null
                         // Remove the source detection only after the expense is

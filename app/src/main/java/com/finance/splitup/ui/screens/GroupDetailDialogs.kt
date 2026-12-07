@@ -303,6 +303,10 @@ fun SettlementPaymentDialog(
     var customPayer by remember(settlement) { mutableStateOf(settlement.from) }
     var customPayee by remember(settlement) { mutableStateOf(settlement.to) }
     var cashAmountInput by remember(settlement) { mutableStateOf(formatInputNumber(settlement.amount)) }
+    // Opening a payment portal must NEVER record the payment by itself — the
+    // user confirms after returning. This holds the portal that was launched.
+    var pendingExternalPayment by remember(settlement) { mutableStateOf<String?>(null) }
+    var paypalHandleInput by remember(settlement) { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -443,22 +447,56 @@ fun SettlementPaymentDialog(
                 val revolutHandle = if (isSelfPayee) userProfile.revolutHandle.trim().removePrefix("@") else payeeContact?.revolutHandle?.trim()?.removePrefix("@") ?: ""
                 val upiVpa = if (isSelfPayee) userProfile.upiVpa.trim() else payeeContact?.upiVpa?.trim() ?: ""
 
+                // Prefill the PayPal username from the payee's saved handle —
+                // the only editable part of the PayPal flow, since PayPal deep
+                // links accept the amount/recipient solely via the username.
+                androidx.compose.runtime.LaunchedEffect(customPayee, paypalHandle) {
+                    if (paypalHandleInput.isBlank()) paypalHandleInput = paypalHandle
+                }
+
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("2. Direct App Payment to $customPayee", style = SplitUpType.RowTitleMedium)
-                    Text("Launch payment app for $customPayee:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "Opening a payment app does NOT record the payment — confirm below after you send it.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    OutlinedTextField(
+                        value = paypalHandleInput,
+                        onValueChange = { paypalHandleInput = it },
+                        label = { Text("PayPal username ($customPayee)") },
+                        placeholder = { Text("e.g. @john — the only field you can correct") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
 
                     Button(
                         onClick = {
                             val paidAmt = cashAmountInput.parseAmount()
+                            if (paidAmt <= 0.0) {
+                                UiMessage.show("Enter the payment amount first.")
+                                return@Button
+                            }
+                            val cleanHandle = paypalHandleInput.trim()
+                                .removePrefix("https://paypal.me/")
+                                .removePrefix("paypal.me/")
+                                .removePrefix("@")
+                                .trim()
+                            if (cleanHandle.isBlank()) {
+                                UiMessage.showLong("Enter $customPayee's PayPal username to open their payment page.")
+                                return@Button
+                            }
                             val launched = PaymentDeepLinkHelper.launchPaypalPayment(
                                 context = context,
-                                paypalHandle = paypalHandle,
+                                paypalHandle = cleanHandle,
                                 amount = paidAmt,
                                 payeeName = customPayee,
                                 currencySymbol = groupCurr
                             )
-                            if (launched && paidAmt > 0.0) {
-                                handleExecuteSettlement(paidAmt, groupCurr)
+                            if (launched) {
+                                pendingExternalPayment = "PayPal"
                             }
                         },
                         modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -480,8 +518,8 @@ fun SettlementPaymentDialog(
                                 payeeName = customPayee,
                                 note = "SplitUp Settlement"
                             )
-                            if (launched && paidAmt > 0.0) {
-                                handleExecuteSettlement(paidAmt, groupCurr)
+                            if (launched) {
+                                pendingExternalPayment = "Venmo"
                             }
                         },
                         modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -495,14 +533,13 @@ fun SettlementPaymentDialog(
 
                     Button(
                         onClick = {
-                            val paidAmt = cashAmountInput.parseAmount()
                             val launched = PaymentDeepLinkHelper.launchRevolutPayment(
                                 context = context,
                                 revolutTag = revolutHandle,
                                 payeeName = customPayee
                             )
-                            if (launched && paidAmt > 0.0) {
-                                handleExecuteSettlement(paidAmt, groupCurr)
+                            if (launched) {
+                                pendingExternalPayment = "Revolut"
                             }
                         },
                         modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -524,8 +561,8 @@ fun SettlementPaymentDialog(
                                 amount = paidAmt,
                                 currency = upiCurr
                             )
-                            if (launched && paidAmt > 0.0) {
-                                handleExecuteSettlement(paidAmt, upiCurr)
+                            if (launched) {
+                                pendingExternalPayment = "UPI / Banking App"
                             }
                         },
                         modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -535,6 +572,59 @@ fun SettlementPaymentDialog(
                         Icon(Icons.Rounded.Smartphone, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Pay via UPI / Banking App", style = SplitUpType.ItemTitle)
+                    }
+                }
+
+                // Explicit post-return confirmation — the ONLY way a portal
+                // payment becomes recorded. SplitUp cannot see what happens
+                // inside PayPal/Venmo/Revolut/banking apps.
+                pendingExternalPayment?.let { portal ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                "Opened $portal — did you send the payment?",
+                                style = SplitUpType.RowTitleMedium
+                            )
+                            Text(
+                                "$currencySymbol${String.format(java.util.Locale.US, "%.2f", cashAmountInput.parseAmount())} from $customPayer to $customPayee. Confirming records it in '${group.name}' (and asks $customPayee to approve it when required).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { pendingExternalPayment = null },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Text("Not yet", style = SplitUpType.ChipLabel)
+                                }
+                                Button(
+                                    onClick = {
+                                        val paidAmt = cashAmountInput.parseAmount()
+                                        if (paidAmt <= 0.0) {
+                                            UiMessage.show("Enter the payment amount first.")
+                                            return@Button
+                                        }
+                                        pendingExternalPayment = null
+                                        handleExecuteSettlement(paidAmt, groupCurr)
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Text("Yes, record it ✓", style = SplitUpType.ChipLabel)
+                                }
+                            }
+                        }
                     }
                 }
             }

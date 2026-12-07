@@ -189,10 +189,27 @@ class ApprovalActionWorker(
 
         val mLower = group.createdBy.lowercase().trim()
         val sNameLower = selfName.lowercase().trim()
-        if (mLower == sNameLower || mLower == sNameLower.substringBefore(" ")) return true
+        // Tolerant of shortened forms but NOT of a shared first name between
+        // different people ("Anna Müller" ≠ "Anna Schmidt").
+        if (isSamePersonName(mLower, sNameLower)) return true
         if (selfEmail.isNotBlank()) {
             if (mLower == selfEmail || (mLower == selfEmail.substringBefore("@") && sNameLower.contains(mLower))) return true
         }
         return false
+    }
+
+    private fun isSamePersonName(aFull: String, bFull: String): Boolean {
+        if (aFull == bFull) return true
+        val aFirst = aFull.substringBefore(" ")
+        val bFirst = bFull.substringBefore(" ")
+        if (aFirst != bFirst || aFirst.isBlank()) return false
+        val aLast = aFull.substringAfter(" ", "")
+        val bLast = bFull.substringAfter(" ", "")
+        if (aLast == bLast || aLast.isBlank() || bLast.isBlank()) return true
+        // Different last tokens: only an initial-prefix match counts
+        // ("Anna M." ≈ "Anna Müller"), never differing surnames.
+        val aInitial = aLast.removeSuffix(".").take(1)
+        val bInitial = bLast.removeSuffix(".").take(1)
+        return aInitial.isNotEmpty() && aInitial == bInitial
     }
 }

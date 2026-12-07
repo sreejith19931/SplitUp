@@ -97,8 +97,17 @@ object CsvExportImporter {
                 val title = if (tokens[1].isNotBlank()) tokens[1] else tokens[0]
                 val amountStr = tokens[2]
                 // Handles both "1,234.56" (EN) and "1.234,56" (DE) conventions
-                val amount = PaymentNotificationListenerService.parseMonetaryAmount(amountStr.trim()) ?: 0.0
-                val category = if (tokens.size > 3 && tokens[3].isNotBlank()) tokens[3] else ExpenseCategories.OTHER
+                val amount = PaymentNotificationListenerService.parseMonetaryAmount(amountStr.trim())
+                // A non-blank amount column that fails to parse is a broken row,
+                // not a €0.00 transaction — skip it.
+                val parsedAmount = amount ?: 0.0
+                val skipBrokenAmount = amount == null && tokens[2].isNotBlank()
+                val rawCategory = if (tokens.size > 3 && tokens[3].isNotBlank()) tokens[3] else ExpenseCategories.OTHER
+                // Negative amounts and explicit Income rows are income, not a
+                // €0.00 expense — normalize to the app's income convention.
+                val isIncomeRow = rawCategory.equals(ExpenseCategories.INCOME, ignoreCase = true) || parsedAmount < 0
+                val category = if (isIncomeRow) ExpenseCategories.INCOME else rawCategory
+                val adjustedAmount = if (isIncomeRow) kotlin.math.abs(parsedAmount) else parsedAmount
                 // Normalize into the app-canonical date so range filters
                 // ("This Month" etc.) classify the expense correctly.
                 val date = if (tokens.size > 4 && tokens[4].isNotBlank()) {
@@ -109,11 +118,11 @@ object CsvExportImporter {
                 val paymentMethod = if (tokens.size > 7 && tokens[7].isNotBlank()) tokens[7] else "Cash"
                 val desc = if (tokens.size > 8) tokens[8] else ""
 
-                if (amount > 0.0 || title.isNotBlank()) {
+                if (!skipBrokenAmount && (adjustedAmount > 0.0 || title.isNotBlank())) {
                     parsedExpenses.add(
                         Expense(
                             title = title,
-                            amount = amount,
+                            amount = adjustedAmount,
                             category = category,
                             date = date,
                             paidBy = paidBy,

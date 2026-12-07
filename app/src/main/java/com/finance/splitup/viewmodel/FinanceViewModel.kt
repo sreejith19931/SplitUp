@@ -1590,10 +1590,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
 
         if (mLower == "you") return true
         if (sNameLower.isNotBlank()) {
-            if (mLower == sNameLower) return true
-            if (mLower == sNameLower.substringBefore(" ")) return true
-        }
-        if (sEmailLower.isNotBlank()) {
+            if (nameMatches(mLower, sNameLower)) return true
             if (mLower == sEmailLower) return true
             if (mLower == sEmailLower.substringBefore("@") && (sNameLower.isBlank() || sNameLower.contains(mLower))) return true
         }
@@ -1607,14 +1604,32 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         val tEmailLower = targetEmail.lowercase().trim()
 
         if (tNameLower.isNotBlank()) {
-            if (mLower == tNameLower) return true
-            if (mLower == tNameLower.substringBefore(" ")) return true
-        }
-        if (tEmailLower.isNotBlank()) {
+            if (nameMatches(mLower, tNameLower)) return true
             if (mLower == tEmailLower) return true
             if (mLower == tEmailLower.substringBefore("@") && (tNameLower.isBlank() || tNameLower.contains(mLower))) return true
         }
         return false
+    }
+
+    /**
+     * Name identity tolerant to shortened forms, but NOT to different people
+     * who share a first name: "Anna Müller" must not match "Anna Schmidt".
+     * Accepts full equality, distinct first names, one side being first-name
+     * or initials-only, or matching last-name initials ("Geetika P." vs
+     * "Geetika Preman").
+     */
+    private fun nameMatches(aFull: String, bFull: String): Boolean {
+        if (aFull == bFull) return true
+        val aFirst = aFull.substringBefore(" ")
+        val bFirst = bFull.substringBefore(" ")
+        if (aFirst != bFirst || aFirst.isBlank()) return false
+        val aLast = aFull.substringAfter(" ", "")
+        val bLast = bFull.substringAfter(" ", "")
+        if (aLast == bLast) return true
+        if (aLast.isBlank() || bLast.isBlank()) return true // "Anna" ≈ "Anna Müller"
+        val aInitial = aLast.removeSuffix(".").take(1)
+        val bInitial = bLast.removeSuffix(".").take(1)
+        return aInitial.isNotEmpty() && aInitial == bInitial
     }
 
     fun acceptGroupInvitation(groupId: String) {
@@ -2387,9 +2402,14 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         fun normalize(e: String?) = e?.trim()?.lowercase()
         val owner = group.createdBy.trim()
         // 1. Member-email entry recorded for the owner's display-name row.
-        val idx = group.members.indexOfFirst { it.equals(owner, ignoreCase = true) }
-        if (idx >= 0) {
-            normalize(group.memberEmails.getOrNull(idx))?.takeIf { it.isNotBlank() }?.let { return it }
+        // Only trustworthy when the parallel arrays are aligned — they have
+        // historically been written in invite order (see buildAlignedMemberEmails).
+        val arraysAligned = group.memberEmails.size == group.members.size + group.pendingMembers.size
+        if (arraysAligned) {
+            val idx = group.members.indexOfFirst { it.equals(owner, ignoreCase = true) }
+            if (idx >= 0) {
+                normalize(group.memberEmails.getOrNull(idx))?.takeIf { it.isNotBlank() }?.let { return it }
+            }
         }
         // 2. createdBy may itself be an email address.
         if (owner.contains('@')) return normalize(owner)

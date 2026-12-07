@@ -107,6 +107,57 @@ object CloudSyncManager {
         }
     }
 
+    /**
+     * Builds a memberEmails array positionally aligned with [orderedNames]
+     * (members ++ pendingMembers). The arrays have historically been appended
+     * in invite order while members kept join order, so positional
+     * name→email lookups resolved the WRONG member's email — on Saturday Plan
+     * the owner's row carried another member's address, which made the balance
+     * calculator treat that member as the signed-in user and collapse their
+     * entire balance into self.
+     *
+     * Alignment is validated against the signed-in user's own row: when the
+     * array is the right length AND self's slot holds self's email, it is kept
+     * as-is. Otherwise it is rebuilt from the users directory (display name →
+     * email); names the directory does not know yet keep their old positional
+     * value when the old array length matches, else blank.
+     */
+    suspend fun buildAlignedMemberEmails(
+        db: FirebaseFirestore,
+        orderedNames: List<String>,
+        oldEmails: List<String>,
+        selfName: String,
+        selfEmail: String?
+    ): List<String> {
+        val oldAligned = oldEmails.map { it.lowercase().trim() }
+        val selfIdx = orderedNames.indexOfFirst { it.equals(selfName, ignoreCase = true) || it.equals("You", ignoreCase = true) }
+        val positionalUsable = oldAligned.size == orderedNames.size &&
+                (selfIdx < 0 || selfEmail.isNullOrBlank() ||
+                        oldAligned.getOrNull(selfIdx) == selfEmail.lowercase().trim())
+        if (positionalUsable) return oldAligned
+
+        val nameToEmail = mutableMapOf<String, String>()
+        try {
+            val usersSnapshot = db.collection("users").get().await()
+            for (doc in usersSnapshot.documents) {
+                val nm = doc.getString("name")?.trim()?.lowercase() ?: continue
+                val em = doc.getString("email")?.lowercase()?.trim() ?: continue
+                if (em.isNotBlank() && !nameToEmail.containsKey(nm)) nameToEmail[nm] = em
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to load users directory for member email alignment", e)
+        }
+        val selfEmailLower = selfEmail?.lowercase()?.trim()
+        return orderedNames.mapIndexed { idx, name ->
+            when {
+                selfEmailLower != null && (name.equals(selfName, ignoreCase = true) || name.equals("You", ignoreCase = true)) -> selfEmailLower
+                else -> nameToEmail[name.trim().lowercase()]
+                        ?: oldAligned.getOrNull(idx)?.takeIf { oldAligned.size == orderedNames.size }
+                        ?: ""
+            }
+        }
+    }
+
     suspend fun uploadReceiptImageToStorage(context: Context, localPath: String, storagePath: String): String? {
         return try {
             val fileUri = if (localPath.startsWith("content://") || localPath.startsWith("file://")) {
@@ -239,9 +290,12 @@ object CloudSyncManager {
             for (grp in dirtyGroups) {
                 val userName = user.displayName?.ifBlank { null } ?: user.email?.substringBefore("@") ?: "You"
                 val uids = (if (grp.memberUids.contains(user.uid)) grp.memberUids else grp.memberUids + user.uid).toMutableSet()
-                val emails = (if (!user.email.isNullOrBlank() && !grp.memberEmails.map { it.lowercase().trim() }.contains(user.email!!.lowercase().trim())) {
-                    grp.memberEmails + user.email!!.lowercase().trim()
-                } else grp.memberEmails).map { it.lowercase().trim() }.distinct()
+                val updatedMembers = grp.members.map { if (it == "You") userName else it }.distinct()
+                // memberEmails must stay positionally aligned with members ++
+                // pendingMembers — the push used to append emails in invite
+                // order, which made positional name→email lookups resolve the
+                // WRONG member (balances collapsed into the owner).
+                val emails = buildAlignedMemberEmails(db, updatedMembers + grp.pendingMembers, grp.memberEmails, userName, user.email)
 
                 if (emails.isNotEmpty()) {
                     try {
@@ -271,7 +325,6 @@ object CloudSyncManager {
                     }
                 }
 
-                val updatedMembers = grp.members.map { if (it == "You") userName else it }.distinct()
                 val updatedGroup = grp.copy(
                     memberUids = uids.toList(),
                     memberEmails = emails,
@@ -1084,15 +1137,16 @@ object CloudSyncManager {
                     group.memberUids.filter { it != user.uid }.toSet()
                 }.toMutableSet()
 
+                val updatedMembers = group.members.map { if (it == "You") userName else it }.distinct()
+
                 val emails = if (isUserMemberOrPending) {
-                    (if (userEmailLower.isNotBlank() && !group.memberEmails.contains(userEmailLower)) {
-                        group.memberEmails + userEmailLower
-                    } else group.memberEmails).map { it.lowercase() }.distinct()
+                    // Positionally aligned with members ++ pendingMembers (see
+                    // buildAlignedMemberEmails) — appending in invite order made
+                    // positional name→email lookups resolve the wrong member.
+                    buildAlignedMemberEmails(db, updatedMembers + group.pendingMembers, group.memberEmails, userName, user.email)
                 } else {
                     group.memberEmails.filter { userEmailLower.isBlank() || it.lowercase() != userEmailLower }.map { it.lowercase() }.distinct()
                 }
-
-                val updatedMembers = group.members.map { if (it == "You") userName else it }.distinct()
 
                 if (emails.isNotEmpty()) {
                     try {

@@ -2207,8 +2207,11 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         if (isUserMatch(paidBy, currentUserName, currentUserEmail)) return true
         // paidBy may hold a display name produced on another device when this
         // account joined later; resolve via the group's member emails too.
+        // Positional lookup is only safe when the parallel arrays are aligned
+        // (they have historically been written in invite order).
+        val arraysAligned = group.memberEmails.size == group.members.size + group.pendingMembers.size
         val idx = group.members.indexOfFirst { it.equals(paidBy, ignoreCase = true) }
-        val email = if (idx >= 0) group.memberEmails.getOrNull(idx) else null
+        val email = if (idx >= 0 && arraysAligned) group.memberEmails.getOrNull(idx) else null
         return !email.isNullOrBlank() && isUserMatch(email, currentUserName, currentUserEmail)
     }
 
@@ -2427,8 +2430,10 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             val payload = kotlinx.serialization.json.Json.encodeToString(GroupExpense.serializer(), settlementExpense)
             // The payee must be addressable by a real email, or the request could
             // never be delivered or approved — in that case record it directly.
+            // Positional lookup only when the parallel arrays are aligned.
+            val arraysAligned = group.memberEmails.size == group.members.size + group.pendingMembers.size
             val idx = group.members.indexOfFirst { it.equals(actualPayee, ignoreCase = true) }
-            val payeeEmail = if (idx >= 0) {
+            val payeeEmail = if (idx >= 0 && arraysAligned) {
                 group.memberEmails.getOrNull(idx)?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
             } else null
 

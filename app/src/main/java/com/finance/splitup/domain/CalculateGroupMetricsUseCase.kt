@@ -26,24 +26,29 @@ class CalculateGroupMetricsUseCase {
         currentUserEmail: String = ""
     ): Double {
         val balances = settlementsUseCase.calculateNetBalances(group, targetCurrency, currentUserName, currentUserEmail)
-        val canonicalSelf = group.allMembers.firstOrNull { member ->
-            val mTrim = member.trim()
-            if (currentUserEmail.isNotBlank()) {
-                val emailLower = currentUserEmail.trim().lowercase()
-                if (mTrim.equals(emailLower, ignoreCase = true)) return@firstOrNull true
-                val memberIdx = group.members.indexOfFirst { it.equals(mTrim, ignoreCase = true) }
-                if (memberIdx >= 0) {
-                    val memberEmail = group.memberEmails.getOrNull(memberIdx)
-                    if (memberEmail != null && memberEmail.equals(currentUserEmail, ignoreCase = true)) {
-                        return@firstOrNull true
+        // Display-name match wins; the members/memberEmails parallel arrays can
+        // be index-misaligned in the wild, and trusting email-by-index first
+        // resolved ANOTHER member as self (see calculateNetBalances).
+        val canonicalSelf = if (currentUserName.isNotBlank() && !currentUserName.equals("You", ignoreCase = true)) {
+            group.allMembers.firstOrNull { it.trim().equals(currentUserName.trim(), ignoreCase = true) }
+        } else null
+            ?: group.allMembers.firstOrNull { member ->
+                val mTrim = member.trim()
+                if (currentUserEmail.isNotBlank()) {
+                    val emailLower = currentUserEmail.trim().lowercase()
+                    if (mTrim.equals(emailLower, ignoreCase = true)) return@firstOrNull true
+                    val memberIdx = group.members.indexOfFirst { it.equals(mTrim, ignoreCase = true) }
+                    if (memberIdx >= 0) {
+                        val memberEmail = group.memberEmails.getOrNull(memberIdx)
+                        if (memberEmail != null && memberEmail.equals(currentUserEmail, ignoreCase = true)) {
+                            return@firstOrNull true
+                        }
                     }
                 }
+                false
             }
-            if (currentUserName.isNotBlank() && !currentUserName.equals("You", ignoreCase = true)) {
-                if (mTrim.equals(currentUserName.trim(), ignoreCase = true)) return@firstOrNull true
-            }
-            false
-        } ?: group.allMembers.firstOrNull { it.trim().equals("You", ignoreCase = true) } ?: "You"
+            ?: group.allMembers.firstOrNull { it.trim().equals("You", ignoreCase = true) }
+            ?: "You"
         return balances[canonicalSelf] ?: balances["You"] ?: 0.0
     }
 }

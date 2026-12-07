@@ -19,41 +19,48 @@ class CalculateGroupSettlementsUseCase {
         currentUserName: String = "You",
         currentUserEmail: String = ""
     ): Map<String, Double> {
-        val canonicalSelf = group.allMembers.firstOrNull { member ->
-            val mTrim = member.trim()
-            if (currentUserEmail.isNotBlank()) {
-                val emailLower = currentUserEmail.trim().lowercase()
-                if (mTrim.equals(emailLower, ignoreCase = true)) return@firstOrNull true
-                val memberIdx = group.members.indexOfFirst { it.equals(mTrim, ignoreCase = true) }
-                if (memberIdx >= 0) {
-                    val memberEmail = group.memberEmails.getOrNull(memberIdx)
-                    if (memberEmail != null && memberEmail.equals(currentUserEmail, ignoreCase = true)) {
-                        return@firstOrNull true
+        // Self resolution order (critical — a wrong match here collapses another
+        // member's payments and shares into the current user and corrupts every
+        // balance in the group):
+        //   1. exact display-name match against the members list
+        //   2. member row whose email equals the signed-in email — but ONLY when
+        //      the display-name match found nothing. The members/memberEmails
+        //      parallel arrays have been observed index-misaligned in the wild
+        //      (memberEmails written in a different order than members), which
+        //      made isSelfUser return true for ANOTHER member and silently
+        //      swallow all of their expenses.
+        val selfNameMatch = if (currentUserName.isNotBlank() && !currentUserName.equals("You", ignoreCase = true)) {
+            group.allMembers.firstOrNull { it.trim().equals(currentUserName.trim(), ignoreCase = true) }
+        } else null
+        val canonicalSelf = selfNameMatch
+            ?: group.allMembers.firstOrNull { member ->
+                val mTrim = member.trim()
+                if (currentUserEmail.isNotBlank()) {
+                    val emailLower = currentUserEmail.trim().lowercase()
+                    if (mTrim.equals(emailLower, ignoreCase = true)) return@firstOrNull true
+                    val memberIdx = group.members.indexOfFirst { it.equals(mTrim, ignoreCase = true) }
+                    if (memberIdx >= 0) {
+                        val memberEmail = group.memberEmails.getOrNull(memberIdx)
+                        if (memberEmail != null && memberEmail.equals(currentUserEmail, ignoreCase = true)) {
+                            return@firstOrNull true
+                        }
                     }
                 }
+                false
             }
-            if (currentUserName.isNotBlank() && !currentUserName.equals("You", ignoreCase = true)) {
-                if (mTrim.equals(currentUserName.trim(), ignoreCase = true)) return@firstOrNull true
-            }
-            false
-        } ?: group.allMembers.firstOrNull { it.trim().equals("You", ignoreCase = true) } ?: "You"
+            ?: group.allMembers.firstOrNull { it.trim().equals("You", ignoreCase = true) }
+            ?: "You"
 
         fun isSelfUser(n: String): Boolean {
             val trimmed = n.trim()
             if (trimmed.equals(canonicalSelf, ignoreCase = true)) return true
             if (trimmed.equals("You", ignoreCase = true)) return true
             if (currentUserName.isNotBlank() && trimmed.equals(currentUserName.trim(), ignoreCase = true)) return true
-            if (currentUserEmail.isNotBlank()) {
-                val emailLower = currentUserEmail.trim().lowercase()
-                if (trimmed.equals(emailLower, ignoreCase = true)) return true
-                val memberIdx = group.members.indexOfFirst { it.equals(n, ignoreCase = true) }
-                if (memberIdx >= 0) {
-                    val memberEmail = group.memberEmails.getOrNull(memberIdx)
-                    if (memberEmail != null && memberEmail.equals(currentUserEmail, ignoreCase = true)) {
-                        return true
-                    }
-                }
-            }
+            // Only the signed-in user's own email identifies self. Never probe
+            // memberEmails by expense-name index here: misaligned parallel arrays
+            // mapped another member onto the current user and collapsed their
+            // whole balance into self (Saturday Plan: Akshay → "You").
+            if (currentUserEmail.isNotBlank() && trimmed.equals(currentUserEmail.trim(), ignoreCase = true)) return true
             return false
         }
 

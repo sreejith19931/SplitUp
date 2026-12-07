@@ -78,20 +78,34 @@ class MainActivity : FragmentActivity() {
             LaunchedEffect(currentUserId) {
                 if (currentUserId != "guest" && currentUserId != "local_demo" && !hasCompletedOnboarding) {
                     isCheckingCloudOnboarding = true
-                    try {
-                        val userDoc = com.google.firebase.firestore.FirebaseFirestore.getInstance()
-                            .collection("users")
-                            .document(currentUserId)
-                            .get()
-                            .await()
-                        if (userDoc.exists() && (userDoc.getBoolean("isOnboardingCompleted") == true || userDoc.getBoolean("has_completed_onboarding") == true)) {
-                            prefs.edit()
-                                .putBoolean("has_completed_onboarding_$currentUserId", true)
-                                .putBoolean("has_completed_onboarding", true)
-                                .apply()
-                            hasCompletedOnboarding = true
+                    // Retry: right after a manual sign-in on a fresh install the
+                    // first Firestore read can race token acquisition — silently
+                    // swallowing that failure used to dump EXISTING users into the
+                    // destructive onboarding flow.
+                    var checkDone = false
+                    for (attempt in 0 until 3) {
+                        try {
+                            val userDoc = com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                                .collection("users")
+                                .document(currentUserId)
+                                .get()
+                                .await()
+                            if (userDoc.exists() && (userDoc.getBoolean("isOnboardingCompleted") == true || userDoc.getBoolean("has_completed_onboarding") == true)) {
+                                prefs.edit()
+                                    .putBoolean("has_completed_onboarding_$currentUserId", true)
+                                    .putBoolean("has_completed_onboarding", true)
+                                    .apply()
+                                hasCompletedOnboarding = true
+                            }
+                            checkDone = true
+                            break
+                        } catch (_: Exception) {
+                            kotlinx.coroutines.delay(800L * (attempt + 1))
                         }
-                    } catch (_: Exception) {}
+                    }
+                    // checkDone=false means the network is simply unavailable: treat
+                    // like a fresh install (the destructive-write guard inside
+                    // onboarding completion still protects existing cloud data).
                     // Guest-to-account transfer: the new account has no cloud doc yet, but the
                     // local DB already holds the guest's data — skip re-onboarding.
                     if (!hasCompletedOnboarding) {

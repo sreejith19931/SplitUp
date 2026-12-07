@@ -338,12 +338,33 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             _authState.value = AuthState.Loading
             try {
                 val uid = user.uid
-                // 1. First attempt to delete Firebase Auth user. If recent login is required, this throws before wiping user data.
-                user.delete().await()
-
-                // 2. Wipe cloud data and local DB after successful auth deletion
+                // 1. Wipe cloud data FIRST, while the session is still valid.
+                //    Deleting the auth user revokes the token and every Firestore
+                //    call below would then be denied by the rules — permanently
+                //    orphaning the user's data (a Play review failure and a
+                //    privacy-policy violation).
                 com.finance.splitup.data.CloudSyncManager.deleteUserCloudData(uid)
                 com.finance.splitup.data.CloudSyncManager.stopListeningForIncomingNotifications()
+
+                // 2. Delete the Firebase Auth account. Some providers require a
+                //    recent sign-in; the data is already gone at this point, so
+                //    tell the user exactly that and how to finish.
+                try {
+                    user.delete().await()
+                } catch (e: com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException) {
+                    try { com.onesignal.OneSignal.logout() } catch (_: Exception) {}
+                    try { auth?.signOut() } catch (_: Exception) {}
+                    try {
+                        val app = getApplication<Application>()
+                        val database = com.finance.splitup.data.db.AppDatabase.getDatabase(app)
+                        database.financeDao().clearAllLocalData()
+                    } catch (_: Exception) {}
+                    _authState.value = AuthState.Unauthenticated
+                    onError("Your data has been deleted. Sign back in and tap Delete Account once more to remove the account itself (security re-verification required).")
+                    return@launch
+                }
+
+                // 3. Clear local DB.
                 try {
                     val app = getApplication<Application>()
                     val database = com.finance.splitup.data.db.AppDatabase.getDatabase(app)
@@ -351,11 +372,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 } catch (e: Exception) {
                     android.util.Log.e("AuthViewModel", "Failed to clear local DB on account deletion", e)
                 }
+                try { com.onesignal.OneSignal.logout() } catch (_: Exception) {}
                 _authState.value = AuthState.Unauthenticated
                 onSuccess()
-            } catch (e: com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException) {
-                onError("Security requirement: Account deletion requires a recent sign-in. Please sign out, sign back in, and try again.")
-                _authState.value = AuthState.Authenticated(user)
             } catch (e: Exception) {
                 onError(e.localizedMessage ?: "Account deletion failed. Please try again.")
                 _authState.value = AuthState.Authenticated(user)

@@ -10,6 +10,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,24 +64,50 @@ fun OnboardingSetupScreen(
     var pinError by remember { mutableStateOf<String?>(null) }
 
     var expandedCurrency by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
 
     fun completeOnboarding() {
-        viewModel.updateDefaultCurrency(selectedCurrency)
-        viewModel.updateBudget(ExpenseCategories.FOOD, foodBudget.toDoubleOrNull() ?: 400.0)
-        viewModel.updateBudget(ExpenseCategories.TRANSPORT, transportBudget.toDoubleOrNull() ?: 200.0)
-        viewModel.updateBudget(ExpenseCategories.SHOPPING, shoppingBudget.toDoubleOrNull() ?: 300.0)
-        viewModel.updateBudget(ExpenseCategories.BILLS, billsBudget.toDoubleOrNull() ?: 250.0)
-        viewModel.updateBudget(ExpenseCategories.ENTERTAINMENT, entertainmentBudget.toDoubleOrNull() ?: 150.0)
-        viewModel.updateUserProfile(upiVpa, paypalHandle, "", "")
-        viewModel.toggleBiometricLock(enableBiometrics)
-        viewModel.setOnboardingCompleted(true)
+        // Destructive-write guard: if the cloud says this account ALREADY
+        // onboarded (reinstall, device switch, or a mistimed check), the setup
+        // form holds defaults — writing them would clobber the user's real
+        // budgets and profile. Just mark onboarding complete.
+        coroutineScope.launch {
+            val alreadyOnboarded = try {
+                val currentUser = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
+                if (currentUser != null) {
+                    com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                        .collection("users").document(currentUser.uid).get().await()
+                        .let { it.exists() && (it.getBoolean("isOnboardingCompleted") == true || it.getBoolean("has_completed_onboarding") == true) }
+                } else false
+            } catch (_: Exception) { false }
 
-        prefs.edit()
-            .putBoolean("has_completed_onboarding_$currentUserId", true)
-            .putBoolean("has_completed_onboarding", true)
-            .apply()
-        UiMessage.show("Setup complete! Welcome to SplitUp.")
-        onSetupComplete()
+            if (alreadyOnboarded) {
+                prefs.edit()
+                    .putBoolean("has_completed_onboarding_$currentUserId", true)
+                    .putBoolean("has_completed_onboarding", true)
+                    .apply()
+                UiMessage.show("Welcome back — your existing settings were kept.")
+                onSetupComplete()
+                return@launch
+            }
+
+            viewModel.updateDefaultCurrency(selectedCurrency)
+            viewModel.updateBudget(ExpenseCategories.FOOD, foodBudget.toDoubleOrNull() ?: 400.0)
+            viewModel.updateBudget(ExpenseCategories.TRANSPORT, transportBudget.toDoubleOrNull() ?: 200.0)
+            viewModel.updateBudget(ExpenseCategories.SHOPPING, shoppingBudget.toDoubleOrNull() ?: 300.0)
+            viewModel.updateBudget(ExpenseCategories.BILLS, billsBudget.toDoubleOrNull() ?: 250.0)
+            viewModel.updateBudget(ExpenseCategories.ENTERTAINMENT, entertainmentBudget.toDoubleOrNull() ?: 150.0)
+            viewModel.updateUserProfile(upiVpa, paypalHandle, "", "")
+            viewModel.toggleBiometricLock(enableBiometrics)
+            viewModel.setOnboardingCompleted(true)
+
+            prefs.edit()
+                .putBoolean("has_completed_onboarding_$currentUserId", true)
+                .putBoolean("has_completed_onboarding", true)
+                .apply()
+            UiMessage.show("Setup complete! Welcome to SplitUp.")
+            onSetupComplete()
+        }
     }
 
     Surface(

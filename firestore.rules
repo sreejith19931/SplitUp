@@ -102,9 +102,12 @@ service cloud.firestore {
         && request.resource.data.requestedByEmail != ''
         && request.resource.data.ownerEmail != '';
       // Only the addressed owner may change the status (approve/reject).
-      // Only the addressed owner may change the status (approve/reject).
+      // The requester may only WITHDRAW their own pending request (never
+      // approve it) — withdrawal must sync to the approver's device.
       allow update: if isSignedIn()
-        && resource.data.ownerEmail == userEmail();
+        && (resource.data.ownerEmail == userEmail()
+            || (resource.data.requestedByEmail == userEmail()
+                && request.resource.data.status == 'WITHDRAWN'));
       // Either party may clean up their finished requests.
       allow delete: if isSignedIn()
         && (resource.data.ownerEmail == userEmail()

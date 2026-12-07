@@ -2668,19 +2668,20 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                 repository.upsertApprovalRequest(req)
             }
             com.finance.splitup.data.CloudSyncManager.syncApprovalRequestToCloud(req)
-            if (!isUpdate) {
-                com.finance.splitup.data.CloudSyncManager.sendGroupActivityNotification(
-                    group = group,
-                    title = "Approval Needed ✋ • ${group.name}",
-                    body = "${currentUserName} requested to ${if (requestType == "EXPENSE_EDIT") "edit an expense" else if (requestType == "EXPENSE_DELETE") "delete an expense" else "record a settlement"} in '${group.name}'",
-                    requestId = req.id,
-                    targetEmail = ownerEmail,
-                    targetName = ownerName,
-                    requestType = requestType,
-                    targetId = targetId,
-                    payloadJson = payloadJson
-                )
-            }
+            // Always one push per change — a replaced payload announces the
+            // update instead of stacking a second request notification.
+            com.finance.splitup.data.CloudSyncManager.sendGroupActivityNotification(
+                group = group,
+                title = if (isUpdate) "Request Updated ✏️ • ${group.name}" else "Approval Needed ✋ • ${group.name}",
+                body = if (isUpdate) "${currentUserName} updated their ${if (requestType == "EXPENSE_EDIT") "expense edit" else if (requestType == "EXPENSE_DELETE") "expense delete" else "settlement"} request in '${group.name}'"
+                       else "${currentUserName} requested to ${if (requestType == "EXPENSE_EDIT") "edit an expense" else if (requestType == "EXPENSE_DELETE") "delete an expense" else "record a settlement"} in '${group.name}'",
+                requestId = req.id,
+                targetEmail = ownerEmail,
+                targetName = ownerName,
+                requestType = requestType,
+                targetId = targetId,
+                payloadJson = payloadJson
+            )
             val msgTitle = if (requestType == "SETTLEMENT_RECORD") "Settlement Approval Requested ✉️" else "Approval Request Sent ✉️"
             val msgBody = when (requestType) {
                 "SETTLEMENT_RECORD" -> "Your recorded settlement payment in '${group.name}' was sent to $ownerName for approval."

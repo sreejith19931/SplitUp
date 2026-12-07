@@ -1032,9 +1032,13 @@ object CloudSyncManager {
                 // or sent by me (requestedByEmail) — the queries must constrain those
                 // same fields, otherwise the whole query is rejected
                 // ("rules are not filters").
+                // Fetch ALL requests addressed to me (any status) so remote
+                // decisions — approve/reject by another owner device, or a
+                // WITHDRAWN by the requester — reconcile into the local DB.
+                // The old PENDING-only query meant a withdrawn request kept
+                // its local card stuck at PENDING and stayed actionable.
                 val asOwner = db.collection("approval_requests")
                     .whereEqualTo("ownerEmail", email)
-                    .whereEqualTo("status", "PENDING")
                     .get()
                     .await()
                 val asSender: com.google.firebase.firestore.QuerySnapshot? = if (email.isNotBlank()) {
@@ -1069,12 +1073,24 @@ object CloudSyncManager {
 
                         if (isForMe && !isFromMe) {
                             val existing = repository.getApprovalRequestById(req.id)
-                            repository.upsertApprovalRequest(req)
-
-                            if (existing == null && context != null) {
-                                val title = "Approval Needed ✋ • ${req.groupName}"
-                                val body = "${req.requestedBy} requested to ${if (req.requestType == "EXPENSE_EDIT") "edit an expense" else if (req.requestType == "EXPENSE_DELETE") "delete an expense" else "record a settlement"} in '${req.groupName}'"
-                                showSystemNotification(context, title, body, req.id, req.groupId)
+                            if (existing == null) {
+                                repository.upsertApprovalRequest(req)
+                                if (req.status == "PENDING" && context != null) {
+                                    val title = "Approval Needed ✋ • ${req.groupName}"
+                                    val body = "${req.requestedBy} requested to ${if (req.requestType == "EXPENSE_EDIT") "edit an expense" else if (req.requestType == "EXPENSE_DELETE") "delete an expense" else "record a settlement"} in '${req.groupName}'"
+                                    showSystemNotification(context, title, body, req.id, req.groupId)
+                                }
+                            } else if (existing.status != req.status || existing.payloadJson != req.payloadJson) {
+                                // Status decided/withdrawn remotely, or the
+                                // requester replaced the payload (re-edit) —
+                                // reconcile so the card stays current.
+                                repository.upsertApprovalRequest(
+                                    existing.copy(
+                                        status = req.status,
+                                        payloadJson = req.payloadJson,
+                                        timestamp = req.timestamp
+                                    )
+                                )
                             }
                         } else if (isFromMe) {
                             // Reconcile decisions on requests I sent + housekeeping.

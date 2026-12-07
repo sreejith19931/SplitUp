@@ -176,6 +176,13 @@ fun GroupDetailContent(
             if (it.category == ExpenseCategories.INCOME || it.amount < 0) -kotlin.math.abs(amt) else kotlin.math.abs(amt)
         }
     val currencySymbol = Currencies.getSymbol(groupCurrency)
+    // Newest first, parsed chronologically (not raw cloud doc order, which
+    // follows insertion order).
+    val sortedGroupExpenses = remember(group.expenses) {
+        group.expenses.sortedByDescending { exp ->
+            com.finance.splitup.data.DateUtils.parseExpenseDate(exp.date)
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -843,7 +850,7 @@ fun GroupDetailContent(
                         }
                     }
                 } else {
-                    items(group.expenses, key = { it.id }) { expense ->
+                    items(sortedGroupExpenses, key = { it.id }) { expense ->
                         val detectedCat = detectCategoryFromTitle(expense.title)
                         val categoryIcon = when (detectedCat) {
                             com.finance.splitup.data.ExpenseCategories.FOOD -> Icons.Rounded.Restaurant

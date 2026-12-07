@@ -86,7 +86,7 @@ fun PersonalExpensesScreen(
             exp.category != ExpenseCategories.INCOME &&
             (selectedCategoryFilter == null || exp.category == selectedCategoryFilter) &&
             com.finance.splitup.data.DateUtils.matchesDateRange(exp.date, exp.updatedAt, selectedDateRange)
-        }.sortedByDescending { it.date }
+        }.sortedByDescending { com.finance.splitup.data.DateUtils.parseExpenseDate(it.date, it.updatedAt) }
     }
 
     val totalPersonalSpent = remember(filteredExpenses, viewModel.defaultCurrency) {

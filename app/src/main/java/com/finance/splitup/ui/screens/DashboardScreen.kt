@@ -89,9 +89,17 @@ fun DashboardScreen(
     val groups by viewModel.groups.collectAsState()
     val recurringExpenses by viewModel.recurringExpenses.collectAsState()
 
+    // Sort by real activity, not IDs: expense ids are random UUIDs, so an
+    // id-based order reshuffled groups on every edit.
     val sortedGroups = remember(groups) {
         groups.sortedByDescending { group ->
-            group.expenses.maxOfOrNull { it.id } ?: group.id
+            val latestExpenseDate = group.expenses.maxOfOrNull { exp ->
+                runCatching {
+                    java.time.LocalDateTime.parse(exp.date, java.time.format.DateTimeFormatter.ofPattern("MMM dd, yyyy, h:mm a", java.util.Locale.US))
+                        .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                }.getOrElse { 0L }
+            } ?: 0L
+            maxOf(group.updatedAt, latestExpenseDate)
         }
     }
 
@@ -100,7 +108,11 @@ fun DashboardScreen(
     var selectedDashboardCategory by remember { mutableStateOf("All") }
     val groupedExpenseEntries = remember(expenses, selectedDashboardCategory) {
         val filtered = if (selectedDashboardCategory == "All") expenses else expenses.filter { it.category.equals(selectedDashboardCategory, ignoreCase = true) }
-        filtered.groupBy { com.finance.splitup.data.DateUtils.formatDisplayDate(it.date, it.updatedAt) }.entries.toList()
+        filtered.groupBy { com.finance.splitup.data.DateUtils.formatDisplayDate(it.date, it.updatedAt) }
+            .entries.sortedByDescending { (_, group) ->
+                com.finance.splitup.data.DateUtils.parseExpenseDate(group.first().date, group.first().updatedAt)
+            }
+            .map { (date, list) -> date to list.sortedByDescending { com.finance.splitup.data.DateUtils.parseExpenseDate(it.date, it.updatedAt) } }
     }
 
     val currencySymbol = Currencies.getSymbol(viewModel.defaultCurrency)
@@ -738,7 +750,7 @@ fun DashboardScreen(
                 }
             }
 
-            if (groupedExpenseEntries.isEmpty() || groupedExpenseEntries.all { it.value.isEmpty() }) {
+            if (groupedExpenseEntries.isEmpty() || groupedExpenseEntries.all { it.second.isEmpty() }) {
                 item {
                     val emptyTitle = if (selectedDashboardCategory == "All") "No Personal Expenses Yet" else "No $selectedDashboardCategory Expenses"
                     val emptyDesc = if (selectedDashboardCategory == "All") "Track your daily spending easily by logging your first expense or scanning a receipt!" else "You haven't logged any expenses in '$selectedDashboardCategory' yet."

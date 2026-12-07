@@ -19,7 +19,11 @@ data class GroupExpense(
     val category: String = ExpenseCategories.OTHER,
     val receiptImagePath: String? = null,
     val receiptUrl: String? = null,
-    val lineItems: List<ReceiptLineItem> = emptyList()
+    val lineItems: List<ReceiptLineItem> = emptyList(),
+    // Milliseconds of the last local edit of THIS expense. Drives per-expense
+    // last-writer-wins during cloud sync (0 = legacy rows created before the
+    // field existed — treated as oldest).
+    val updatedAt: Long = 0L
 )
 
 @Immutable
@@ -40,7 +44,13 @@ data class Group(
     @com.google.firebase.firestore.PropertyName("isArchived")
     var isArchived: Boolean = false,
     @com.google.firebase.firestore.PropertyName("requireApproval")
-    var requireApproval: Boolean = true
+    var requireApproval: Boolean = true,
+    // Expense ids deleted on SOME device. Append-only tombstone list carried
+    // inside the group doc so a stale device can never resurrect a deleted
+    // expense when it pushes its mirror, and a push can keep (adopt) a
+    // concurrently-added expense from another device instead of deleting it.
+    @com.google.firebase.firestore.PropertyName("deletedExpenseIds")
+    val deletedExpenseIds: List<String> = emptyList()
 ) {
     val allMembers: List<String>
         get() = (members + pendingMembers).distinct()

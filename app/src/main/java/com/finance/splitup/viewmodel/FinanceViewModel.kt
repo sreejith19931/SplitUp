@@ -2128,7 +2128,8 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                 memberSplits = memberSplits,
                 category = category,
                 receiptImagePath = receiptImagePath,
-                lineItems = lineItems
+                lineItems = lineItems,
+                updatedAt = System.currentTimeMillis()
             )
             com.finance.splitup.data.CategoryDetector.learnCategory(actualTitle, category, getApplication())
             val updatedGroup = group.copy(
@@ -2212,6 +2213,10 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                 // Group owner, expense owner, or no addressable approver — apply directly
                 val updatedGroup = group.copy(
                     expenses = group.expenses.filter { it.id != expenseId },
+                    // Tombstone the deletion so the cloud merge (which keeps
+                    // remote-only docs to protect concurrently-added expenses)
+                    // knows this one is gone on purpose, not just unseen.
+                    deletedExpenseIds = (group.deletedExpenseIds + expenseId).distinct(),
                     updatedAt = System.currentTimeMillis()
                 )
                 logActivity(groupId, "You", "EXPENSE_DELETED", "Deleted expense '${deletedExpense.title}'")
@@ -2325,7 +2330,10 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
 
             if (requiresApproval && ownerEmail != null) {
                 val ownerName = group.createdBy.ifBlank { group.members.firstOrNull() ?: "Owner" }
-                val payload = kotlinx.serialization.json.Json.encodeToString(GroupExpense.serializer(), normalizedExpense)
+                val payload = kotlinx.serialization.json.Json.encodeToString(
+                    GroupExpense.serializer(),
+                    normalizedExpense.copy(updatedAt = System.currentTimeMillis())
+                )
                 createApprovalRequest(
                     group = group,
                     targetId = normalizedExpense.id,
@@ -2336,12 +2344,15 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                 )
             } else {
                 // Group owner, expense owner, or no addressable approver — apply directly
-                val updatedExpenses = group.expenses.map { if (it.id == normalizedExpense.id) normalizedExpense else it }
+                // Stamp the edit time AFTER the revert-detection comparison above
+                // so the sync merge knows this version is newer than remote.
+                val stampedExpense = normalizedExpense.copy(updatedAt = System.currentTimeMillis())
+                val updatedExpenses = group.expenses.map { if (it.id == stampedExpense.id) stampedExpense else it }
                 val updatedGroup = group.copy(
                     expenses = updatedExpenses,
                     updatedAt = System.currentTimeMillis()
                 )
-                logActivity(groupId, normalizedExpense.paidBy, "EXPENSE_UPDATED", "Updated expense '${normalizedExpense.title}'")
+                logActivity(groupId, stampedExpense.paidBy, "EXPENSE_UPDATED", "Updated expense '${stampedExpense.title}'")
                 // The change is applied without approval — any pending request
                 // for this expense is now obsolete.
                 withdrawApprovalRequests(group, normalizedExpense.id)
@@ -2525,7 +2536,8 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             currency = currency,
             splitMode = "EQUAL",
             memberSplits = emptyMap(),
-            category = ExpenseCategories.SETTLEMENT
+            category = ExpenseCategories.SETTLEMENT,
+            updatedAt = System.currentTimeMillis()
         )
 
         if (requiresApproval) {
@@ -2729,6 +2741,8 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                     if (group != null) {
                         val updatedGroup = group.copy(
                             expenses = group.expenses.filter { it.id != request.targetId },
+                            // Tombstone so the cloud merge never resurrects it.
+                            deletedExpenseIds = (group.deletedExpenseIds + request.targetId).distinct(),
                             updatedAt = System.currentTimeMillis()
                         )
                         if (repository != null) {
@@ -2747,10 +2761,13 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                         val editedExpense = kotlinx.serialization.json.Json.decodeFromString(GroupExpense.serializer(), request.payloadJson)
                         val group = groups.value.find { it.id == request.groupId } ?: repository?.getGroupById(request.groupId)
                         if (group != null) {
-                            val updatedExpenses = if (group.expenses.any { it.id == editedExpense.id }) {
-                                group.expenses.map { if (it.id == editedExpense.id) editedExpense else it }
+                            // Approval is the latest intent — re-stamp at apply
+                            // time so the sync merge treats it as newest.
+                            val stampedEdit = editedExpense.copy(updatedAt = System.currentTimeMillis())
+                            val updatedExpenses = if (group.expenses.any { it.id == stampedEdit.id }) {
+                                group.expenses.map { if (it.id == stampedEdit.id) stampedEdit else it }
                             } else {
-                                listOf(editedExpense) + group.expenses
+                                listOf(stampedEdit) + group.expenses
                             }
                             val updatedGroup = group.copy(
                                 expenses = updatedExpenses,

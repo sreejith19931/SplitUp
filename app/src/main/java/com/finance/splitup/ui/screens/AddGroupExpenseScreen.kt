@@ -687,8 +687,17 @@ fun AddGroupExpenseScreen(
                         } else {
                             isSubmitting = true
                             val initialSplitsMap = group?.allMembers?.filter { splitAmong[it] == true }?.associateWith { customAmounts[it]?.parseAmount() ?: 0.0 }?.toMutableMap() ?: mutableMapOf()
-                            if (abs(diffCent) > 0.0001 && initialSplitsMap.containsKey(paidBy)) {
-                                initialSplitsMap[paidBy] = (initialSplitsMap[paidBy] ?: 0.0) + diffCent
+                            if (abs(diffCent) > 0.0001) {
+                                // Round the remainder onto the payer, or onto
+                                // the first split member when the payer isn't
+                                // part of the split — otherwise the cent is
+                                // silently lost and the saved split no longer
+                                // sums to the expense amount.
+                                val remainderKey = if (initialSplitsMap.containsKey(paidBy)) paidBy
+                                else initialSplitsMap.keys.firstOrNull()
+                                if (remainderKey != null) {
+                                    initialSplitsMap[remainderKey] = (initialSplitsMap[remainderKey] ?: 0.0) + diffCent
+                                }
                             }
                             val memberSplitsMap = initialSplitsMap.toMap()
                             if (existingExpense != null) {

@@ -148,12 +148,13 @@ data class GroupEntity(
     val colorHex: String = "#3B82F6",
     val isArchived: Boolean = false,
     val requireApproval: Boolean = true,
+    val deletedExpenseIds: List<String> = emptyList(),
     val isDirty: Boolean = true
 ) {
-    fun toDomain() = Group(id, name, type, members, pendingMembers, memberUids, memberEmails, expenses, createdBy, updatedAt, emoji, colorHex, isArchived, requireApproval)
+    fun toDomain() = Group(id, name, type, members, pendingMembers, memberUids, memberEmails, expenses, createdBy, updatedAt, emoji, colorHex, isArchived, requireApproval, deletedExpenseIds)
     companion object {
         fun fromDomain(group: Group, isDirty: Boolean = true) = GroupEntity(
-            group.id, group.name, group.type, group.members, group.pendingMembers, group.memberUids, group.memberEmails, group.expenses, group.createdBy, group.updatedAt, group.emoji, group.colorHex, group.isArchived, group.requireApproval, isDirty
+            group.id, group.name, group.type, group.members, group.pendingMembers, group.memberUids, group.memberEmails, group.expenses, group.createdBy, group.updatedAt, group.emoji, group.colorHex, group.isArchived, group.requireApproval, group.deletedExpenseIds, isDirty
         )
     }
 }
@@ -185,12 +186,13 @@ data class GroupExpenseEntity(
     val category: String = ExpenseCategories.OTHER,
     val receiptImagePath: String? = null,
     val receiptUrl: String? = null,
-    val lineItems: List<ReceiptLineItem> = emptyList()
+    val lineItems: List<ReceiptLineItem> = emptyList(),
+    val updatedAt: Long = 0L
 ) {
-    fun toDomain() = GroupExpense(id, title, amount, paidBy, date, splitAmong, currency, splitMode, memberSplits, category, receiptImagePath, receiptUrl, lineItems)
+    fun toDomain() = GroupExpense(id, title, amount, paidBy, date, splitAmong, currency, splitMode, memberSplits, category, receiptImagePath, receiptUrl, lineItems, updatedAt)
     companion object {
         fun fromDomain(groupId: String, expense: GroupExpense) = GroupExpenseEntity(
-            expense.id, groupId, expense.title, expense.amount, expense.paidBy, expense.date, expense.splitAmong, expense.currency, expense.splitMode, expense.memberSplits, expense.category, expense.receiptImagePath, expense.receiptUrl, expense.lineItems
+            expense.id, groupId, expense.title, expense.amount, expense.paidBy, expense.date, expense.splitAmong, expense.currency, expense.splitMode, expense.memberSplits, expense.category, expense.receiptImagePath, expense.receiptUrl, expense.lineItems, expense.updatedAt
         )
     }
 }

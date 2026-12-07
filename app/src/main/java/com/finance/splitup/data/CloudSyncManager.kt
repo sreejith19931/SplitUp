@@ -325,12 +325,23 @@ object CloudSyncManager {
                     }
                 }
 
-                val updatedGroup = grp.copy(
+                var updatedGroup = grp.copy(
                     memberUids = uids.toList(),
                     memberEmails = emails,
                     members = updatedMembers,
                     updatedAt = System.currentTimeMillis()
                 )
+                // Union tombstones with the cloud copy before the batch write so a
+                // stale push cannot erase deletions recorded by another device.
+                try {
+                    val cloudDoc = db.collection("groups").document(updatedGroup.id).get().await()
+                    if (cloudDoc.exists()) {
+                        val cloudTombstones = cloudDoc.toObject(Group::class.java)?.deletedExpenseIds ?: emptyList()
+                        if (cloudTombstones.isNotEmpty()) {
+                            updatedGroup = updatedGroup.copy(deletedExpenseIds = (updatedGroup.deletedExpenseIds + cloudTombstones).distinct().takeLast(200))
+                        }
+                    }
+                } catch (_: Exception) {}
 
                 val userGroupRef = db.collection("users").document(uid).collection("groups").document(updatedGroup.id)
                 batch.set(userGroupRef, updatedGroup)
@@ -1189,13 +1200,28 @@ object CloudSyncManager {
                     currentExp
                 }
 
-                val updatedGroup = group.copy(
-                    memberUids = uids.toList(),
-                    memberEmails = emails,
-                    members = updatedMembers,
-                    expenses = processedExpenses,
-                    updatedAt = System.currentTimeMillis()
-                )
+                val updatedGroup = run {
+                    var g = group.copy(
+                        memberUids = uids.toList(),
+                        memberEmails = emails,
+                        members = updatedMembers,
+                        expenses = processedExpenses,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                    // Union tombstones with the cloud copy BEFORE the doc write:
+                    // pushing a stale local list must never erase tombstones added
+                    // by another device (that would resurrect deleted expenses).
+                    try {
+                        val cloudDoc = db.collection("groups").document(g.id).get().await()
+                        if (cloudDoc.exists()) {
+                            val cloudTombstones = cloudDoc.toObject(Group::class.java)?.deletedExpenseIds ?: emptyList()
+                            if (cloudTombstones.isNotEmpty()) {
+                                g = g.copy(deletedExpenseIds = (g.deletedExpenseIds + cloudTombstones).distinct().takeLast(200))
+                            }
+                        }
+                    } catch (_: Exception) {}
+                    g
+                }
 
                 if (isUserMemberOrPending) {
                     db.collection("users")
@@ -1221,19 +1247,64 @@ object CloudSyncManager {
                     .await()
 
                 // Sync individual expenses to subcollection /groups/{groupId}/expenses/{expenseId}
+                // MERGE, not overwrite: the pushing device's list is a mirror
+                // taken some time ago. Deleting every remote doc absent from it
+                // destroyed expenses another device added in the meantime, and
+                // overwriting same-id docs let an older edit win. With
+                // per-expense updatedAt both sides cooperate:
+                //  - same id: keep the newer updatedAt (legacy rows w/ updatedAt
+                //    <= 0 have no trustworthy age — keep local)
+                //  - remote-only: keep (adopt a concurrent add) UNLESS it sits in
+                //    deletedExpenseIds (a tombstone means the device that knew it
+                //    deleted it on purpose)
+                //  - local-only: push as-is
+                // Deletions still propagate: deleteGroupExpense records the
+                // tombstone in the group (doc + local Room) BEFORE this merge runs.
                 val subcollRef = db.collection("groups").document(updatedGroup.id).collection("expenses")
-                val activeExpenseIds = processedExpenses.map { it.id }.toSet()
                 try {
                     val existingDocs = subcollRef.get().await()
+                    val tombstones = updatedGroup.deletedExpenseIds.toSet()
+                    val mergedById = LinkedHashMap<String, com.google.firebase.firestore.DocumentReference>()
+                    val remoteExpenseById = LinkedHashMap<String, GroupExpense>()
                     for (doc in existingDocs.documents) {
-                        if (!activeExpenseIds.contains(doc.id)) {
-                            doc.reference.delete().await()
+                        mergedById[doc.id] = doc.reference
+                        runCatching { doc.toObject(GroupExpense::class.java) }
+                            .getOrNull()
+                            ?.let { remoteExpenseById[doc.id] = it }
+                    }
+
+                    val finalExpenses = LinkedHashMap<String, GroupExpense>()
+                    for (exp in processedExpenses) {
+                        val remote = remoteExpenseById[exp.id]
+                        finalExpenses[exp.id] = if (remote != null && exp.updatedAt > 0 && remote.updatedAt > exp.updatedAt) remote else exp
+                    }
+                    val adopted = mutableListOf<String>()
+                    for ((id, _) in mergedById) {
+                        if (finalExpenses.containsKey(id)) continue
+                        val remote = remoteExpenseById[id]
+                        when {
+                            tombstones.contains(id) -> mergedById[id]?.delete()?.await()
+                            remote == null -> mergedById[id]?.delete()?.await() // unreadable doc — don't leave it behind
+                            else -> {
+                                finalExpenses[id] = remote
+                                adopted.add(id)
+                            }
                         }
                     }
-                } catch (_: Exception) {}
 
-                for (exp in processedExpenses) {
-                    subcollRef.document(exp.id).set(exp).await()
+                    for (exp in finalExpenses.values) {
+                        subcollRef.document(exp.id).set(exp).await()
+                    }
+
+                    if (adopted.isNotEmpty()) {
+                        // The merged list goes back to the local Room mirror so
+                        // this device keeps the adopted expenses too.
+                        val mergedGroup = updatedGroup.copy(expenses = finalExpenses.values.toList())
+                        repository?.insertGroupClean(mergedGroup)
+                        return@withTimeout
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Subcollection merge failed for ${group.id}, falling back to mirror", e)
                 }
 
                 repository?.insertGroupClean(updatedGroup)

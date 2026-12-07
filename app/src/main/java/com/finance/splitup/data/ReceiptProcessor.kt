@@ -433,6 +433,48 @@ object ReceiptProcessor {
         var extractedTip = 0.0
         var bestTotalScore = -1
 
+        // Classification must use WHOLE WORDS, never substrings: "TAXI RIDE",
+        // "INTERNET" or "TOTAL INCL. MWST" must not be swallowed by "TAX" or
+        // "NET". Receipts like "TOTAL TTC" / "GESAMT INKL. MWST" deliberately
+        // mention tax on the grand-total line — the total keyword wins there.
+        fun wordsOf(text: String): List<String> =
+            text.uppercase().split(Regex("""\s+""")).map { it.replace(Regex("""[^A-Z0-9]"""), "") }.filter { it.isNotBlank() }
+        fun phraseOf(text: String): String = text.uppercase().replace(Regex("""\s+"""), " ")
+
+        fun containsAnyWord(text: String, keywords: Set<String>): Boolean {
+            val words = wordsOf(text)
+            // Normalize the keyword set the same way the tokens were built:
+            // punctuation removed WITHIN a word ("SUB-TOTAL" → "SUBTOTAL"),
+            // but multi-word keywords stay phrases matched word-adjacent —
+            // splitting "SUB TOTAL" into bare "TOTAL" made every grand-total
+            // line classify as subtotal.
+            val normalized = keywords.map { kw ->
+                kw.uppercase().replace(Regex("""[^A-Z0-9 ]"""), "").trim()
+            }.filter { it.isNotBlank() }
+            return normalized.any { kw ->
+                if (kw.contains(' ')) {
+                    val phraseWords = kw.split(' ').filter { it.isNotBlank() }
+                    words.size >= phraseWords.size &&
+                            words.windowed(phraseWords.size).any { it == phraseWords }
+                } else {
+                    words.any { w -> w == kw || (kw.length >= 4 && w.startsWith(kw)) }
+                }
+            }
+        }
+
+        // "TOTALE INCL. TAX"-style qualifier — the line IS the grand total even
+        // though it mentions a tax keyword.
+        val totalQualifierTerms = setOf("TTC", "INKL", "INCL", "BRUTTO", "GROSS", "PAID", "PAYABLE")
+        val singleTotalKeywords = totalKeywords.filter { !it.contains(' ') }.toSet()
+        val singleTaxKeywords = taxBreakdownKeywords.toSet()
+        fun isTaxDominantLine(text: String): Boolean {
+            // A tax word IMMEDIATELY AFTER the total word ("TOTAL TAX 2.04")
+            return wordsOf(text).zipWithNext().any { (a, b) ->
+                singleTotalKeywords.contains(a) &&
+                        singleTaxKeywords.any { b == it || (it.length >= 4 && b.startsWith(it)) }
+            }
+        }
+
         for (i in lines.indices) {
             val line = lines[i]
             val upper = line.uppercase()
@@ -441,12 +483,28 @@ object ReceiptProcessor {
                 val lastPriceStr = matches.last().groupValues[1]
                 val price = parseReceiptPrice(lastPriceStr)
                 if (price > 0.0) {
-                    if (subtotalKeywords.any { upper.contains(it) }) {
+                    if (containsAnyWord(upper, subtotalKeywords)) {
                         extractedSubtotal = price
-                    } else if (taxBreakdownKeywords.any { upper.contains(it) }) {
-                        extractedTax = price
-                    } else if (tipKeywords.any { upper.contains(it) }) {
+                    } else if (containsAnyWord(upper, tipKeywords)) {
                         extractedTip = price
+                    } else if (containsAnyWord(upper, taxBreakdownKeywords)) {
+                        val totalWordPresent = containsAnyWord(upper, totalKeywords)
+                        val qualifierOnLine = totalQualifierTerms.any { wordsOf(upper).contains(it) }
+                        if (totalWordPresent && !isTaxDominantLine(upper) && (qualifierOnLine || extractedTotal == 0.0)) {
+                            // "TOTAL INCL. MWST" / "TOTAL TTC" — the grand total.
+                            var score = if (upper.contains("GRAND TOTAL") || upper.contains("ENDBETRAG")) 5 else 4
+                            if (score > bestTotalScore) {
+                                bestTotalScore = score
+                                extractedTotal = price
+                            } else if (score == bestTotalScore && price > extractedTotal) {
+                                extractedTotal = price
+                            }
+                        } else if (price < extractedTotal || extractedTotal == 0.0) {
+                            // Tax-rate rows repeat ("MWST 7%", "MWST 19%") — the
+                            // real tax total is their SUM, so accumulate instead of
+                            // letting the last row overwrite earlier ones.
+                            extractedTax = kotlin.math.round((extractedTax + price) * 100) / 100.0
+                        }
                     } else {
                         var score = 0
                         if (upper.contains("GRAND TOTAL") || upper.contains("ENDBETRAG")) score = 5
@@ -465,21 +523,29 @@ object ReceiptProcessor {
             }
         }
 
-        // Check if total/tax/subtotal keyword is on line i and price is on line i + 1
+        // Sanity: a tax bigger than (or equal to) the whole total is a misread
+        // (the grand total itself got tagged as tax). Drop it — expectedTotal on
+        // the review screen must never double-count the total line.
+        if (extractedTax > 0.0 && extractedTotal > 0.0 && extractedTax >= extractedTotal - 0.005) {
+            extractedTax = 0.0
+        }
+
+        // Check if total/tax/subtotal keyword is on line i and price is on line i + 1.
+        // Only for keyword lines with NO price of their own — otherwise a
+        // bare payment line ("BAR 30,00") under a keyword line that already
+        // carried its price would overwrite the extracted total.
         for (i in 0 until lines.size - 1) {
             val upper = lines[i].uppercase()
+            if (priceRegex.containsMatchIn(lines[i])) continue
             val nextMatches = priceRegex.findAll(lines[i + 1]).toList()
             if (nextMatches.isNotEmpty()) {
                 val price = parseReceiptPrice(nextMatches.last().groupValues[1])
                 if (price > 0.0) {
-                    if (totalKeywords.any { upper.contains(it) } && price > extractedTotal) {
-                        extractedTotal = price
-                    } else if (taxBreakdownKeywords.any { upper.contains(it) } && extractedTax == 0.0) {
-                        extractedTax = price
-                    } else if (subtotalKeywords.any { upper.contains(it) } && extractedSubtotal == 0.0) {
-                        extractedSubtotal = price
-                    } else if (tipKeywords.any { upper.contains(it) } && extractedTip == 0.0) {
-                        extractedTip = price
+                    when {
+                        containsAnyWord(upper, totalKeywords) && price > extractedTotal -> extractedTotal = price
+                        containsAnyWord(upper, taxBreakdownKeywords) && price < extractedTotal && extractedTax <= 0.0 -> extractedTax = price
+                        containsAnyWord(upper, subtotalKeywords) && extractedSubtotal == 0.0 -> extractedSubtotal = price
+                        containsAnyWord(upper, tipKeywords) && extractedTip == 0.0 -> extractedTip = price
                     }
                 }
             }
@@ -528,7 +594,10 @@ object ReceiptProcessor {
                     val textBeforePrice = line.substring(0, lastMatch.range.first)
                     itemName = cleanItemName(textBeforePrice)
                     itemPrice = price
-                    val isDiscount = discountKeywords.any { upperLine.contains(it) } || line.startsWith("-") || line.contains(" -") || price < 0.0
+                    // Whole-word discount matching: substring matching flagged
+                    // benign item names — "COFFEE" contains "OFF" — turning
+                    // them into negative discount rows.
+                    val isDiscount = containsAnyWord(upperLine, discountKeywords) || line.startsWith("-") || line.contains(" -") || price < 0.0
                     if (isDiscount && itemPrice > 0.0) {
                         itemPrice = -itemPrice
                     }
@@ -543,7 +612,7 @@ object ReceiptProcessor {
                     if (price != 0.0 && cleanedNextBefore.isBlank()) {
                         itemName = cleanItemName(line)
                         itemPrice = price
-                        val isDiscount = discountKeywords.any { upperLine.contains(it) } || lines[i+1].startsWith("-") || lines[i+1].contains(" -") || price < 0.0
+                        val isDiscount = containsAnyWord(upperLine, discountKeywords) || lines[i+1].startsWith("-") || lines[i+1].contains(" -") || price < 0.0
                         if (isDiscount && itemPrice > 0.0) {
                             itemPrice = -itemPrice
                         }

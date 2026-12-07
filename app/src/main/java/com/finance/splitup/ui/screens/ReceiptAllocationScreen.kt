@@ -83,9 +83,20 @@ fun ReceiptAllocationScreen(
     var discountAmountText by remember { mutableStateOf("") }
     var taxPercentText by remember { mutableStateOf("") }
     var taxPercent by remember { mutableStateOf(0) }
+    // Base for discount/tax/tip math must be the PRE-tax subtotal. Using the
+    // grand total here double-counted: entering the receipt's own tax row on
+    // top of a tax-inclusive grand total produced "total + tax" payables.
+    // The receipt's tax line is prefilled below so subtotal + tax reconciles
+    // to the same grand total with honest itemization.
     var extraTaxAmount by remember { mutableStateOf("") }
-
-    val baseAmount = extracted.totalAmount
+    val hasUsableSubtotal = extracted.subtotal > 0.0 && extracted.taxAmount <= extracted.subtotal
+    val baseAmount = if (hasUsableSubtotal) extracted.subtotal
+    else (extracted.totalAmount - extracted.taxAmount - extracted.tipAmount).coerceAtLeast(0.0)
+    if (hasUsableSubtotal && extracted.taxAmount > 0.0) {
+        LaunchedEffect(extracted.date, extracted.totalAmount) {
+            if (extraTaxAmount.isBlank()) extraTaxAmount = formatInputNumber(extracted.taxAmount)
+        }
+    }
     val flatTaxValue = extraTaxAmount.parseAmount()
     val flatDiscountVal = discountAmountText.parseAmount()
     val flatTipVal = tipAmountText.parseAmount()

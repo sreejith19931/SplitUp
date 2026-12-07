@@ -79,8 +79,14 @@ fun ReceiptExtractionScreen(
     val parsedTotal = totalAmount.parseAmount()
     val parsedTax = taxAmount.parseAmount()
     val parsedTip = tipAmount.parseAmount()
+    val parsedNetto = nettoAmount.parseAmount()
     val itemsSum = lineItems.sumOf { (itemPriceStrings[it.id] ?: formatInputNumber(it.price)).parseAmount() }
-    val expectedTotal = itemsSum + parsedTax + parsedTip
+    // The printed NETTO/SUBTOTAL is authoritative when OCR found it — item
+    // rows are noisy (skipped, mis-parsed or truncated). Building expected
+    // total from itemsSum while a stated subtotal exists is what made the
+    // discrepancy screen double-count tax/total rows.
+    val itemsBase = if (parsedNetto > 0.0) parsedNetto else itemsSum
+    val expectedTotal = itemsBase + parsedTax + parsedTip
     val diff = kotlin.math.abs(parsedTotal - expectedTotal)
     val isTotalMatched = diff <= 0.01
 
@@ -209,12 +215,14 @@ fun ReceiptExtractionScreen(
                         )
                     }
 
-                    // Total Matching & Recalculate helper
+                    // Total Matching & Recalculate helper (subtotal-first, same
+                    // rule as the top-level match check above)
                     val parsedTotal = totalAmount.parseAmount()
                     val parsedTax = taxAmount.parseAmount()
                     val parsedTip = tipAmount.parseAmount()
                     val itemsSum = lineItems.sumOf { (itemPriceStrings[it.id] ?: formatInputNumber(it.price)).parseAmount() }
-                    val expectedTotal = itemsSum + parsedTax + parsedTip
+                    val baseSum = if (parsedNetto > 0.0) parsedNetto else itemsSum
+                    val expectedTotal = baseSum + parsedTax + parsedTip
                     val diff = kotlin.math.abs(parsedTotal - expectedTotal)
                     val isTotalMatched = diff <= 0.01
 

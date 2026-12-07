@@ -5,6 +5,31 @@ All notable changes to the SplitUp app will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.spec/v1.0.0.html).
 
+## [1.6.2-alpha] - 2026-12-07 (Play readiness & sync integrity)
+
+### Added
+- **Group Activity Feed now survives reinstalls and shows other members' actions:** every activity entry is mirrored to a shared cloud subcollection (idempotent), and opening a group catches up the last 100 entries — the feed no longer resets to empty on a fresh install.
+- Pending approval requests load straight on the group page (catch-up fetch in addition to the push/poll paths) — actionable approval cards now on the default tab too.
+- CSV import of transactions from the Data & Backups screen (silent — no budget warnings or category learning for historical data; both `1,234.56` and `1.234,56` amounts, quoted fields).
+- Account deletion wipes all cloud data **before** deleting the auth user (token revocation used to make every subsequent Firestore delete fail rules-reviewer-critical), with a clean recovery path when recent-login is required.
+
+### Fixed
+- **Groups containing receipt-scanned expenses were silently un-syncable:** `ReceiptLineItem` had no no-arg constructor, so any cloud doc with line items failed to deserialize and the whole group doc was dropped from realtime and fetch sync — affected groups were fully invisible after a reinstall. All scanned-receipt line items now round-trip correctly.
+- Personal expenses list, dashboard expense sections and group expense history are sorted chronologically (string sorts put 'Nov…' above 'Dec…' and Today/Yesterday sections mid-list); dashboard groups now order by real activity instead of random UUID order.
+- Signing back in after a reinstall/wipe no longer shows Quick Setup for existing accounts: the cloud onboarding check uses exponential retry (up to ~22s) and completing setup is non-destructive — existing budgets/profile are kept ('Welcome back — your existing settings were kept.').
+- OneSignal push taps now route to the referenced group (click listener, matching v5 API); notification taps from the relay no longer dead-end.
+- Deep-link invite joins are idempotent (no duplicate 'Member Joined' push), links are consumed on first handling, profile QR links are no longer treated as group ids, and pasted full invite URLs work in the join dialog.
+- Simultaneous joins use a transactional member append — concurrent joiners can no longer drop off the members list.
+- Balance self-resolution (`getUserNetBalance`/settlements) uses the signed-in email so stale display names no longer yield 0.00/'Settled up' or wrong settlement rows; Groups 'Total Net Balance' excludes archived groups.
+- Recurring expense toggle on the expense path actually creates the recurrence; recurring reminder key includes the cycle date so each cycle re-alerts; recurring/subscription alert amounts format with 2 decimals.
+- Unset category budgets no longer phantom-trigger warnings (`-1` sentinel, `limit > 0` gating); budget analytics and spend-vs-budget comparisons filter to 'This Month'.
+- Update checker: stable releases supersede same-version alpha/beta builds.
+- Recent searches saved after a debounce instead of every keystroke; clearing all data also wipes pending-payment store and receipt images.
+- Removing a member notifies the removed member and works without a live cloud group lookup.
+
+### Changed
+- Cloud sync fallback for relay `ONESIGNAL_APP_ID` (env-overridable); CI secrets refreshed.
+
 ## [1.6.1-alpha] - 2026-12-05 (device QA fixes)
 
 ### Added

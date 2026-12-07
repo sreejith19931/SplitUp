@@ -2215,6 +2215,9 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                     updatedAt = System.currentTimeMillis()
                 )
                 logActivity(groupId, "You", "EXPENSE_DELETED", "Deleted expense '${deletedExpense.title}'")
+                // The change is applied without approval — any pending request
+                // for this expense is now obsolete.
+                withdrawApprovalRequests(group, expenseId)
                 com.finance.splitup.data.CloudSyncManager.deleteGroupExpenseFromCloud(groupId, expenseId)
                 if (repository != null) {
                     repository.insertGroup(updatedGroup)
@@ -2244,6 +2247,52 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         return !email.isNullOrBlank() && isUserMatch(email, currentUserName, currentUserEmail)
     }
 
+    /** Withdraws every PENDING approval request for a target (expense).
+     *  Called when the requester reverts their change, or when the change was
+     *  applied directly — approvers must never see a request for a change
+     *  that no longer exists or is already done. */
+    fun withdrawApprovalRequests(group: Group, targetId: String, requestType: String? = null) {
+        viewModelScope.launch {
+            withdrawPendingRequests(group, targetId, requestType)
+        }
+    }
+
+    private suspend fun withdrawPendingRequests(
+        group: Group,
+        targetId: String,
+        requestType: String? = null,
+        requestedByEmail: String? = null,
+        excludeIds: List<String> = emptyList()
+    ): Int {
+        if (repository == null) return 0
+        val matched = repository.getAllApprovalRequests().filter {
+            it.status == "PENDING" &&
+                    it.groupId == group.id &&
+                    it.targetId == targetId &&
+                    (requestType == null || it.requestType == requestType) &&
+                    (requestedByEmail.isNullOrBlank() || it.requestedByEmail == requestedByEmail) &&
+                    it.id !in excludeIds
+        }
+        for (req in matched) {
+            repository.updateApprovalRequestStatus(req.id, "WITHDRAWN")
+            _pendingApprovalRequestsFallback.update { current -> current.filter { it.id != req.id } }
+            com.finance.splitup.data.CloudSyncManager.updateApprovalRequestStatusInCloud(req.id, "WITHDRAWN")
+            com.finance.splitup.data.CloudSyncManager.sendGroupActivityNotification(
+                group = group,
+                title = "Request Withdrawn ↩️ • ${group.name}",
+                body = "${req.requestedBy} withdrew their ${when (req.requestType) {
+                    "EXPENSE_EDIT" -> "expense edit"
+                    "EXPENSE_DELETE" -> "expense delete"
+                    "SETTLEMENT_RECORD" -> "settlement"
+                    else -> "change"
+                }} request in '${group.name}'.",
+                targetEmail = req.ownerEmail.ifBlank { null },
+                targetName = req.ownerName
+            )
+        }
+        return matched.size
+    }
+
     fun updateGroupExpense(groupId: String, expense: GroupExpense) {
         viewModelScope.launch {
             if (!verifyGroupActiveOrPurge(groupId)) return@launch
@@ -2257,6 +2306,22 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             val ownerEmail = if (requiresApproval) {
                 resolveOwnerEmail(group, currentUserName, currentUserEmail)
             } else null
+
+            // The requester undid their edit — the submitted expense now equals
+            // what is already stored. Withdraw the pending request instead of
+            // (re)submitting one for a change that no longer exists.
+            val currentExpense = group.expenses.find { it.id == normalizedExpense.id }
+            if (currentExpense == normalizedExpense) {
+                if (requiresApproval && ownerEmail != null) {
+                    withdrawPendingRequests(group, normalizedExpense.id, "EXPENSE_EDIT")
+                    postSystemNotification(
+                        "Request Withdrawn ↩️",
+                        "Your edit was reverted — the pending approval request in '${group.name}' was withdrawn.",
+                        CHANNEL_GROUP_ACTIVITY
+                    )
+                    return@launch
+                }
+            }
 
             if (requiresApproval && ownerEmail != null) {
                 val ownerName = group.createdBy.ifBlank { group.members.firstOrNull() ?: "Owner" }
@@ -2277,6 +2342,9 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                     updatedAt = System.currentTimeMillis()
                 )
                 logActivity(groupId, normalizedExpense.paidBy, "EXPENSE_UPDATED", "Updated expense '${normalizedExpense.title}'")
+                // The change is applied without approval — any pending request
+                // for this expense is now obsolete.
+                withdrawApprovalRequests(group, normalizedExpense.id)
                 if (repository != null) {
                     repository.insertGroup(updatedGroup)
                     com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(updatedGroup, repository, getApplication())
@@ -2560,6 +2628,14 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                             (req.requestedByEmail.isBlank() || req.requestedByEmail == requesterEmail) &&
                             sameApprovalTarget(req, targetId, requestType, payloadJson)
                 }
+                // This request supersedes the requester's OTHER pending
+                // requests for the same expense (e.g. a delete request that is
+                // now an edit request). The one being replaced/kept is spared.
+                withdrawPendingRequests(
+                    group, targetId,
+                    requestedByEmail = requesterEmail,
+                    excludeIds = listOfNotNull(existingId)
+                )
                 if (existing != null) {
                     if (existing.payloadJson == payloadJson) {
                         postSystemNotification(
@@ -2735,6 +2811,9 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             postSystemNotification(notifTitle, notifMsg, CHANNEL_GROUP_ACTIVITY, groupId = request.groupId)
             val group = groups.value.find { it.id == request.groupId }
             if (group != null) {
+                // The approved change is now applied — any other pending
+                // requests for the same expense are obsolete.
+                withdrawPendingRequests(group, request.targetId, excludeIds = listOf(request.id))
                 // Tell the REQUESTER their change has gone through — a group
                 // broadcast can miss them entirely.
                 com.finance.splitup.data.CloudSyncManager.sendGroupActivityNotification(

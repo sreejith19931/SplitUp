@@ -1273,93 +1273,25 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         investments,
         _selectedDashboardDateRange
     ) { flows ->
+        // All the money math lives in DashboardAggregator (unit-tested); this
+        // lambda only unwraps the vararg combine and feeds current identity.
         @Suppress("UNCHECKED_CAST")
-        val expList = flows[0] as List<Expense>
-        @Suppress("UNCHECKED_CAST")
-        val grpList = flows[1] as List<Group>
-        @Suppress("UNCHECKED_CAST")
-        val budgetMap = flows[2] as Map<String, Double>
-        val range = flows[6] as String
-
-        val selfName = currentUserName
-        val selfEmail = currentUserEmail
-        val targetCurr = defaultCurrency
-
-        val filteredExp = expList.filter { com.finance.splitup.data.DateUtils.matchesDateRange(it.date, it.updatedAt, range) }
-        val filteredInc = (flows[3] as List<com.finance.splitup.data.db.IncomeEntity>).filter { com.finance.splitup.data.DateUtils.matchesDateRange(it.date, it.updatedAt, range) }
-        val filteredInv = (flows[5] as List<com.finance.splitup.data.db.InvestmentEntity>).filter { com.finance.splitup.data.DateUtils.matchesDateRange(it.date, it.updatedAt, range) }
-
-        val spent = filteredExp
-            .filter { it.category != ExpenseCategories.INCOME }
-            .sumOf { Currencies.convert(it.amount, it.currency, targetCurr) }
-
-        val expenseIncomes = filteredExp
-            .filter { it.category == ExpenseCategories.INCOME }
-            .sumOf { Currencies.convert(it.amount, it.currency, targetCurr) }
-
-        val registeredIncomes = filteredInc
-            .sumOf { Currencies.convert(it.amount, it.currency, targetCurr) }
-
-        val registeredInvestments = filteredInv
-            .sumOf { Currencies.convert(it.amount, it.currency, targetCurr) }
-
-        val income = registeredIncomes + expenseIncomes
-
-        val cashFlow = income - spent
-
-        var owedToUser = 0.0
-        var userOwes = 0.0
-        for (g in grpList) {
-            val bal = calculateGroupMetricsUseCase.calculateUserNetBalance(g, selfName, targetCurr, selfEmail)
-            if (bal > 0.01) {
-                owedToUser += bal
-            } else if (bal < -0.01) {
-                userOwes += -bal
-            }
-        }
-        val totalGroupBal = owedToUser - userOwes
-
-        val nonIncomeExp = filteredExp.filter { it.category != ExpenseCategories.INCOME }
-        val categoryTotals = nonIncomeExp.groupBy { it.category }.mapValues { entry ->
-            entry.value.sumOf { Currencies.convert(it.amount, it.currency, targetCurr) }
-        }
-        val categoryBreakdownList = categoryTotals.map { (cat, amt) ->
-            com.finance.splitup.ui.state.CategorySpend(
-                category = cat,
-                amount = amt,
-                percentage = if (spent > 0.0) (amt / spent) * 100.0 else 0.0
-            )
-        }.sortedByDescending { it.amount }
-
-        val recurringList = flows[4] as List<com.finance.splitup.data.db.RecurringExpenseEntity>
-        val subsCount = recurringList.count { !it.isIncome && it.category != ExpenseCategories.INCOME }
-
-        val exceededCount = budgetMap.count { (cat, limit) ->
-            val catSpent = expList.filter { it.category == cat && com.finance.splitup.data.DateUtils.matchesDateRange(it.date, it.updatedAt, range) }
-                .sumOf { Currencies.convert(it.amount, it.currency, targetCurr) }
-            limit > 0.0 && catSpent >= limit
-        }
-
-        DashboardUiState.Success(
-            data = com.finance.splitup.ui.state.DashboardUiData(
-                selectedDateRange = range,
-                totalSpent = spent,
-                totalIncome = income,
-                totalInvestments = registeredInvestments,
-                netCashFlow = cashFlow,
-                netGroupOwed = owedToUser,
-                netGroupOwes = userOwes,
-                totalGroupBalance = totalGroupBal,
-                categoryBreakdown = categoryBreakdownList,
-                activeSubscriptionsCount = subsCount,
-                exceededBudgetsCount = exceededCount,
-                defaultCurrency = targetCurr,
-                filteredExpenses = filteredExp,
-                groups = grpList,
-                isLoading = false
-            )
+        val data = dashboardAggregator.aggregate(
+            allExpenses = flows[0] as List<Expense>,
+            groups = flows[1] as List<Group>,
+            budgets = flows[2] as Map<String, Double>,
+            incomes = flows[3] as List<com.finance.splitup.data.db.IncomeEntity>,
+            recurring = flows[4] as List<com.finance.splitup.data.db.RecurringExpenseEntity>,
+            investments = flows[5] as List<com.finance.splitup.data.db.InvestmentEntity>,
+            range = flows[6] as String,
+            selfName = currentUserName,
+            selfEmail = currentUserEmail,
+            targetCurrency = defaultCurrency
         )
+        DashboardUiState.Success(data)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardUiState.Loading)
+
+    private val dashboardAggregator = com.finance.splitup.domain.DashboardAggregator(calculateGroupMetricsUseCase)
 
     val totalSpent: Double
         get() = expenses.value

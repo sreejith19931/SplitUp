@@ -229,6 +229,170 @@ object CloudSyncManager {
         }
     }
 
+    /**
+     * Restores group documents (own subcollection, shared-by-uid,
+     * shared-by-email) into Room and purges locally-tombstoned groups.
+     * Split out of [fetchAllUserDataFromCloud] — this is the largest chunk
+     * of the fetch flow; it owns the group-level LWW skip logic.
+     */
+    private suspend fun restoreGroupsFromCloud(
+        db: FirebaseFirestore,
+        userRef: com.google.firebase.firestore.DocumentReference,
+        uid: String,
+        userNameIn: String?,
+        email: String?,
+        deletedGroupIds: Set<String>,
+        lastSyncedAt: Long,
+        fullFetchAllowed: Boolean,
+        repository: FinanceRepository
+    ) {
+        val userName = userNameIn ?: email?.substringBefore("@") ?: ""
+        var groupDocs = if (lastSyncedAt > 0) {
+                val query = userRef.collection("groups").whereGreaterThan("updatedAt", lastSyncedAt).get().await()
+                if (query.isEmpty && fullFetchAllowed) userRef.collection("groups").get().await() else query
+            } else {
+                userRef.collection("groups").get().await()
+            }
+
+            for (doc in groupDocs.documents) {
+                try {
+                    val groupId = doc.id
+                    if (deletedGroupIds.contains(groupId)) {
+                        doc.reference.delete().await()
+                        repository.deleteGroup(groupId)
+                        continue
+                    }
+                    val globalDoc = try {
+                        db.collection("groups").document(groupId).get().await()
+                    } catch (e: Exception) {
+                        null
+                    }
+                    if (globalDoc == null || !globalDoc.exists()) {
+                        try {
+                            db.collection("deleted_groups").document(groupId)
+                                .set(mapOf("deletedAt" to System.currentTimeMillis()))
+                                .await()
+                        } catch (_: Exception) {}
+                        doc.reference.delete().await()
+                        repository.deleteGroup(groupId)
+                        continue
+                    }
+                    val rawGrp = doc.toObject(Group::class.java)
+                    if (rawGrp != null) {
+                        val existingLocal = repository.getGroupById(rawGrp.id)
+                        if (existingLocal != null && existingLocal.updatedAt >= rawGrp.updatedAt) {
+                            continue
+                        }
+                        val grp = fetchGroupExpensesFromSubcollection(db, rawGrp)
+                        repository.insertGroupClean(grp)
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to restore group ${doc.id}", e)
+                }
+            }
+
+            try {
+                val sharedGroupDocs = db.collection("groups").whereArrayContains("memberUids", uid).get().await()
+                for (doc in sharedGroupDocs.documents) {
+                    try {
+                        if (deletedGroupIds.contains(doc.id)) {
+                            repository.deleteGroup(doc.id)
+                            continue
+                        }
+                        val rawGrp = doc.toObject(Group::class.java)
+                        if (rawGrp != null) {
+                            val existingLocal = repository.getGroupById(rawGrp.id)
+                            if (existingLocal != null && existingLocal.updatedAt >= rawGrp.updatedAt) {
+                                continue
+                            }
+                            val grp = fetchGroupExpensesFromSubcollection(db, rawGrp)
+                            repository.insertGroupClean(grp)
+                        }
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed to restore shared group ${doc.id}", e)
+                    }
+                }
+
+                if (!email.isNullOrBlank()) {
+                    val emailGroupDocs = db.collection("groups").whereArrayContains("memberEmails", email).get().await()
+                    for (doc in emailGroupDocs.documents) {
+                        try {
+                            if (deletedGroupIds.contains(doc.id)) {
+                                repository.deleteGroup(doc.id)
+                                continue
+                            }
+                            val rawGrp = doc.toObject(Group::class.java)
+                            if (rawGrp != null) {
+                                val existingLocal = repository.getGroupById(rawGrp.id)
+                                if (existingLocal != null && existingLocal.updatedAt >= rawGrp.updatedAt) {
+                                    continue
+                                }
+                                val grpWithSubcoll = fetchGroupExpensesFromSubcollection(db, rawGrp)
+                                val updatedUids = if (grpWithSubcoll.memberUids.contains(uid)) grpWithSubcoll.memberUids else grpWithSubcoll.memberUids + uid
+                                
+                                var membersList = grpWithSubcoll.members
+                                if (membersList.contains("You") && membersList.contains(userName)) {
+                                    membersList = membersList.filter { it != "You" }
+                                }
+                                val isPending = grpWithSubcoll.pendingMembers.any { 
+                                    it.equals(userName, ignoreCase = true) || 
+                                    it.equals(email, ignoreCase = true) || 
+                                    (email.isNotBlank() && it.equals(email.substringBefore("@"), ignoreCase = true)) 
+                                }
+                                val updatedMembers = if (isPending) {
+                                    membersList.filter { 
+                                        !it.equals(userName, ignoreCase = true) && 
+                                        !it.equals("You", ignoreCase = true) &&
+                                        (email.isBlank() || (!it.equals(email, ignoreCase = true) && !it.equals(email.substringBefore("@"), ignoreCase = true)))
+                                    }
+                                } else membersList
+
+                                val updatedPending = grpWithSubcoll.pendingMembers
+
+                                if (updatedUids != grpWithSubcoll.memberUids || updatedMembers != grpWithSubcoll.members) {
+                                    // Field-level update, not a full-doc set: the
+                                    // joining member's copy may be stale, and a
+                                    // full overwrite could clobber concurrent
+                                    // edits by other members. arrayUnion for the
+                                    // uid list is race-safe; members is replaced
+                                    // only when membership actually changed.
+                                    val updates = mutableMapOf<String, Any>(
+                                        "memberUids" to com.google.firebase.firestore.FieldValue.arrayUnion(uid),
+                                        "updatedAt" to System.currentTimeMillis()
+                                    )
+                                    if (updatedMembers != grpWithSubcoll.members) {
+                                        updates["members"] = updatedMembers
+                                    }
+                                    if (updatedPending != grpWithSubcoll.pendingMembers) {
+                                        updates["pendingMembers"] = updatedPending
+                                    }
+                                    db.collection("groups").document(grpWithSubcoll.id).update(updates).await()
+                                    repository.insertGroupClean(grpWithSubcoll.copy(memberUids = updatedUids, members = updatedMembers, pendingMembers = updatedPending))
+                                } else {
+                                    repository.insertGroupClean(grpWithSubcoll)
+                                }
+                            }
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Failed to process email-matched group ${doc.id}", e)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to query shared groups", e)
+            }
+
+            try {
+                val localGroups = repository.getAllGroups().firstOrNull() ?: emptyList()
+                for (localGroup in localGroups) {
+                    if (deletedGroupIds.contains(localGroup.id)) {
+                        repository.deleteGroup(localGroup.id)
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to purge deleted local groups", e)
+            }
+    }
+
     suspend fun comparePhoneAndCloudGroups(repository: FinanceRepository) {
         val user = auth?.currentUser ?: return
         val db = firestore ?: return
@@ -568,155 +732,16 @@ object CloudSyncManager {
                     }
                 }
 
-                // Restore Groups
-                val deletedGroupIds = getDeletedGroupIds(db)
-
-                var groupDocs = if (lastSyncedAt > 0) {
-                    val query = userRef.collection("groups").whereGreaterThan("updatedAt", lastSyncedAt).get().await()
-                    if (query.isEmpty && fullFetchAllowed) userRef.collection("groups").get().await() else query
-                    } else {
-                    userRef.collection("groups").get().await()
-                    }
-
-                for (doc in groupDocs.documents) {
-                    try {
-                        val groupId = doc.id
-                        if (deletedGroupIds.contains(groupId)) {
-                            doc.reference.delete().await()
-                            repository.deleteGroup(groupId)
-                            continue
-                        }
-                        val globalDoc = try {
-                            db.collection("groups").document(groupId).get().await()
-                        } catch (e: Exception) {
-                            null
-                        }
-                        if (globalDoc == null || !globalDoc.exists()) {
-                            try {
-                                db.collection("deleted_groups").document(groupId)
-                                    .set(mapOf("deletedAt" to System.currentTimeMillis()))
-                                    .await()
-                            } catch (_: Exception) {}
-                            doc.reference.delete().await()
-                            repository.deleteGroup(groupId)
-                            continue
-                        }
-                        val rawGrp = doc.toObject(Group::class.java)
-                        if (rawGrp != null) {
-                            val existingLocal = repository.getGroupById(rawGrp.id)
-                            if (existingLocal != null && existingLocal.updatedAt >= rawGrp.updatedAt) {
-                                continue
-                            }
-                            val grp = fetchGroupExpensesFromSubcollection(db, rawGrp)
-                            repository.insertGroupClean(grp)
-                        }
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Failed to restore group ${doc.id}", e)
-                    }
-                }
-
-                try {
-                    val sharedGroupDocs = db.collection("groups").whereArrayContains("memberUids", uid).get().await()
-                    for (doc in sharedGroupDocs.documents) {
-                        try {
-                            if (deletedGroupIds.contains(doc.id)) {
-                                repository.deleteGroup(doc.id)
-                                continue
-                            }
-                            val rawGrp = doc.toObject(Group::class.java)
-                            if (rawGrp != null) {
-                                val existingLocal = repository.getGroupById(rawGrp.id)
-                                if (existingLocal != null && existingLocal.updatedAt >= rawGrp.updatedAt) {
-                                    continue
-                                }
-                                val grp = fetchGroupExpensesFromSubcollection(db, rawGrp)
-                                repository.insertGroupClean(grp)
-                            }
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Failed to restore shared group ${doc.id}", e)
-                        }
-                    }
-
-                    val email = user.email?.lowercase()
-                    if (!email.isNullOrBlank()) {
-                        val emailGroupDocs = db.collection("groups").whereArrayContains("memberEmails", email).get().await()
-                        for (doc in emailGroupDocs.documents) {
-                            try {
-                                if (deletedGroupIds.contains(doc.id)) {
-                                    repository.deleteGroup(doc.id)
-                                    continue
-                                }
-                                val rawGrp = doc.toObject(Group::class.java)
-                                if (rawGrp != null) {
-                                    val existingLocal = repository.getGroupById(rawGrp.id)
-                                    if (existingLocal != null && existingLocal.updatedAt >= rawGrp.updatedAt) {
-                                        continue
-                                    }
-                                    val grpWithSubcoll = fetchGroupExpensesFromSubcollection(db, rawGrp)
-                                    val userName = user.displayName?.ifBlank { null } ?: email.substringBefore("@")
-                                    val updatedUids = if (grpWithSubcoll.memberUids.contains(uid)) grpWithSubcoll.memberUids else grpWithSubcoll.memberUids + uid
-                                    
-                                    var membersList = grpWithSubcoll.members
-                                    if (membersList.contains("You") && membersList.contains(userName)) {
-                                        membersList = membersList.filter { it != "You" }
-                                    }
-                                    val isPending = grpWithSubcoll.pendingMembers.any { 
-                                        it.equals(userName, ignoreCase = true) || 
-                                        it.equals(email, ignoreCase = true) || 
-                                        (email.isNotBlank() && it.equals(email.substringBefore("@"), ignoreCase = true)) 
-                                    }
-                                    val updatedMembers = if (isPending) {
-                                        membersList.filter { 
-                                            !it.equals(userName, ignoreCase = true) && 
-                                            !it.equals("You", ignoreCase = true) &&
-                                            (email.isBlank() || (!it.equals(email, ignoreCase = true) && !it.equals(email.substringBefore("@"), ignoreCase = true)))
-                                        }
-                                    } else membersList
-
-                                    val updatedPending = grpWithSubcoll.pendingMembers
-
-                                    if (updatedUids != grpWithSubcoll.memberUids || updatedMembers != grpWithSubcoll.members) {
-                                        // Field-level update, not a full-doc set: the
-                                        // joining member's copy may be stale, and a
-                                        // full overwrite could clobber concurrent
-                                        // edits by other members. arrayUnion for the
-                                        // uid list is race-safe; members is replaced
-                                        // only when membership actually changed.
-                                        val updates = mutableMapOf<String, Any>(
-                                            "memberUids" to com.google.firebase.firestore.FieldValue.arrayUnion(uid),
-                                            "updatedAt" to System.currentTimeMillis()
-                                        )
-                                        if (updatedMembers != grpWithSubcoll.members) {
-                                            updates["members"] = updatedMembers
-                                        }
-                                        if (updatedPending != grpWithSubcoll.pendingMembers) {
-                                            updates["pendingMembers"] = updatedPending
-                                        }
-                                        db.collection("groups").document(grpWithSubcoll.id).update(updates).await()
-                                        repository.insertGroupClean(grpWithSubcoll.copy(memberUids = updatedUids, members = updatedMembers, pendingMembers = updatedPending))
-                                    } else {
-                                        repository.insertGroupClean(grpWithSubcoll)
-                                    }
-                                }
-                            } catch (e: Exception) {
-                                Log.e(TAG, "Failed to process email-matched group ${doc.id}", e)
-                            }
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.w(TAG, "Failed to query shared groups", e)
-                }
-
-                try {
-                    val localGroups = repository.getAllGroups().firstOrNull() ?: emptyList()
-                    for (localGroup in localGroups) {
-                        if (deletedGroupIds.contains(localGroup.id)) {
-                            repository.deleteGroup(localGroup.id)
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed to purge deleted local groups", e)
-                }
+                // Restore Groups (split out — the largest chunk of the fetch)
+                restoreGroupsFromCloud(
+                    db = db, userRef = userRef, uid = uid,
+                    userNameIn = user.displayName?.ifBlank { null } ?: user.email?.substringBefore("@"),
+                    email = user.email?.lowercase(),
+                    deletedGroupIds = getDeletedGroupIds(db),
+                    lastSyncedAt = lastSyncedAt,
+                    fullFetchAllowed = fullFetchAllowed,
+                    repository = repository
+                )
 
                 // Compare and reconcile phone vs cloud groups
                 comparePhoneAndCloudGroups(repository)

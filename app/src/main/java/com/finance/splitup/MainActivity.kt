@@ -454,9 +454,18 @@ fun SplitUpApp(
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP && viewModel.isBiometricLockEnabled) {
                 val activity = context as? FragmentActivity
-                if (activity?.isChangingConfigurations != true && !MainActivity.isExternalActionInProgress) {
+                if (activity?.isChangingConfigurations != true) {
+                    // ALWAYS record when the app actually stopped, even when the
+                    // stop was caused by an external action (payment portal). The
+                    // ON_START elapsed check below measures against this stamp; if
+                    // it stayed at a PREVIOUS backgrounding, returning from a
+                    // 10-second PayPal trip could lock the app because an older
+                    // backgrounding was already past the timeout.
                     lastBackgroundTimestamp = System.currentTimeMillis()
-                    if (viewModel.biometricLockTimeoutMins == 0) {
+                    // Only the timeout==0 instant re-lock is waived for external
+                    // actions — a quick portal roundtrip must not throw the lock
+                    // screen in the user's face while they confirm a payment.
+                    if (viewModel.biometricLockTimeoutMins == 0 && !MainActivity.isExternalActionInProgress) {
                         isAppUnlocked = false
                     }
                 }

@@ -386,7 +386,9 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                     db.collection("users").document(currentUser.uid)
                         .set(mapOf("defaultCurrency" to newCurrency), com.google.firebase.firestore.SetOptions.merge())
                         .await()
-                } catch (_: Exception) {}
+                } catch (e: Exception) {
+                    android.util.Log.w("FinanceViewModel", "Cloud default-currency write failed", e)
+                }
             }
         }
     }
@@ -548,7 +550,9 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                             "revolutHandle" to cleanRevolut
                         )
                     )
-                } catch (_: Exception) {}
+                } catch (e: Exception) {
+                    android.util.Log.w("FinanceViewModel", "Cloud payment-handles write failed", e)
+                }
             }
         }
     }
@@ -943,7 +947,9 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                     }
                 }
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            android.util.Log.w("FinanceViewModel", "Contact-joined notification check failed", e)
+        }
     }
 
     private var realtimeGroupListenerRegistration: com.google.firebase.firestore.ListenerRegistration? = null
@@ -2483,6 +2489,12 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
      *  a request addressed to a display name could never be delivered or approved. */
     fun resolveOwnerEmail(group: Group, selfName: String, selfEmail: String): String? {
         fun normalize(e: String?) = e?.trim()?.lowercase()
+        // An approval request can only be delivered to a REAL email address
+        // (firestore rules reject blank and the push routes by email). A
+        // non-addressable owner must fall back to direct apply, mirroring
+        // the settlement flow's fallback — never silently queue an
+        // undeliverable request.
+        fun addressable(e: String?) = !e.isNullOrBlank() && e.contains('@')
         val owner = group.createdBy.trim()
         // 1. Member-email entry recorded for the owner's display-name row.
         // Only trustworthy when the parallel arrays are aligned — they have
@@ -2491,14 +2503,14 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         if (arraysAligned) {
             val idx = group.members.indexOfFirst { it.equals(owner, ignoreCase = true) }
             if (idx >= 0) {
-                normalize(group.memberEmails.getOrNull(idx))?.takeIf { it.isNotBlank() }?.let { return it }
+                normalize(group.memberEmails.getOrNull(idx))?.takeIf { addressable(it) }?.let { return it }
             }
         }
         // 2. createdBy may itself be an email address.
         if (owner.contains('@')) return normalize(owner)
         // 3. Any other member email (best effort, previous behaviour).
         normalize(group.memberEmails.find { e -> e.isNotBlank() && !isUserMatch(e, selfName, selfEmail) })
-            ?.takeIf { it.isNotBlank() }?.let { return it }
+            ?.takeIf { addressable(it) }?.let { return it }
         return null
     }
 
@@ -2543,7 +2555,9 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                 if (repository != null) {
                     repository.markActivityLogUndone(log.id)
                 }
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                android.util.Log.w("FinanceViewModel", "Activity-log undo failed", e)
+            }
         }
     }
 

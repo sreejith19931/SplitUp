@@ -10,6 +10,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.serialization.json.Json
+import com.finance.splitup.domain.MoneyMath
 
 /**
  * Approval-request cloud sync + push-notification delivery for group
@@ -216,12 +218,25 @@ suspend fun fetchApprovalRequestsFromCloud(repository: FinanceRepository, contex
                     if (isForMe && !isFromMe) {
                         val existing = repository.getApprovalRequestById(req.id)
                         if (existing == null) {
+                            // A PENDING request whose target change is ALREADY
+                            // applied (owner approved on another device, then the
+                            // status write was lost / raced) must not present an
+                            // actionable card — re-approving would double-apply
+                            // (e.g. a duplicated settlement expense).
+                            if (req.status == "PENDING" && isRequestAlreadyApplied(req, repository)) {
+                                repository.upsertApprovalRequest(req.copy(status = "APPROVED"))
+                                updateApprovalRequestStatusInCloud(req.id, "APPROVED")
+                                continue
+                            }
                             repository.upsertApprovalRequest(req)
                             if (req.status == "PENDING" && context != null) {
                                 val title = "Approval Needed ✋ • ${req.groupName}"
                                 val body = "${req.requestedBy} requested to ${if (req.requestType == "EXPENSE_EDIT") "edit an expense" else if (req.requestType == "EXPENSE_DELETE") "delete an expense" else "record a settlement"} in '${req.groupName}'"
                                 showSystemNotification(context, title, body, req.id, req.groupId)
                             }
+                        } else if (existing.status == "PENDING" && req.status == "PENDING" && isRequestAlreadyApplied(req, repository)) {
+                            repository.updateApprovalRequestStatus(req.id, "APPROVED")
+                            updateApprovalRequestStatusInCloud(req.id, "APPROVED")
                         } else if (existing.status != req.status || existing.payloadJson != req.payloadJson) {
                             // Status decided/withdrawn remotely, or the
                             // requester replaced the payload (re-edit) —
@@ -396,6 +411,53 @@ suspend fun sendGroupActivityNotification(
     }
 }
 
+
+        /**
+         * True when the change described by a PENDING request is ALREADY reflected
+         * in the group — i.e. the owner approved it on another device (or applied
+         * it directly) and the status write back to this device raced/lost.
+         * Comparisons ignore `updatedAt` on purpose: the applying device re-stamps
+         * it, so equality of the meaning-bearing fields is the test.
+         *
+         * - SETTLEMENT_RECORD / EXPENSE_ADD: an expense with the target id whose
+         *   content matches the payload.
+         * - EXPENSE_EDIT: the target expense's content matches the payload.
+         * - EXPENSE_DELETE: the target id is in the group's delete tombstones.
+         */
+        internal suspend fun isRequestAlreadyApplied(
+            req: com.finance.splitup.data.db.GroupApprovalRequestEntity,
+            repository: FinanceRepository
+        ): Boolean {
+            return try {
+                val group = repository.getGroupById(req.groupId) ?: return false
+                when (req.requestType) {
+                    "SETTLEMENT_RECORD", "EXPENSE_ADD", "EXPENSE_EDIT" -> {
+                        val payload = Json.decodeFromString(GroupExpense.serializer(), req.payloadJson)
+                        val actual = group.expenses.firstOrNull { it.id == req.targetId }
+                        actual != null && sameExpenseIgnoringVolatile(payload, actual)
+                    }
+                    "EXPENSE_DELETE" -> req.targetId in group.deletedExpenseIds
+                    else -> false
+                }
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        /** Payload vs stored comparison that ignores fields the apply path owns
+         *  (updatedAt is re-stamped at apply time, receiptUrl may have been filled
+         *  in by the uploader). */
+        internal fun sameExpenseIgnoringVolatile(a: GroupExpense, b: GroupExpense): Boolean {
+            return a.id == b.id &&
+                    a.title == b.title &&
+                    MoneyMath.isZero(a.amount - b.amount) &&
+                    a.paidBy == b.paidBy &&
+                    a.splitAmong.toSet() == b.splitAmong.toSet() &&
+                    a.currency == b.currency &&
+                    a.splitMode == b.splitMode &&
+                    a.memberSplits == b.memberSplits &&
+                    a.category == b.category
+        }
 }
 
 /** Vercel serverless function that verifies the caller's Firebase ID token and

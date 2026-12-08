@@ -38,6 +38,11 @@ object CloudSyncManager {
     internal const val ACTIVITY_LOG_CATCHUP_LIMIT = 100L
     private const val PREFS_NAME = "splitup_sync_prefs"
     private const val KEY_LAST_SYNCED_AT = "last_synced_at"
+    // Full-fetch safety net: legacy rows with updatedAt == 0 never match the
+    // delta query, so a full download used to run after EVERY quiet delta
+    // sync. Cap it at one per 6 hours; an empty delta otherwise means done.
+    private const val KEY_LAST_FULL_FETCH_AT = "last_full_fetch_at"
+    private const val FULL_FETCH_MIN_INTERVAL_MS = 6L * 60 * 60 * 1000
 
     init {
         try {
@@ -434,6 +439,8 @@ object CloudSyncManager {
                 val localExpenseCount = repository.getExpenseCount()
                 // If local DB was wiped (count == 0), ignore lastSyncedAt to ensure full recovery from cloud
                 val lastSyncedAt = if (localExpenseCount == 0) 0L else (prefs?.getLong(KEY_LAST_SYNCED_AT, 0L) ?: 0L)
+                val lastFullFetchAt = prefs?.getLong(KEY_LAST_FULL_FETCH_AT, 0L) ?: 0L
+                val fullFetchAllowed = System.currentTimeMillis() - lastFullFetchAt > FULL_FETCH_MIN_INTERVAL_MS
 
                 val userRef = db.collection("users").document(uid)
 
@@ -454,11 +461,20 @@ object CloudSyncManager {
                 }
 
                 // Restore Expenses (Delta sync if lastSyncedAt > 0, otherwise full fetch)
+                var fullFetchRan = lastSyncedAt == 0L
                 var expenseDocs = if (lastSyncedAt > 0) {
                     val query = userRef.collection("expenses").whereGreaterThan("updatedAt", lastSyncedAt).get().await()
-                    if (query.isEmpty) userRef.collection("expenses").get().await() else query
+                    if (query.isEmpty && fullFetchAllowed) {
+                        // Legacy rows with updatedAt == 0 need the periodic full
+                        // sweep; remember it so quiet syncs stay delta-only.
+                        fullFetchRan = true
+                        userRef.collection("expenses").get().await()
+                    } else query
                 } else {
                     userRef.collection("expenses").get().await()
+                }
+                if (fullFetchRan) {
+                    prefs?.edit()?.putLong(KEY_LAST_FULL_FETCH_AT, System.currentTimeMillis())?.apply()
                 }
 
                 for (doc in expenseDocs.documents) {
@@ -483,10 +499,10 @@ object CloudSyncManager {
                 // Restore Incomes
                 var incomeDocs = if (lastSyncedAt > 0) {
                     val query = userRef.collection("incomes").whereGreaterThan("updatedAt", lastSyncedAt).get().await()
-                    if (query.isEmpty) userRef.collection("incomes").get().await() else query
-                } else {
+                    if (query.isEmpty && fullFetchAllowed) userRef.collection("incomes").get().await() else query
+                    } else {
                     userRef.collection("incomes").get().await()
-                }
+                    }
 
                 for (doc in incomeDocs.documents) {
                     try {
@@ -507,10 +523,10 @@ object CloudSyncManager {
                 // Restore Investments
                 var investmentDocs = if (lastSyncedAt > 0) {
                     val query = userRef.collection("investments").whereGreaterThan("updatedAt", lastSyncedAt).get().await()
-                    if (query.isEmpty) userRef.collection("investments").get().await() else query
-                } else {
+                    if (query.isEmpty && fullFetchAllowed) userRef.collection("investments").get().await() else query
+                    } else {
                     userRef.collection("investments").get().await()
-                }
+                    }
 
                 for (doc in investmentDocs.documents) {
                     try {
@@ -531,10 +547,10 @@ object CloudSyncManager {
                 // Restore Recurring Expenses
                 var recurringDocs = if (lastSyncedAt > 0) {
                     val query = userRef.collection("recurring_expenses").whereGreaterThan("updatedAt", lastSyncedAt).get().await()
-                    if (query.isEmpty) userRef.collection("recurring_expenses").get().await() else query
-                } else {
+                    if (query.isEmpty && fullFetchAllowed) userRef.collection("recurring_expenses").get().await() else query
+                    } else {
                     userRef.collection("recurring_expenses").get().await()
-                }
+                    }
 
                 for (doc in recurringDocs.documents) {
                     try {
@@ -557,10 +573,10 @@ object CloudSyncManager {
 
                 var groupDocs = if (lastSyncedAt > 0) {
                     val query = userRef.collection("groups").whereGreaterThan("updatedAt", lastSyncedAt).get().await()
-                    if (query.isEmpty) userRef.collection("groups").get().await() else query
-                } else {
+                    if (query.isEmpty && fullFetchAllowed) userRef.collection("groups").get().await() else query
+                    } else {
                     userRef.collection("groups").get().await()
-                }
+                    }
 
                 for (doc in groupDocs.documents) {
                     try {

@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.spec/v1.0.0.htm
 - **Adding an expense bypassed the approval model:** edits, deletes and settlements by non-owners required the owner's approval, but an ADD (which changes everyone's balances) applied unilaterally. Non-owner, non-payer-self adds now go through an `EXPENSE_ADD` approval request (self-paid adds stay friction-free).
 - **App re-locked instantly when returning from PayPal/Venmo/Revolut** (biometric timeout 0): the direct payment-URL launches never set `isExternalActionInProgress` (only UPI and app-fallback paths did). All portal launches now set it.
 
+### Fixed (P0/P1 audit batch)
+- **Spurious biometric re-lock after payment-portal roundtrips** (lock timeout > 0): the elapsed-time check measured against a stale previous-backgrounding stamp, so even a 10-second PayPal trip could lock the app. External-action stops now still record the timestamp; only the timeout==0 instant re-lock is waived during a portal roundtrip.
+- **Every quiet sync re-downloaded all data**: the delta sync fell back to a FULL fetch whenever the delta query came back empty — including on every no-change cycle. Full sweeps are now capped at one per 6 hours (legacy `updatedAt == 0` rows still get their periodic safety net); an empty delta otherwise means done.
+- **A request whose change was already applied showed an actionable card**: a PENDING approval whose target expense already matches the payload (owner approved on another device, status write raced) is now auto-reconciled to APPROVED instead of inviting a double-apply (e.g. duplicate settlement). Predicate unit-tested (`ApprovalReconcileTest`).
+- Approval requests are only ever created for a **real email owner** — a memberEmails row without an `@` now falls back to direct apply instead of queueing an undeliverable request.
+- Silent exception swallows in FinanceViewModel network paths (registered-user fetch, approval flow, currency/handle cloud writes, activity-log undo, contact-join check) now log with context for field diagnosability.
+
 ### Changed
 - Complexity reduction (−900 lines net): approval + settlement logic split into `FinanceViewModelApprovals.kt`, approval cloud-sync + push delivery split into `CloudSyncApprovals.kt`, group dialogs/QR/PDF/approval-card composables split into `GroupDetailSections.kt`; the 6 duplicated persist+sync blocks collapsed into `persistAndSyncGroup`/`persistNewGroup`; dead code removed (`GroupExpenseEntity` + Room v25 migration dropping the mirror table, unused VM/PDF/MainActivity functions).
 

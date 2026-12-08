@@ -97,6 +97,9 @@ object PaymentDeepLinkHelper {
                 "https://paypal.me/$cleanHandle"
             }
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(paypalUrl))
+            // Keep the app from re-locking (biometric timeout 0) while the
+            // user is in PayPal — same courtesy the UPI/app paths get.
+            com.finance.splitup.MainActivity.isExternalActionInProgress = true
             context.startActivity(intent)
             true
         } catch (e: Exception) {
@@ -122,6 +125,7 @@ object PaymentDeepLinkHelper {
             val formattedAmount = String.format(Locale.US, "%.2f", amount)
             val uri = Uri.parse("https://venmo.com/$cleanHandle?txn=pay&amount=$formattedAmount&note=${Uri.encode(note)}")
             val intent = Intent(Intent.ACTION_VIEW, uri)
+            com.finance.splitup.MainActivity.isExternalActionInProgress = true
             context.startActivity(intent)
             true
         } catch (e: Exception) {
@@ -144,6 +148,7 @@ object PaymentDeepLinkHelper {
         return try {
             val uri = Uri.parse("https://revolut.me/$cleanTag")
             val intent = Intent(Intent.ACTION_VIEW, uri)
+            com.finance.splitup.MainActivity.isExternalActionInProgress = true
             context.startActivity(intent)
             true
         } catch (e: Exception) {

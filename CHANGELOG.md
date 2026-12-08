@@ -5,6 +5,20 @@ All notable changes to the SplitUp app will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.spec/v1.0.0.html).
 
+## [Unreleased] - 2026-12-08 (Bug hunt & complexity reduction)
+
+### Fixed
+- **Retrying an unchanged approval request withdrew it instead of no-oping:** the dedup check in `createApprovalRequest` ran AFTER the supersede-withdraw, whose exclude-list was always empty — so the "Already pending" path set the live request to WITHDRAWN (owner saw it vanish), and re-edits transiently withdrew-then-recreated the request. The withdraw now runs after the dedup early-return and spares the request being updated.
+- **A group could be tombstoned as deleted mid-creation:** `syncGroupToCloud` wrote the user's subcollection link before the global group doc; a fetch in that window saw the link without a global doc and deleted the group everywhere. Both docs are now written in one atomic batch (global doc included), and the merged expense list is computed BEFORE the write so the doc mirror can't lag the subcollection.
+- **A failed expense-subcollection write could erase edits on other devices:** fetching replaced the group's expense list with the subcollection contents; if a push wrote the group doc but the subcollection merge failed, every fetching device silently lost those edits. The fetch now merges the doc mirror with the subcollection by per-expense `updatedAt` (new `mergeFetchedGroupExpenses`, unit-tested) and never resurrects tombstoned ids.
+- **Members joining via email-matched groups overwrote the whole group doc** with their (possibly stale) fetched copy — the write is now a field-level update with `arrayUnion` for member uids.
+- **Self rename could be reverted by other devices:** `syncUserDisplayNameChange` didn't stamp `updatedAt` on renamed expenses, so the per-expense LWW merge treated the rename as a legacy row and kept the old name. Renames now stamp and win.
+- **Adding an expense bypassed the approval model:** edits, deletes and settlements by non-owners required the owner's approval, but an ADD (which changes everyone's balances) applied unilaterally. Non-owner, non-payer-self adds now go through an `EXPENSE_ADD` approval request (self-paid adds stay friction-free).
+- **App re-locked instantly when returning from PayPal/Venmo/Revolut** (biometric timeout 0): the direct payment-URL launches never set `isExternalActionInProgress` (only UPI and app-fallback paths did). All portal launches now set it.
+
+### Changed
+- Complexity reduction (−900 lines net): approval + settlement logic split into `FinanceViewModelApprovals.kt`, approval cloud-sync + push delivery split into `CloudSyncApprovals.kt`, group dialogs/QR/PDF/approval-card composables split into `GroupDetailSections.kt`; the 6 duplicated persist+sync blocks collapsed into `persistAndSyncGroup`/`persistNewGroup`; dead code removed (`GroupExpenseEntity` + Room v25 migration dropping the mirror table, unused VM/PDF/MainActivity functions).
+
 ## [1.6.2-alpha] - 2026-12-07 (Play readiness & sync integrity)
 
 ### Added

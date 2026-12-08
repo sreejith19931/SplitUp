@@ -29,13 +29,13 @@ enum class SyncStatus {
 
 object CloudSyncManager {
     private const val TAG = "CloudSyncManager"
-    private const val SYNC_TIMEOUT_MS = 15_000L
+    internal const val SYNC_TIMEOUT_MS = 15_000L
 
     /** Resolved (approved/rejected/failed) approval-request rows are dropped
      *  from the local DB one day after their decision so the table cannot
      *  grow without bound. */
-    private const val HOUSEKEEPING_KEEP_MS = 24L * 60 * 60 * 1000
-    private const val ACTIVITY_LOG_CATCHUP_LIMIT = 100L
+    internal const val HOUSEKEEPING_KEEP_MS = 24L * 60 * 60 * 1000
+    internal const val ACTIVITY_LOG_CATCHUP_LIMIT = 100L
     private const val PREFS_NAME = "splitup_sync_prefs"
     private const val KEY_LAST_SYNCED_AT = "last_synced_at"
 
@@ -56,10 +56,10 @@ object CloudSyncManager {
     private val _lastSyncTimestamp = MutableStateFlow("Just Now")
     val lastSyncTimestamp: StateFlow<String> = _lastSyncTimestamp.asStateFlow()
 
-    private val firestore: FirebaseFirestore?
+    internal val firestore: FirebaseFirestore?
         get() = try { FirebaseFirestore.getInstance() } catch (e: Exception) { Log.e(TAG, "Failed to get Firestore instance", e); null }
 
-    private val auth: FirebaseAuth?
+    internal val auth: FirebaseAuth?
         get() = try { FirebaseAuth.getInstance() } catch (e: Exception) { Log.e(TAG, "Failed to get FirebaseAuth instance", e); null }
 
     private suspend fun getDeletedGroupIds(db: FirebaseFirestore): Set<String> {
@@ -175,14 +175,46 @@ object CloudSyncManager {
         }
     }
 
+    /** Pure LWW merge used by [fetchGroupExpensesFromSubcollection]: the
+     *  subcollection is authoritative, but the group doc's mirrored list can
+     *  be NEWER when a push wrote the doc and the subcollection write failed.
+     *  Tombstoned ids never come back from either side. */
+    internal fun mergeFetchedGroupExpenses(
+        subcollExpenses: List<GroupExpense>,
+        docExpenses: List<GroupExpense>,
+        tombstones: List<String>
+    ): List<GroupExpense> {
+        val tomb = tombstones.toSet()
+        val byId = LinkedHashMap<String, GroupExpense>()
+        for (exp in subcollExpenses) {
+            if (exp.id in tomb) continue
+            byId[exp.id] = exp
+        }
+        for (docExp in docExpenses) {
+            if (docExp.id in tomb) continue
+            val existing = byId[docExp.id]
+            byId[docExp.id] = if (existing == null || docExp.updatedAt > existing.updatedAt) docExp else existing
+        }
+        return byId.values.toList()
+    }
+
     suspend fun fetchGroupExpensesFromSubcollection(db: FirebaseFirestore, grp: Group): Group {
         return try {
             val subcollDocs = db.collection("groups").document(grp.id).collection("expenses").get().await()
             if (!subcollDocs.isEmpty) {
-                val groupExpenses = subcollDocs.documents.mapNotNull { doc ->
-                    doc.toObject(GroupExpense::class.java)
+                val subcollExpenses = subcollDocs.documents.mapNotNull { doc ->
+                    runCatching { doc.toObject(GroupExpense::class.java) }.getOrNull()
                 }
-                grp.copy(expenses = groupExpenses)
+                // MERGE with the group doc's mirrored expense list instead of
+                // replacing it. The mirror can be NEWER than the subcollection
+                // when a push wrote the doc but the subcollection merge failed
+                // (or hasn't run yet) — replacing wholesale silently dropped
+                // those edits from every fetching device.
+                val byId = LinkedHashMap<String, GroupExpense>()
+                for (exp in mergeFetchedGroupExpenses(subcollExpenses, grp.expenses, grp.deletedExpenseIds)) {
+                    byId[exp.id] = exp
+                }
+                grp.copy(expenses = byId.values.toList())
             } else {
                 grp
             }
@@ -628,9 +660,24 @@ object CloudSyncManager {
                                     val updatedPending = grpWithSubcoll.pendingMembers
 
                                     if (updatedUids != grpWithSubcoll.memberUids || updatedMembers != grpWithSubcoll.members) {
-                                        val updatedGroup = grpWithSubcoll.copy(memberUids = updatedUids, members = updatedMembers, pendingMembers = updatedPending)
-                                        db.collection("groups").document(updatedGroup.id).set(updatedGroup).await()
-                                        repository.insertGroupClean(updatedGroup)
+                                        // Field-level update, not a full-doc set: the
+                                        // joining member's copy may be stale, and a
+                                        // full overwrite could clobber concurrent
+                                        // edits by other members. arrayUnion for the
+                                        // uid list is race-safe; members is replaced
+                                        // only when membership actually changed.
+                                        val updates = mutableMapOf<String, Any>(
+                                            "memberUids" to com.google.firebase.firestore.FieldValue.arrayUnion(uid),
+                                            "updatedAt" to System.currentTimeMillis()
+                                        )
+                                        if (updatedMembers != grpWithSubcoll.members) {
+                                            updates["members"] = updatedMembers
+                                        }
+                                        if (updatedPending != grpWithSubcoll.pendingMembers) {
+                                            updates["pendingMembers"] = updatedPending
+                                        }
+                                        db.collection("groups").document(grpWithSubcoll.id).update(updates).await()
+                                        repository.insertGroupClean(grpWithSubcoll.copy(memberUids = updatedUids, members = updatedMembers, pendingMembers = updatedPending))
                                     } else {
                                         repository.insertGroupClean(grpWithSubcoll)
                                     }
@@ -672,7 +719,7 @@ object CloudSyncManager {
                     }
                 }
 
-                fetchApprovalRequestsFromCloud(repository, context)
+                CloudSyncApprovals.fetchApprovalRequestsFromCloud(repository, context)
 
                 // Update lastSyncedAt preference
                 prefs?.edit()?.putLong(KEY_LAST_SYNCED_AT, System.currentTimeMillis())?.apply()
@@ -897,249 +944,6 @@ object CloudSyncManager {
         }
     }
 
-    suspend fun syncApprovalRequestToCloud(request: com.finance.splitup.data.db.GroupApprovalRequestEntity) {
-        val db = firestore ?: return
-        try {
-            withTimeout(SYNC_TIMEOUT_MS) {
-                db.collection("approval_requests")
-                    .document(request.id)
-                    .set(request)
-                    .await()
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed syncApprovalRequestToCloud ${request.id}", e)
-        }
-    }
-
-    suspend fun updateApprovalRequestStatusInCloud(requestId: String, status: String) {
-        val db = firestore ?: return
-        try {
-            withTimeout(SYNC_TIMEOUT_MS) {
-                db.collection("approval_requests")
-                    .document(requestId)
-                    .update("status", status)
-                    .await()
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed updateApprovalRequestStatusInCloud $requestId", e)
-        }
-    }
-
-    /**
-     * Catch-up fetch for ONE group's approval requests, run when that group's
-     * page is opened. The global poll and the realtime incoming-notification
-     * listener can both miss a request (app closed, notification cleared,
-     * poll not fired yet) — then the required approver saw no trace of the
-     * request anywhere, including the group page where they're meant to act.
-     *
-     * Rules constrain reads to requests addressed to me (ownerEmail) or sent
-     * by me (requestedByEmail), so both queries must constrain those fields.
-     */
-    suspend fun fetchGroupApprovalRequestsFromCloud(groupId: String, repository: FinanceRepository) {
-        val db = firestore ?: return
-        val user = auth?.currentUser ?: return
-        val email = (user.email ?: "").lowercase().trim()
-        if (email.isBlank()) return
-        try {
-            withTimeout(SYNC_TIMEOUT_MS) {
-                // Requests waiting for MY approval in this group.
-                val forMe = try {
-                    db.collection("approval_requests")
-                        .whereEqualTo("groupId", groupId)
-                        .whereEqualTo("ownerEmail", email)
-                        .whereEqualTo("status", "PENDING")
-                        .get()
-                        .await()
-                } catch (e: Exception) {
-                    Log.w(TAG, "Group approval fetch (approver) failed for $groupId", e)
-                    null
-                }
-                for (doc in forMe?.documents ?: emptyList()) {
-                    val req = doc.toObject(com.finance.splitup.data.db.GroupApprovalRequestEntity::class.java)
-                    if (req != null && req.status == "PENDING") {
-                        repository.upsertApprovalRequest(req)
-                    }
-                }
-
-                // My own sent requests in this group: reconcile their decided
-                // status and clean up resolved rows (same rules as the global
-                // fetch's sender branch).
-                val fromMe = try {
-                    db.collection("approval_requests")
-                        .whereEqualTo("groupId", groupId)
-                        .whereEqualTo("requestedByEmail", email)
-                        .get()
-                        .await()
-                } catch (e: Exception) {
-                    Log.w(TAG, "Group approval fetch (sender) failed for $groupId", e)
-                    null
-                }
-                for (doc in fromMe?.documents ?: emptyList()) {
-                    val req = doc.toObject(com.finance.splitup.data.db.GroupApprovalRequestEntity::class.java)
-                    if (req == null) continue
-                    val existing = repository.getApprovalRequestById(req.id)
-                    if (existing != null && existing.status != req.status) {
-                        repository.upsertApprovalRequest(existing.copy(status = req.status))
-                    }
-                    if (req.status != "PENDING" && System.currentTimeMillis() - req.timestamp > HOUSEKEEPING_KEEP_MS) {
-                        repository.deleteApprovalRequest(req.id)
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "fetchGroupApprovalRequestsFromCloud failed for $groupId", e)
-        }
-    }
-
-    /**
-     * Catch-up fetch for ONE group's activity log, run when that group's page
-     * is opened. Activity logs are stored in a shared per-group subcollection
-     * (groups/{id}/activityLogs) so the feed survives reinstalls and shows
-     * other members' actions — the local Room table alone would reset to
-     * empty on a fresh install.
-     *
-     * Upsert by log id makes the merge idempotent; entries already local are
-     * simply replaced. Local rows that are NOT in the cloud snapshot (logs
-     * written offline and never synced) are kept — we only add.
-     */
-    suspend fun fetchGroupActivityLogsFromCloud(groupId: String, repository: FinanceRepository) {
-        val db = firestore ?: return
-        if (auth?.currentUser == null) return
-        try {
-            withTimeout(SYNC_TIMEOUT_MS) {
-                val snap = try {
-                    db.collection("groups").document(groupId)
-                        .collection("activityLogs")
-                        .orderBy("timestamp", com.google.firebase.firestore.Query.Direction.DESCENDING)
-                        .limit(ACTIVITY_LOG_CATCHUP_LIMIT)
-                        .get()
-                        .await()
-                } catch (e: Exception) {
-                    Log.w(TAG, "Activity log fetch failed for $groupId", e)
-                    null
-                } ?: return@withTimeout
-                for (doc in snap.documents) {
-                    try {
-                        val log = doc.toObject(com.finance.splitup.data.db.ActivityLogEntity::class.java) ?: continue
-                        repository.insertActivityLog(log)
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Skipping unparsable activity log ${doc.id} for $groupId", e)
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "fetchGroupActivityLogsFromCloud failed for $groupId", e)
-        }
-    }
-
-    suspend fun fetchApprovalRequestsFromCloud(repository: FinanceRepository, context: Context? = null) {
-        val db = firestore ?: return
-        val user = auth?.currentUser ?: return
-        val email = (user.email ?: "").lowercase().trim()
-        val name = (user.displayName ?: "").lowercase().trim()
-        try {
-            withTimeout(SYNC_TIMEOUT_MS) {
-                // Firestore rules scope reads to requests addressed to me (ownerEmail)
-                // or sent by me (requestedByEmail) — the queries must constrain those
-                // same fields, otherwise the whole query is rejected
-                // ("rules are not filters").
-                // Fetch ALL requests addressed to me (any status) so remote
-                // decisions — approve/reject by another owner device, or a
-                // WITHDRAWN by the requester — reconcile into the local DB.
-                // The old PENDING-only query meant a withdrawn request kept
-                // its local card stuck at PENDING and stayed actionable.
-                val asOwner = db.collection("approval_requests")
-                    .whereEqualTo("ownerEmail", email)
-                    .get()
-                    .await()
-                val asSender: com.google.firebase.firestore.QuerySnapshot? = if (email.isNotBlank()) {
-                    try {
-                        // Fetch ALL my sent requests (any status) so decided ones
-                        // can be reconciled into the local DB — the old PENDING-only
-                        // query meant a decided request kept its local row stuck at
-                        // PENDING forever and resolved rows were never cleaned up.
-                        db.collection("approval_requests")
-                            .whereEqualTo("requestedByEmail", email)
-                            .get()
-                            .await()
-                    } catch (_: Exception) {
-                        null
-                    }
-                } else null
-                val snapshotDocs = (asOwner.documents + (asSender?.documents ?: emptyList()))
-                    .distinctBy { it.id }
-                for (doc in snapshotDocs) {
-                    val req = doc.toObject(com.finance.splitup.data.db.GroupApprovalRequestEntity::class.java)
-                    if (req != null) {
-                        val reqOwnerEmail = req.ownerEmail.lowercase().trim()
-                        val reqOwnerName = req.ownerName.lowercase().trim()
-                        val reqSenderEmail = req.requestedByEmail.lowercase().trim()
-                        val reqSenderName = req.requestedBy.lowercase().trim()
-
-                        val isForMe = (reqOwnerEmail.isNotBlank() && reqOwnerEmail == email) ||
-                                (reqOwnerName.isNotBlank() && reqOwnerName == name) ||
-                                reqOwnerName == "you"
-                        val isFromMe = (reqSenderEmail.isNotBlank() && reqSenderEmail == email) ||
-                                (reqSenderName.isNotBlank() && reqSenderName == name)
-
-                        if (isForMe && !isFromMe) {
-                            val existing = repository.getApprovalRequestById(req.id)
-                            if (existing == null) {
-                                repository.upsertApprovalRequest(req)
-                                if (req.status == "PENDING" && context != null) {
-                                    val title = "Approval Needed ✋ • ${req.groupName}"
-                                    val body = "${req.requestedBy} requested to ${if (req.requestType == "EXPENSE_EDIT") "edit an expense" else if (req.requestType == "EXPENSE_DELETE") "delete an expense" else "record a settlement"} in '${req.groupName}'"
-                                    showSystemNotification(context, title, body, req.id, req.groupId)
-                                }
-                            } else if (existing.status != req.status || existing.payloadJson != req.payloadJson) {
-                                // Status decided/withdrawn remotely, or the
-                                // requester replaced the payload (re-edit) —
-                                // reconcile so the card stays current.
-                                repository.upsertApprovalRequest(
-                                    existing.copy(
-                                        status = req.status,
-                                        payloadJson = req.payloadJson,
-                                        timestamp = req.timestamp
-                                    )
-                                )
-                            }
-                        } else if (isFromMe) {
-                            // Reconcile decisions on requests I sent + housekeeping.
-                            val existing = repository.getApprovalRequestById(req.id)
-                            if (existing != null && existing.status != req.status) {
-                                repository.upsertApprovalRequest(existing.copy(status = req.status))
-                            }
-                            // Drop resolved rows so the local table doesn't grow
-                            // without bound.
-                            val resolvedAge = System.currentTimeMillis() -
-                                    (if (existing != null) maxOf(existing.timestamp, req.timestamp) else req.timestamp)
-                            if (req.status != "PENDING" && resolvedAge > HOUSEKEEPING_KEEP_MS) {
-                                repository.deleteApprovalRequest(req.id)
-                            }
-                        }
-                    }
-                }
-
-                // Sweep locally-resolved rows (ones I decided) that no longer have
-                // a PENDING cloud doc to update them — the asOwner query only sees
-                // PENDING, so without this sweep they would live forever.
-                try {
-                    for (local in repository.getAllApprovalRequests()) {
-                        if (local.status != "PENDING" &&
-                            System.currentTimeMillis() - local.timestamp > HOUSEKEEPING_KEEP_MS
-                        ) {
-                            repository.deleteApprovalRequest(local.id)
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.w(TAG, "Approval-request housekeeping sweep failed", e)
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed fetchApprovalRequestsFromCloud", e)
-        }
-    }
-
     suspend fun syncGroupToCloud(group: Group, repository: FinanceRepository? = null, context: Context? = null) {
         val user = auth?.currentUser ?: return
         val db = firestore ?: return
@@ -1200,12 +1004,62 @@ object CloudSyncManager {
                     currentExp
                 }
 
+                val subcollRef = db.collection("groups").document(group.id).collection("expenses")
+                // Read the subcollection BEFORE writing any doc: the merged
+                // expense list (local mirror + remote-only adoptions, minus
+                // tombstones) becomes what we push to BOTH the group doc and
+                // the user subcollection doc, so the doc mirror can never lag
+                // the subcollection.
+                var mergedExpenses: List<GroupExpense>? = null
+                try {
+                    val existingDocs = subcollRef.get().await()
+                    val tombstones = group.deletedExpenseIds.toSet()
+                    val mergedById = LinkedHashMap<String, com.google.firebase.firestore.DocumentReference>()
+                    val remoteExpenseById = LinkedHashMap<String, GroupExpense>()
+                    for (doc in existingDocs.documents) {
+                        mergedById[doc.id] = doc.reference
+                        runCatching { doc.toObject(GroupExpense::class.java) }
+                            .getOrNull()
+                            ?.let { remoteExpenseById[it.id] = it }
+                    }
+
+                    val finalExpenses = LinkedHashMap<String, GroupExpense>()
+                    for (exp in processedExpenses) {
+                        if (exp.id in tombstones) continue  // never re-add locally-tombstoned rows
+                        val remote = remoteExpenseById[exp.id]
+                        finalExpenses[exp.id] = if (remote != null && exp.updatedAt > 0 && remote.updatedAt > exp.updatedAt) remote else exp
+                    }
+                    var adoptedCount = 0
+                    for ((id, _) in mergedById) {
+                        if (finalExpenses.containsKey(id)) continue
+                        val remote = remoteExpenseById[id]
+                        when {
+                            tombstones.contains(id) -> {
+                                mergedById[id]?.delete()?.await()
+                            }
+                            remote == null -> {
+                                mergedById[id]?.delete()?.await() // unreadable doc — don't leave it behind
+                            }
+                            else -> {
+                                finalExpenses[id] = remote
+                                adoptedCount++
+                            }
+                        }
+                    }
+                    mergedExpenses = finalExpenses.values.toList()
+                    if (adoptedCount > 0) {
+                        Log.d(TAG, "Adopted $adoptedCount remote-only expense(s) in ${group.id}")
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Subcollection merge read failed for ${group.id}; falling back to local mirror", e)
+                }
+
                 val updatedGroup = run {
                     var g = group.copy(
                         memberUids = uids.toList(),
                         memberEmails = emails,
                         members = updatedMembers,
-                        expenses = processedExpenses,
+                        expenses = mergedExpenses ?: processedExpenses,
                         updatedAt = System.currentTimeMillis()
                     )
                     // Union tombstones with the cloud copy BEFORE the doc write:
@@ -1223,90 +1077,38 @@ object CloudSyncManager {
                     g
                 }
 
+                // One atomic batch: the user's subcollection link and the global
+                // group doc appear together (or not at all). Writing the user doc
+                // first left a window where a fetch saw the user link without a
+                // global doc and tombstoned the group as "deleted" — destroying
+                // a group that was mid-creation.
+                val batch = db.batch()
                 if (isUserMemberOrPending) {
-                    db.collection("users")
-                        .document(user.uid)
-                        .collection("groups")
-                        .document(updatedGroup.id)
-                        .set(updatedGroup)
-                        .await()
+                    batch.set(
+                        db.collection("users").document(user.uid).collection("groups").document(updatedGroup.id),
+                        updatedGroup
+                    )
                 } else {
-                    try {
-                        db.collection("users")
-                            .document(user.uid)
-                            .collection("groups")
-                            .document(updatedGroup.id)
-                            .delete()
-                            .await()
-                    } catch (_: Exception) {}
+                    batch.delete(db.collection("users").document(user.uid).collection("groups").document(updatedGroup.id))
                 }
+                batch.set(db.collection("groups").document(updatedGroup.id), updatedGroup)
+                batch.commit().await()
 
-                db.collection("groups")
-                    .document(updatedGroup.id)
-                    .set(updatedGroup)
-                    .await()
-
-                // Sync individual expenses to subcollection /groups/{groupId}/expenses/{expenseId}
-                // MERGE, not overwrite: the pushing device's list is a mirror
-                // taken some time ago. Deleting every remote doc absent from it
-                // destroyed expenses another device added in the meantime, and
-                // overwriting same-id docs let an older edit win. With
-                // per-expense updatedAt both sides cooperate:
-                //  - same id: keep the newer updatedAt (legacy rows w/ updatedAt
-                //    <= 0 have no trustworthy age — keep local)
-                //  - remote-only: keep (adopt a concurrent add) UNLESS it sits in
-                //    deletedExpenseIds (a tombstone means the device that knew it
-                //    deleted it on purpose)
-                //  - local-only: push as-is
-                // Deletions still propagate: deleteGroupExpense records the
-                // tombstone in the group (doc + local Room) BEFORE this merge runs.
-                val subcollRef = db.collection("groups").document(updatedGroup.id).collection("expenses")
+                // Push the merged list into the subcollection; same-id conflicts
+                // keep the newer updatedAt (see the merge above), remote-only
+                // docs were already adopted.
                 try {
-                    val existingDocs = subcollRef.get().await()
                     val tombstones = updatedGroup.deletedExpenseIds.toSet()
-                    val mergedById = LinkedHashMap<String, com.google.firebase.firestore.DocumentReference>()
-                    val remoteExpenseById = LinkedHashMap<String, GroupExpense>()
-                    for (doc in existingDocs.documents) {
-                        mergedById[doc.id] = doc.reference
-                        runCatching { doc.toObject(GroupExpense::class.java) }
-                            .getOrNull()
-                            ?.let { remoteExpenseById[doc.id] = it }
-                    }
-
-                    val finalExpenses = LinkedHashMap<String, GroupExpense>()
-                    for (exp in processedExpenses) {
-                        val remote = remoteExpenseById[exp.id]
-                        finalExpenses[exp.id] = if (remote != null && exp.updatedAt > 0 && remote.updatedAt > exp.updatedAt) remote else exp
-                    }
-                    val adopted = mutableListOf<String>()
-                    for ((id, _) in mergedById) {
-                        if (finalExpenses.containsKey(id)) continue
-                        val remote = remoteExpenseById[id]
-                        when {
-                            tombstones.contains(id) -> mergedById[id]?.delete()?.await()
-                            remote == null -> mergedById[id]?.delete()?.await() // unreadable doc — don't leave it behind
-                            else -> {
-                                finalExpenses[id] = remote
-                                adopted.add(id)
-                            }
-                        }
-                    }
-
-                    for (exp in finalExpenses.values) {
+                    for (exp in mergedExpenses ?: processedExpenses) {
+                        if (exp.id in tombstones) continue
                         subcollRef.document(exp.id).set(exp).await()
                     }
-
-                    if (adopted.isNotEmpty()) {
-                        // The merged list goes back to the local Room mirror so
-                        // this device keeps the adopted expenses too.
-                        val mergedGroup = updatedGroup.copy(expenses = finalExpenses.values.toList())
-                        repository?.insertGroupClean(mergedGroup)
-                        return@withTimeout
-                    }
                 } catch (e: Exception) {
-                    Log.e(TAG, "Subcollection merge failed for ${group.id}, falling back to mirror", e)
+                    Log.e(TAG, "Subcollection write failed for ${group.id}", e)
                 }
 
+                // The local Room mirror keeps the merged list so this device
+                // keeps adopted expenses too.
                 repository?.insertGroupClean(updatedGroup)
             }
         } catch (e: Exception) {
@@ -1596,192 +1398,6 @@ object CloudSyncManager {
 
     private var notificationListenerRegistration: ListenerRegistration? = null
 
-    suspend fun sendGroupActivityNotification(
-        group: Group,
-        title: String,
-        body: String,
-        requestId: String? = null,
-        targetEmail: String? = null,
-        targetName: String? = null,
-        requestType: String? = null,
-        targetId: String? = null,
-        payloadJson: String? = null,
-        push: Boolean = true
-    ) {
-        val user = auth?.currentUser ?: return
-        val db = firestore ?: return
-        val senderUid = user.uid
-
-        // Approval requests are addressed to a specific approver (ownerEmail);
-        // only that member hears about them. Routine activity stays a broadcast.
-        val isAddressed = !targetEmail.isNullOrBlank()
-        val recipientUids: MutableSet<String> = if (isAddressed) {
-            mutableSetOf()
-        } else {
-            group.memberUids.filter { it != senderUid }.distinct().toMutableSet()
-        }
-
-        // 1. Fetch group from cloud to get updated memberUids if local is empty
-        if (!isAddressed) {
-            try {
-                val globalGroupDoc = db.collection("groups").document(group.id).get().await()
-                if (globalGroupDoc.exists()) {
-                    val cloudGroup = globalGroupDoc.toObject(Group::class.java)
-                    if (cloudGroup != null) {
-                        recipientUids.addAll(cloudGroup.memberUids.filter { it != senderUid })
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed fetching cloud group for member UIDs", e)
-            }
-        }
-
-        // 2. Resolve UIDs by member emails or targetEmail
-        val candidateEmails = (group.memberEmails + listOfNotNull(targetEmail))
-            .filter { it.isNotBlank() && !it.equals(user.email, ignoreCase = true) }
-            .distinct()
-
-        for (email in candidateEmails) {
-            try {
-                val userDocs = db.collection("users")
-                    .whereEqualTo("email", email.lowercase().trim())
-                    .get()
-                    .await()
-                for (uDoc in userDocs.documents) {
-                    if (uDoc.id != senderUid) {
-                        recipientUids.add(uDoc.id)
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed resolving user by email: $email", e)
-            }
-        }
-
-        // 3. Resolve UIDs by name — always needed for an addressed request whose
-        //    email lookup came up empty.
-        val candidateNames = (group.members + listOfNotNull(targetName, group.createdBy))
-            .filter { it.isNotBlank() && !it.equals("You", ignoreCase = true) && !it.equals(user.displayName, ignoreCase = true) }
-            .distinct()
-
-        if (recipientUids.isEmpty() && !(isAddressed && targetEmail.isNullOrBlank())) {
-            for (name in candidateNames) {
-                try {
-                    val userDocs = db.collection("users")
-                        .whereEqualTo("displayName", name)
-                        .get()
-                        .await()
-                    for (uDoc in userDocs.documents) {
-                        if (uDoc.id != senderUid) {
-                            recipientUids.add(uDoc.id)
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed resolving user by name: $name", e)
-                }
-            }
-        }
-
-        if (recipientUids.isEmpty()) return
-
-        for (targetUid in recipientUids) {
-            try {
-                val notificationData = mutableMapOf<String, Any>(
-                    "title" to title,
-                    "body" to body,
-                    "senderUid" to senderUid,
-                    "senderName" to (user.displayName?.ifBlank { null } ?: user.email?.substringBefore("@") ?: "A group member"),
-                    "groupId" to group.id,
-                    "groupName" to group.name,
-                    "timestamp" to System.currentTimeMillis()
-                )
-                if (!requestId.isNullOrBlank()) {
-                    notificationData["requestId"] = requestId
-                    if (!requestType.isNullOrBlank()) notificationData["requestType"] = requestType
-                    if (!targetId.isNullOrBlank()) notificationData["targetId"] = targetId
-                    if (!payloadJson.isNullOrBlank()) notificationData["payloadJson"] = payloadJson
-                    if (!targetName.isNullOrBlank()) notificationData["ownerName"] = targetName
-                    if (!targetEmail.isNullOrBlank()) notificationData["ownerEmail"] = targetEmail
-                }
-                db.collection("users")
-                    .document(targetUid)
-                    .collection("incoming_notifications")
-                    .add(notificationData)
-                    .await()
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to send notification doc to user $targetUid", e)
-            }
-        }
-
-        // Push via the Vercel relay only when the event actually requires someone's
-        // attention (approval flows). Routine activity stays in the in-app hub.
-        if (push) {
-            // The sender's Firebase ID token authorizes the request and the relay
-            // (not this APK) holds the OneSignal REST key.
-            sendOneSignalPushNotification(recipientUids, title, body, group.id)
-        }
-    }
-
-    /** Vercel serverless function that verifies the caller's Firebase ID token and
-     *  forwards the push to OneSignal — the REST API key never ships in the APK. */
-    private const val PUSH_RELAY_URL = "https://splitupfin.vercel.app/api/notify"
-
-    private fun sendOneSignalPushNotification(
-        targetUids: Collection<String>,
-        title: String,
-        body: String,
-        groupId: String
-    ) {
-        if (targetUids.isEmpty()) return
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                val idToken = try {
-                    auth?.currentUser?.getIdToken(false)?.await()?.token
-                } catch (e: Exception) {
-                    Log.w(TAG, "Push relay skipped: no valid Firebase ID token (signed out?)", e)
-                    null
-                }
-                if (idToken.isNullOrBlank()) {
-                    Log.w(TAG, "Push relay skipped: sender is not signed in")
-                    return@launch
-                }
-
-                val url = java.net.URL(PUSH_RELAY_URL)
-                val conn = url.openConnection() as java.net.HttpURLConnection
-                conn.requestMethod = "POST"
-                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                conn.setRequestProperty("Authorization", "Bearer $idToken")
-                conn.doOutput = true
-
-                val uidsJsonArray = targetUids.joinToString(prefix = "[", postfix = "]") { "\"$it\"" }
-                val cleanTitle = title.replace("\"", "\\\"").replace("\n", " ")
-                val cleanBody = body.replace("\"", "\\\"").replace("\n", " ")
-                val jsonPayload = """
-                    {
-                      "title": "$cleanTitle",
-                      "body": "$cleanBody",
-                      "targetUids": $uidsJsonArray,
-                      "groupId": "$groupId"
-                    }
-                """.trimIndent()
-
-                conn.outputStream.use { os ->
-                    val input = jsonPayload.toByteArray(Charsets.UTF_8)
-                    os.write(input, 0, input.size)
-                }
-
-                val responseCode = conn.responseCode
-                if (responseCode !in 200..299) {
-                    val err = try { conn.errorStream?.bufferedReader()?.use { it.readText() }?.take(300) } catch (_: Exception) { null }
-                    Log.e(TAG, "Push relay rejected notification: HTTP $responseCode $err")
-                } else {
-                    Log.d(TAG, "Push relay accepted notification: HTTP $responseCode")
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed sending push via relay", e)
-            }
-        }
-    }
-
     fun stopListeningForIncomingNotifications() {
         notificationListenerRegistration?.remove()
         notificationListenerRegistration = null
@@ -1855,90 +1471,5 @@ object CloudSyncManager {
                     doc.reference.delete()
                 }
             }
-    }
-
-    private fun showSystemNotification(context: Context, title: String, body: String, requestId: String? = null, groupId: String? = null) {
-        val hasPermission = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            androidx.core.content.ContextCompat.checkSelfPermission(
-                context,
-                android.Manifest.permission.POST_NOTIFICATIONS
-            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        } else true
-
-        if (!hasPermission) return
-
-        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
-        if (notificationManager != null) {
-            val channel = android.app.NotificationChannel(
-                SplitUpMessagingService.CHANNEL_ID,
-                "Group & Cloud Notifications",
-                android.app.NotificationManager.IMPORTANCE_DEFAULT
-            ).apply { description = "Instant notifications for group expenses and updates" }
-            notificationManager.createNotificationChannel(channel)
-        }
-
-        val intent = android.content.Intent(context, com.finance.splitup.MainActivity::class.java).apply {
-            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
-            // Deep-link the tap when we know the group (approval requests and
-            // group activity otherwise just opened the app's current screen).
-            if (!groupId.isNullOrBlank()) {
-                putExtra("extra_target_screen", "group_detail")
-                putExtra("extra_group_id", groupId)
-            }
-        }
-        val pendingIntent = android.app.PendingIntent.getActivity(
-            context,
-            System.currentTimeMillis().toInt(),
-            intent,
-            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
-        )
-
-        // Full-millisecond ID masked positive — the old "millis % 10000" wrapped
-        // every ~10 s, so two pushes arriving close together replaced each other.
-        val notificationId = (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
-
-        val builder = androidx.core.app.NotificationCompat.Builder(context, SplitUpMessagingService.CHANNEL_ID)
-            .setSmallIcon(com.finance.splitup.R.mipmap.ic_launcher_round)
-            .setLargeIcon(android.graphics.BitmapFactory.decodeResource(context.resources, com.finance.splitup.R.mipmap.ic_launcher_round))
-            .setContentTitle(title)
-            .setContentText(body)
-            .setAutoCancel(true)
-            .setContentIntent(pendingIntent)
-            .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
-
-        if (!requestId.isNullOrBlank()) {
-            val approveIntent = android.content.Intent(context, NotificationActionReceiver::class.java).apply {
-                action = "ACTION_APPROVE_REQUEST"
-                putExtra("request_id", requestId)
-                putExtra("notification_id", notificationId)
-            }
-            val approvePendingIntent = android.app.PendingIntent.getBroadcast(
-                context,
-                (System.currentTimeMillis() + 1).toInt(),
-                approveIntent,
-                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
-            )
-            builder.addAction(android.R.drawable.ic_input_add, "Approve", approvePendingIntent)
-
-            val declineIntent = android.content.Intent(context, NotificationActionReceiver::class.java).apply {
-                action = "ACTION_DECLINE_REQUEST"
-                putExtra("request_id", requestId)
-                putExtra("notification_id", notificationId)
-            }
-            val declinePendingIntent = android.app.PendingIntent.getBroadcast(
-                context,
-                (System.currentTimeMillis() + 2).toInt(),
-                declineIntent,
-                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
-            )
-            builder.addAction(android.R.drawable.ic_delete, "Decline", declinePendingIntent)
-        }
-
-        try {
-            @android.annotation.SuppressLint("MissingPermission")
-            androidx.core.app.NotificationManagerCompat.from(context).notify(notificationId, builder.build())
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to show system notification", e)
-        }
-    }
+}
 }

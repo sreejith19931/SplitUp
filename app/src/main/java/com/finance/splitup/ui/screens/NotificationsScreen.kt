@@ -33,6 +33,12 @@ import com.finance.splitup.data.ApprovalChangeFormatter
 import com.finance.splitup.ui.theme.CrimsonDanger
 import com.finance.splitup.ui.theme.EmeraldSuccess
 import com.finance.splitup.viewmodel.FinanceViewModel
+import com.finance.splitup.viewmodel.approveGroupRequest
+import com.finance.splitup.viewmodel.rejectGroupRequest
+import com.finance.splitup.viewmodel.recordSettlementPayment
+import com.finance.splitup.viewmodel.refreshGroupApprovalRequests
+import com.finance.splitup.viewmodel.withdrawApprovalRequests
+import com.finance.splitup.viewmodel.sendSampleApprovalRequest
 import kotlinx.coroutines.launch
 import com.finance.splitup.ui.theme.SplitUpType
 

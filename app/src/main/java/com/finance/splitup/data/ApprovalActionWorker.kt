@@ -94,7 +94,7 @@ class ApprovalActionWorker(
                         // Undecodable payload is a permanent error: mark FAILED so
                         // the request doesn't retry forever or vanish as approved.
                         dao.updateApprovalRequestStatus(req.id, "FAILED")
-                        CloudSyncManager.updateApprovalRequestStatusInCloud(req.id, "FAILED")
+                        CloudSyncApprovals.updateApprovalRequestStatusInCloud(req.id, "FAILED")
                         notificationManager.notify(
                             System.currentTimeMillis().toInt(),
                             NotificationCompat.Builder(applicationContext, SplitUpMessagingService.CHANNEL_GROUP_APPROVALS)
@@ -109,7 +109,7 @@ class ApprovalActionWorker(
                     }
 
                     dao.updateApprovalRequestStatus(req.id, "APPROVED")
-                    CloudSyncManager.updateApprovalRequestStatusInCloud(req.id, "APPROVED")
+                    CloudSyncApprovals.updateApprovalRequestStatusInCloud(req.id, "APPROVED")
 
                     notificationManager.notify(
                         System.currentTimeMillis().toInt(),
@@ -126,7 +126,7 @@ class ApprovalActionWorker(
                 }
                 ACTION_DECLINE -> {
                     dao.updateApprovalRequestStatus(req.id, "REJECTED")
-                    CloudSyncManager.updateApprovalRequestStatusInCloud(req.id, "REJECTED")
+                    CloudSyncApprovals.updateApprovalRequestStatusInCloud(req.id, "REJECTED")
 
                     notificationManager.notify(
                         System.currentTimeMillis().toInt(),

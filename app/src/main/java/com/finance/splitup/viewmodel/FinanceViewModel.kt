@@ -41,7 +41,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
 
     private class DummyApplication : Application()
 
-    private val repository: FinanceRepository? = application?.let {
+    internal val repository: FinanceRepository? = application?.let {
         OfflineFirstFinanceRepository(AppDatabase.getDatabase(it).financeDao())
     }
 
@@ -347,25 +347,24 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                         val updatedPaidBy = if (exp.paidBy.equals(oldName, ignoreCase = true)) newName else exp.paidBy
                         val updatedSplitAmong = exp.splitAmong.map { if (it.equals(oldName, ignoreCase = true)) newName else it }
                         val updatedMemberSplits = exp.memberSplits.mapKeys { if (it.key.equals(oldName, ignoreCase = true)) newName else it.key }
+                        val touched = !updatedPaidBy.equals(exp.paidBy) || updatedSplitAmong != exp.splitAmong || updatedMemberSplits.keys != exp.memberSplits.keys
                         exp.copy(
                             paidBy = updatedPaidBy,
                             splitAmong = updatedSplitAmong,
-                            memberSplits = updatedMemberSplits
+                            memberSplits = updatedMemberSplits,
+                            // A rename is a real edit: stamp it so the per-expense
+                            // LWW cloud merge treats it as newer than a remote
+                            // copy that still carries the old name.
+                            updatedAt = if (touched) System.currentTimeMillis() else exp.updatedAt
                         )
                     }
                     val updatedGroup = group.copy(
                         members = updatedMembers,
                         createdBy = updatedCreator,
-                        expenses = updatedExpenses
+                        expenses = updatedExpenses,
+                        updatedAt = System.currentTimeMillis()
                     )
-                    if (repository != null) {
-                        repository.insertGroup(updatedGroup)
-                        com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(updatedGroup, repository, getApplication())
-                    } else {
-                        _groupsFallback.update { current ->
-                            current.map { if (it.id == group.id) updatedGroup else it }
-                        }
-                    }
+                    persistAndSyncGroup(group.id, updatedGroup)
                 }
             }
         }
@@ -491,7 +490,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
     // Fallback in-memory states
     private val _expensesFallback = MutableStateFlow<List<Expense>>(emptyList())
     private val _budgetsFallback = MutableStateFlow<Map<String, Double>>(emptyMap())
-    private val _groupsFallback = MutableStateFlow<List<Group>>(emptyList())
+    internal val _groupsFallback = MutableStateFlow<List<Group>>(emptyList())
     private val _userProfileFallback = MutableStateFlow(com.finance.splitup.data.db.UserProfileEntity())
 
     val userProfile: StateFlow<com.finance.splitup.data.db.UserProfileEntity> = if (repository != null) {
@@ -632,7 +631,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             } catch (_: Exception) {
                 return@launch
             }
-            com.finance.splitup.data.CloudSyncManager.fetchGroupActivityLogsFromCloud(groupId, repo)
+            com.finance.splitup.data.CloudSyncApprovals.fetchGroupActivityLogsFromCloud(groupId, repo)
         }
     }
 
@@ -647,7 +646,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         MutableStateFlow<List<com.finance.splitup.data.db.ActivityLogEntity>>(emptyList()).asStateFlow()
     }
 
-    private val _pendingApprovalRequestsFallback = MutableStateFlow<List<com.finance.splitup.data.db.GroupApprovalRequestEntity>>(emptyList())
+    internal val _pendingApprovalRequestsFallback = MutableStateFlow<List<com.finance.splitup.data.db.GroupApprovalRequestEntity>>(emptyList())
     val pendingApprovalRequests: StateFlow<List<com.finance.splitup.data.db.GroupApprovalRequestEntity>> = if (repository != null) {
         repository.getPendingApprovalRequestsForOwner()
             .map { list ->
@@ -1627,16 +1626,36 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             createdBy = selfName,
             requireApproval = requireApproval
         )
+        viewModelScope.launch {
+            persistNewGroup(newGroup)
+            triggerImmediateSync()
+        }
+        return newGroup.id
+    }
+
+    /** Persists an updated group locally and pushes it to the cloud, or
+     *  updates the offline fallback list. The single funnel for every
+     *  "changed the group" mutation — call after building updatedGroup. */
+    internal suspend fun persistAndSyncGroup(groupId: String, updatedGroup: Group) {
         if (repository != null) {
-            viewModelScope.launch {
-                repository.insertGroup(newGroup)
-                com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(newGroup, repository, getApplication())
-                triggerImmediateSync()
+            repository.insertGroup(updatedGroup)
+            com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(updatedGroup, repository, getApplication())
+        } else {
+            _groupsFallback.update { current ->
+                current.map { if (it.id == groupId) updatedGroup else it }
             }
+        }
+    }
+
+    /** Persists a brand-new group locally and pushes it to the cloud, or
+     *  prepends it to the offline fallback list. */
+    internal suspend fun persistNewGroup(newGroup: Group) {
+        if (repository != null) {
+            repository.insertGroup(newGroup)
+            com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(newGroup, repository, getApplication())
         } else {
             _groupsFallback.update { current -> listOf(newGroup) + current }
         }
-        return newGroup.id
     }
 
     fun isUserMatch(memberName: String, selfName: String, selfEmail: String): Boolean {
@@ -1861,7 +1880,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         }
     }
 
-    private suspend fun verifyGroupActiveOrPurge(groupId: String): Boolean {
+    internal suspend fun verifyGroupActiveOrPurge(groupId: String): Boolean {
         val context = getApplication<Application>()
         if (com.finance.splitup.data.CloudSyncManager.isGroupLocallyTombstoned(context, groupId)) {
             purgeDeletedGroupLocally(groupId)
@@ -1949,7 +1968,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                 } else {
                     postSystemNotification("🎉 Group Member Joined", "$resolvedName has joined ${group.name}!", CHANNEL_GROUP_ACTIVITY)
                     // Tell the rest of the group even when their app is in the background.
-                    com.finance.splitup.data.CloudSyncManager.sendGroupActivityNotification(
+                    com.finance.splitup.data.CloudSyncApprovals.sendGroupActivityNotification(
                         updatedGroup, "Group Member Joined 🎉", "$resolvedName has joined '${group.name}'."
                     )
                 }
@@ -2014,14 +2033,14 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             // Notify remaining members about the departure
             if (updatedMembers.isNotEmpty()) {
                 postSystemNotification("👥 Group Member Left", "$memberName has left ${group.name} group.", CHANNEL_GROUP_ACTIVITY)
-                com.finance.splitup.data.CloudSyncManager.sendGroupActivityNotification(
+                com.finance.splitup.data.CloudSyncApprovals.sendGroupActivityNotification(
                     updatedGroup, "Group Member Left 👥", "$memberName has left '${group.name}'."
                 )
             }
             // The removed member must hear about it too — without this they only
             // find out when their local copy silently changes on next sync.
             if (resolvedEmail.isNotBlank() || memberName.isNotBlank()) {
-                com.finance.splitup.data.CloudSyncManager.sendGroupActivityNotification(
+                com.finance.splitup.data.CloudSyncApprovals.sendGroupActivityNotification(
                     group, "Removed from '${group.name}' 👋",
                     "$selfName removed you from '${group.name}'.",
                     targetEmail = resolvedEmail.ifBlank { null },
@@ -2159,6 +2178,31 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                 updatedAt = System.currentTimeMillis()
             )
             val symbol = Currencies.getSymbol(currency)
+
+            // Approval model parity: edits, deletes and settlements by non-owners
+            // require the owner's approval — an ADD that changes everyone's
+            // balances must not slip through unapproved. Self-paid adds (the
+            // common case) stay friction-free, mirroring isPayerSelf on edits.
+            val requiresApproval = group.requireApproval &&
+                    !isGroupOwner(group) && !isPayerSelf(actualPayer, group)
+            val ownerEmail = if (requiresApproval) {
+                resolveOwnerEmail(group, currentUserName, currentUserEmail)
+            } else null
+
+            if (requiresApproval && ownerEmail != null) {
+                val ownerName = group.createdBy.ifBlank { group.members.firstOrNull() ?: "Owner" }
+                val payload = kotlinx.serialization.json.Json.encodeToString(GroupExpense.serializer(), expense)
+                createApprovalRequest(
+                    group = group,
+                    targetId = expense.id,
+                    requestType = "EXPENSE_ADD",
+                    ownerName = ownerName,
+                    ownerEmail = ownerEmail,
+                    payloadJson = payload
+                )
+                return@launch
+            }
+
             logActivity(groupId, actualPayer, "EXPENSE_ADDED", "Added '$actualTitle' ($symbol${String.format(java.util.Locale.US, "%.2f", amount)})", referenceId = expense.id)
 
             val selfName = currentUserName
@@ -2200,7 +2244,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                     "New Group Expense 💰"
                 }
                 val notifBody = "$actualPayer added '$actualTitle' ($symbol${String.format(java.util.Locale.US, "%.2f", amount)}) in '${group.name}'"
-                com.finance.splitup.data.CloudSyncManager.sendGroupActivityNotification(updatedGroup, notifTitle, notifBody)
+                com.finance.splitup.data.CloudSyncApprovals.sendGroupActivityNotification(updatedGroup, notifTitle, notifBody)
             } else {
                 _groupsFallback.update { current ->
                     current.map { if (it.id == groupId) updatedGroup else it }
@@ -2208,7 +2252,6 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             }
         }
     }
-
     fun deleteGroupExpense(groupId: String, expenseId: String) {
         viewModelScope.launch {
             if (!verifyGroupActiveOrPurge(groupId)) return@launch
@@ -2265,52 +2308,6 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         val idx = group.members.indexOfFirst { it.equals(paidBy, ignoreCase = true) }
         val email = if (idx >= 0 && arraysAligned) group.memberEmails.getOrNull(idx) else null
         return !email.isNullOrBlank() && isUserMatch(email, currentUserName, currentUserEmail)
-    }
-
-    /** Withdraws every PENDING approval request for a target (expense).
-     *  Called when the requester reverts their change, or when the change was
-     *  applied directly — approvers must never see a request for a change
-     *  that no longer exists or is already done. */
-    fun withdrawApprovalRequests(group: Group, targetId: String, requestType: String? = null) {
-        viewModelScope.launch {
-            withdrawPendingRequests(group, targetId, requestType)
-        }
-    }
-
-    private suspend fun withdrawPendingRequests(
-        group: Group,
-        targetId: String,
-        requestType: String? = null,
-        requestedByEmail: String? = null,
-        excludeIds: List<String> = emptyList()
-    ): Int {
-        if (repository == null) return 0
-        val matched = repository.getAllApprovalRequests().filter {
-            it.status == "PENDING" &&
-                    it.groupId == group.id &&
-                    it.targetId == targetId &&
-                    (requestType == null || it.requestType == requestType) &&
-                    (requestedByEmail.isNullOrBlank() || it.requestedByEmail == requestedByEmail) &&
-                    it.id !in excludeIds
-        }
-        for (req in matched) {
-            repository.updateApprovalRequestStatus(req.id, "WITHDRAWN")
-            _pendingApprovalRequestsFallback.update { current -> current.filter { it.id != req.id } }
-            com.finance.splitup.data.CloudSyncManager.updateApprovalRequestStatusInCloud(req.id, "WITHDRAWN")
-            com.finance.splitup.data.CloudSyncManager.sendGroupActivityNotification(
-                group = group,
-                title = "Request Withdrawn ↩️ • ${group.name}",
-                body = "${req.requestedBy} withdrew their ${when (req.requestType) {
-                    "EXPENSE_EDIT" -> "expense edit"
-                    "EXPENSE_DELETE" -> "expense delete"
-                    "SETTLEMENT_RECORD" -> "settlement"
-                    else -> "change"
-                }} request in '${group.name}'.",
-                targetEmail = req.ownerEmail.ifBlank { null },
-                targetName = req.ownerName
-            )
-        }
-        return matched.size
     }
 
     fun updateGroupExpense(groupId: String, expense: GroupExpense) {
@@ -2503,457 +2500,6 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         normalize(group.memberEmails.find { e -> e.isNotBlank() && !isUserMatch(e, selfName, selfEmail) })
             ?.takeIf { it.isNotBlank() }?.let { return it }
         return null
-    }
-
-    fun recordSettlementPayment(
-        group: Group,
-        payer: String,
-        payee: String,
-        amount: Double,
-        currency: String = Currencies.EUR,
-        onResult: (isPendingApproval: Boolean) -> Unit
-    ) {
-        val actualPayer = payer.ifBlank { "You" }
-        val actualPayee = payee.ifBlank { "You" }
-        val selfName = currentUserName
-        val isSelfPayee = actualPayee.equals(selfName, ignoreCase = true) || actualPayee.equals("You", ignoreCase = true)
-
-        val requiresApproval = group.requireApproval && !isSelfPayee
-
-        val settlementExpense = GroupExpense(
-            title = "Payment: $actualPayer to $actualPayee",
-            amount = amount,
-            paidBy = actualPayer,
-            date = "Today",
-            splitAmong = listOf(actualPayee),
-            currency = currency,
-            splitMode = "EQUAL",
-            memberSplits = emptyMap(),
-            category = ExpenseCategories.SETTLEMENT,
-            updatedAt = System.currentTimeMillis()
-        )
-
-        if (requiresApproval) {
-            val payload = kotlinx.serialization.json.Json.encodeToString(GroupExpense.serializer(), settlementExpense)
-            // The payee must be addressable by a real email, or the request could
-            // never be delivered or approved — in that case record it directly.
-            // Positional lookup only when the parallel arrays are aligned.
-            val arraysAligned = group.memberEmails.size == group.members.size + group.pendingMembers.size
-            val idx = group.members.indexOfFirst { it.equals(actualPayee, ignoreCase = true) }
-            val payeeEmail = if (idx >= 0 && arraysAligned) {
-                group.memberEmails.getOrNull(idx)?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
-            } else null
-
-            if (payeeEmail == null) {
-                addGroupExpense(
-                    groupId = group.id,
-                    title = settlementExpense.title,
-                    amount = settlementExpense.amount,
-                    paidBy = settlementExpense.paidBy,
-                    splitAmong = settlementExpense.splitAmong,
-                    date = settlementExpense.date,
-                    currency = settlementExpense.currency,
-                    splitMode = settlementExpense.splitMode,
-                    memberSplits = settlementExpense.memberSplits,
-                    category = settlementExpense.category
-                )
-                onResult(false)
-                return
-            }
-
-            createApprovalRequest(
-                group = group,
-                targetId = settlementExpense.id,
-                requestType = "SETTLEMENT_RECORD",
-                ownerName = actualPayee,
-                ownerEmail = payeeEmail,
-                payloadJson = payload
-            )
-            onResult(true)
-        } else {
-            addGroupExpense(
-                groupId = group.id,
-                title = settlementExpense.title,
-                amount = settlementExpense.amount,
-                paidBy = settlementExpense.paidBy,
-                splitAmong = settlementExpense.splitAmong,
-                date = settlementExpense.date,
-                currency = settlementExpense.currency,
-                splitMode = settlementExpense.splitMode,
-                memberSplits = settlementExpense.memberSplits,
-                category = settlementExpense.category
-            )
-            onResult(false)
-        }
-    }
-
-    /** Whether an existing approval request targets the same underlying
-     *  change. Expense edits/deletes share one target id per expense, so id
-     *  equality suffices; a settlement's target id is a fresh UUID on every
-     *  attempt, so the payload CONTENT (ignoring the generated id) is
-     *  compared instead — repeated submits/undos no longer stack duplicate
-     *  requests on the owner. */
-    private fun sameApprovalTarget(
-        existing: com.finance.splitup.data.db.GroupApprovalRequestEntity,
-        targetId: String,
-        requestType: String,
-        payloadJson: String
-    ): Boolean {
-        if (requestType != "SETTLEMENT_RECORD") return existing.targetId == targetId
-        return try {
-            val a = kotlinx.serialization.json.Json.decodeFromString(GroupExpense.serializer(), existing.payloadJson).copy(id = "")
-            val b = kotlinx.serialization.json.Json.decodeFromString(GroupExpense.serializer(), payloadJson).copy(id = "")
-            a == b
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    fun createApprovalRequest(
-        group: Group,
-        targetId: String,
-        requestType: String,
-        ownerName: String,
-        ownerEmail: String,
-        payloadJson: String
-    ) {
-        viewModelScope.launch {
-            val requesterEmail = currentUserEmail.trim().lowercase()
-
-            // One pending request per (group, request type, requester, change).
-            // Retrying an unchanged request is a no-op; retrying after editing
-            // replaces the payload so the owner always sees ONE current request.
-            var existingId: String? = null
-            var isUpdate = false
-            if (repository != null) {
-                val existing = repository.getAllApprovalRequests().firstOrNull { req ->
-                    req.status == "PENDING" &&
-                            req.groupId == group.id &&
-                            req.requestType == requestType &&
-                            (req.requestedByEmail.isBlank() || req.requestedByEmail == requesterEmail) &&
-                            sameApprovalTarget(req, targetId, requestType, payloadJson)
-                }
-                // This request supersedes the requester's OTHER pending
-                // requests for the same expense (e.g. a delete request that is
-                // now an edit request). The one being replaced/kept is spared.
-                withdrawPendingRequests(
-                    group, targetId,
-                    requestedByEmail = requesterEmail,
-                    excludeIds = listOfNotNull(existingId)
-                )
-                if (existing != null) {
-                    if (existing.payloadJson == payloadJson) {
-                        postSystemNotification(
-                            "Already Pending ⏳",
-                            "Your ${if (requestType == "EXPENSE_EDIT") "edit" else if (requestType == "EXPENSE_DELETE") "delete" else "settlement"} request in '${group.name}' is already awaiting approval from $ownerName.",
-                            CHANNEL_GROUP_ACTIVITY
-                        )
-                        return@launch
-                    }
-                    existingId = existing.id
-                    isUpdate = true
-                }
-            }
-
-            val req = com.finance.splitup.data.db.GroupApprovalRequestEntity(
-                id = existingId ?: java.util.UUID.randomUUID().toString(),
-                groupId = group.id,
-                groupName = group.name,
-                targetId = targetId,
-                requestType = requestType,
-                requestedBy = currentUserName,
-                requestedByEmail = requesterEmail,
-                ownerName = ownerName,
-                ownerEmail = ownerEmail.trim().lowercase(),
-                payloadJson = payloadJson,
-                status = "PENDING",
-                timestamp = System.currentTimeMillis()
-            )
-            if (repository != null) {
-                repository.upsertApprovalRequest(req)
-            }
-            com.finance.splitup.data.CloudSyncManager.syncApprovalRequestToCloud(req)
-            // Always one push per change — a replaced payload announces the
-            // update instead of stacking a second request notification.
-            com.finance.splitup.data.CloudSyncManager.sendGroupActivityNotification(
-                group = group,
-                title = if (isUpdate) "Request Updated ✏️ • ${group.name}" else "Approval Needed ✋ • ${group.name}",
-                body = if (isUpdate) "${currentUserName} updated their ${if (requestType == "EXPENSE_EDIT") "expense edit" else if (requestType == "EXPENSE_DELETE") "expense delete" else "settlement"} request in '${group.name}'"
-                       else "${currentUserName} requested to ${if (requestType == "EXPENSE_EDIT") "edit an expense" else if (requestType == "EXPENSE_DELETE") "delete an expense" else "record a settlement"} in '${group.name}'",
-                requestId = req.id,
-                targetEmail = ownerEmail,
-                targetName = ownerName,
-                requestType = requestType,
-                targetId = targetId,
-                payloadJson = payloadJson
-            )
-            val msgTitle = if (requestType == "SETTLEMENT_RECORD") "Settlement Approval Requested ✉️" else "Approval Request Sent ✉️"
-            val msgBody = when (requestType) {
-                "SETTLEMENT_RECORD" -> "Your recorded settlement payment in '${group.name}' was sent to $ownerName for approval."
-                "EXPENSE_EDIT" -> if (isUpdate) "Your updated expense in '${group.name}' replaced the earlier pending request for $ownerName." else "Your edited expense in '${group.name}' was sent to $ownerName for approval."
-                "EXPENSE_DELETE" -> if (isUpdate) "Your delete request in '${group.name}' was renewed for $ownerName." else "Your request to delete expense in '${group.name}' was sent to $ownerName for approval."
-                else -> "Your request in '${group.name}' was sent to $ownerName for approval."
-            }
-            postSystemNotification(msgTitle, msgBody, CHANNEL_GROUP_ACTIVITY)
-        }
-    }
-
-    /** Persists an updated group locally and pushes it to the cloud, or
-     *  updates the offline fallback list. The single funnel for every
-     *  "changed the group" mutation — call after building updatedGroup. */
-    private suspend fun persistAndSyncGroup(groupId: String, updatedGroup: Group) {
-        if (repository != null) {
-            repository.insertGroup(updatedGroup)
-            com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(updatedGroup, repository, getApplication())
-        } else {
-            _groupsFallback.update { current ->
-                current.map { if (it.id == groupId) updatedGroup else it }
-            }
-        }
-    }
-
-    fun approveGroupRequest(request: com.finance.splitup.data.db.GroupApprovalRequestEntity) {
-        viewModelScope.launch {
-            var applyFailed = false
-            when (request.requestType) {
-                "SETTLEMENT_RECORD" -> {
-                    try {
-                        val settlementExpense = kotlinx.serialization.json.Json.decodeFromString(GroupExpense.serializer(), request.payloadJson)
-                        val group = groups.value.find { it.id == request.groupId } ?: repository?.getGroupById(request.groupId)
-                        if (group != null) {
-                            val updatedExpenses = listOf(settlementExpense) + group.expenses.filter { it.id != settlementExpense.id }
-                            val updatedGroup = group.copy(
-                                expenses = updatedExpenses,
-                                updatedAt = System.currentTimeMillis()
-                            )
-                            if (repository != null) {
-                                repository.insertGroup(updatedGroup)
-                                com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(updatedGroup, repository, getApplication())
-                            } else {
-                                _groupsFallback.update { current ->
-                                    current.map { if (it.id == group.id) updatedGroup else it }
-                                }
-                            }
-                            val symbol = Currencies.getSymbol(settlementExpense.currency)
-                            val amtFormatted = String.format(java.util.Locale.US, "%.2f", settlementExpense.amount)
-                            logActivity(group.id, request.ownerName, "EXPENSE_ADDED", "Approved settlement of $symbol$amtFormatted from ${request.requestedBy}", referenceId = settlementExpense.id)
-                        }
-                    } catch (e: Exception) {
-                        android.util.Log.e("FinanceViewModel", "Failed to apply approved settlement for ${request.id}", e)
-                        applyFailed = true
-                    }
-                }
-                "EXPENSE_DELETE" -> {
-                    val group = groups.value.find { it.id == request.groupId } ?: repository?.getGroupById(request.groupId)
-                    if (group != null) {
-                        val updatedGroup = group.copy(
-                            expenses = group.expenses.filter { it.id != request.targetId },
-                            // Tombstone so the cloud merge never resurrects it.
-                            deletedExpenseIds = (group.deletedExpenseIds + request.targetId).distinct(),
-                            updatedAt = System.currentTimeMillis()
-                        )
-                        if (repository != null) {
-                            repository.insertGroup(updatedGroup)
-                            com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(updatedGroup, repository, getApplication())
-                        } else {
-                            _groupsFallback.update { current ->
-                                current.map { if (it.id == group.id) updatedGroup else it }
-                            }
-                        }
-                        com.finance.splitup.data.CloudSyncManager.deleteGroupExpenseFromCloud(request.groupId, request.targetId)
-                    }
-                }
-                "EXPENSE_EDIT", "EXPENSE_ADD" -> {
-                    try {
-                        val editedExpense = kotlinx.serialization.json.Json.decodeFromString(GroupExpense.serializer(), request.payloadJson)
-                        val group = groups.value.find { it.id == request.groupId } ?: repository?.getGroupById(request.groupId)
-                        if (group != null) {
-                            // Approval is the latest intent — re-stamp at apply
-                            // time so the sync merge treats it as newest.
-                            val stampedEdit = editedExpense.copy(updatedAt = System.currentTimeMillis())
-                            val updatedExpenses = if (group.expenses.any { it.id == stampedEdit.id }) {
-                                group.expenses.map { if (it.id == stampedEdit.id) stampedEdit else it }
-                            } else {
-                                listOf(stampedEdit) + group.expenses
-                            }
-                            val updatedGroup = group.copy(
-                                expenses = updatedExpenses,
-                                updatedAt = System.currentTimeMillis()
-                            )
-                            if (repository != null) {
-                                repository.insertGroup(updatedGroup)
-                                com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(updatedGroup, repository, getApplication())
-                            } else {
-                                _groupsFallback.update { current ->
-                                    current.map { if (it.id == group.id) updatedGroup else it }
-                                }
-                            }
-                        }
-                    } catch (e: Exception) {
-                        android.util.Log.e("FinanceViewModel", "Failed to apply approved edit for ${request.id}", e)
-                        applyFailed = true
-                    }
-                }
-                "MEMBER_REMOVE" -> {
-                    val group = groups.value.find { it.id == request.groupId }
-                    if (group != null) {
-                        val updatedMembers = group.members.filter { !it.equals(request.targetId, ignoreCase = true) }
-                        val updatedPending = group.pendingMembers.filter { !it.equals(request.targetId, ignoreCase = true) }
-                        val updatedGroup = group.copy(
-                            members = updatedMembers,
-                            pendingMembers = updatedPending,
-                            updatedAt = System.currentTimeMillis()
-                        )
-                        if (repository != null) {
-                            repository.insertGroup(updatedGroup)
-                            com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(updatedGroup, repository, getApplication())
-                        } else {
-                            _groupsFallback.update { current ->
-                                current.map { if (it.id == group.id) updatedGroup else it }
-                            }
-                        }
-                    }
-                }
-            }
-            if (applyFailed) {
-                // The change could not be decoded/applied — do NOT mark the request
-                // approved (that used to make the change vanish silently).
-                if (repository != null) {
-                    repository.updateApprovalRequestStatus(request.id, "FAILED")
-                }
-                _pendingApprovalRequestsFallback.update { current -> current.filter { it.id != request.id } }
-                com.finance.splitup.data.CloudSyncManager.updateApprovalRequestStatusInCloud(request.id, "FAILED")
-                postSystemNotification("Request could not be applied ⚠️", "${request.requestedBy}'s ${request.requestType} request in '${request.groupName}' failed to apply.", CHANNEL_GROUP_ACTIVITY, groupId = request.groupId)
-                return@launch
-            }
-            if (repository != null) {
-                repository.updateApprovalRequestStatus(request.id, "APPROVED")
-            }
-            _pendingApprovalRequestsFallback.update { current -> current.filter { it.id != request.id } }
-            com.finance.splitup.data.CloudSyncManager.updateApprovalRequestStatusInCloud(request.id, "APPROVED")
-            val notifTitle = if (request.requestType == "SETTLEMENT_RECORD") "Settlement Approved! 🎉" else "Request Approved! ✅"
-            val notifMsg = if (request.requestType == "SETTLEMENT_RECORD") "Approved settlement payment from ${request.requestedBy} in '${request.groupName}'" else "Approved ${request.requestedBy}'s request in '${request.groupName}'"
-            postSystemNotification(notifTitle, notifMsg, CHANNEL_GROUP_ACTIVITY, groupId = request.groupId)
-            val group = groups.value.find { it.id == request.groupId }
-            if (group != null) {
-                // The approved change is now applied — any other pending
-                // requests for the same expense are obsolete.
-                withdrawPendingRequests(group, request.targetId, excludeIds = listOf(request.id))
-                // Tell the REQUESTER their change has gone through — a group
-                // broadcast can miss them entirely.
-                com.finance.splitup.data.CloudSyncManager.sendGroupActivityNotification(
-                    group,
-                    "Request Approved! ✅",
-                    "${request.ownerName} approved your ${if (request.requestType == "SETTLEMENT_RECORD") "settlement" else if (request.requestType == "EXPENSE_EDIT") "expense edit" else if (request.requestType == "EXPENSE_DELETE") "expense delete" else "request"} in '${request.groupName}'.",
-                    targetEmail = request.requestedByEmail.ifBlank { null },
-                    targetName = request.requestedBy
-                )
-            }
-        }
-    }
-
-    fun rejectGroupRequest(request: com.finance.splitup.data.db.GroupApprovalRequestEntity) {
-        viewModelScope.launch {
-            if (repository != null) {
-                repository.updateApprovalRequestStatus(request.id, "REJECTED")
-            }
-            _pendingApprovalRequestsFallback.update { current -> current.filter { it.id != request.id } }
-            com.finance.splitup.data.CloudSyncManager.updateApprovalRequestStatusInCloud(request.id, "REJECTED")
-            val notifTitle = if (request.requestType == "SETTLEMENT_RECORD") "Settlement Declined ❌" else "Request Declined ❌"
-            val notifMsg = if (request.requestType == "SETTLEMENT_RECORD") "Declined settlement payment from ${request.requestedBy} in '${request.groupName}'" else "Declined ${request.requestedBy}'s request in '${request.groupName}'"
-            postSystemNotification(notifTitle, notifMsg, CHANNEL_GROUP_ACTIVITY, groupId = request.groupId)
-            val group = groups.value.find { it.id == request.groupId }
-            if (group != null) {
-                // Tell the REQUESTER their request was declined.
-                com.finance.splitup.data.CloudSyncManager.sendGroupActivityNotification(
-                    group,
-                    "Request Declined ❌",
-                    "${request.ownerName} declined your ${if (request.requestType == "SETTLEMENT_RECORD") "settlement" else if (request.requestType == "EXPENSE_EDIT") "expense edit" else if (request.requestType == "EXPENSE_DELETE") "expense delete" else "request"} in '${request.groupName}'.",
-                    targetEmail = request.requestedByEmail.ifBlank { null },
-                    targetName = request.requestedBy
-                )
-            }
-        }
-    }
-
-    /** Catch-up fetch of this group's approval requests straight from the
-     *  cloud, so the required approver always sees pending requests on the
-     *  group page even if the realtime notification and the global poll both
-     *  missed them. Runs when the group page is opened. */
-    fun refreshGroupApprovalRequests(groupId: String) {
-        if (repository == null) return // guests have no approvals
-        viewModelScope.launch {
-            try {
-                com.finance.splitup.data.CloudSyncManager.fetchGroupApprovalRequestsFromCloud(groupId, repository)
-            } catch (e: Exception) {
-                android.util.Log.e("FinanceViewModel", "Group approval catch-up failed for $groupId", e)
-            }
-        }
-    }
-
-
-    fun sendSampleApprovalRequest(groupId: String? = null, requestType: String = "EXPENSE_EDIT") {
-        viewModelScope.launch {
-            var targetGroup = groups.value.find { it.id == groupId } ?: groups.value.firstOrNull()
-            if (targetGroup == null) {
-                val newGroup = Group(
-                    name = "Sample Trip",
-                    type = "Trip",
-                    members = listOf("You", "Alice", "Bob"),
-                    requireApproval = true
-                )
-                if (repository != null) {
-                    repository.insertGroup(newGroup)
-                }
-                _groupsFallback.update { listOf(newGroup) + it }
-                targetGroup = newGroup
-            }
-
-            val sampleExpense = targetGroup.expenses.firstOrNull() ?: GroupExpense(
-                title = "Dinner & Drinks",
-                amount = 90.0,
-                paidBy = "You",
-                date = "Today",
-                splitAmong = listOf("You", "Alice", "Bob"),
-                currency = Currencies.EUR
-            )
-
-            val editedExpense = sampleExpense.copy(
-                title = "${sampleExpense.title} (Edited)",
-                amount = sampleExpense.amount + 30.0
-            )
-            val payloadJson = kotlinx.serialization.json.Json.encodeToString(GroupExpense.serializer(), editedExpense)
-
-            val req = com.finance.splitup.data.db.GroupApprovalRequestEntity(
-                id = "sample_req_${System.currentTimeMillis()}",
-                groupId = targetGroup.id,
-                groupName = targetGroup.name,
-                targetId = sampleExpense.id,
-                requestType = requestType,
-                requestedBy = "Alice",
-                requestedByEmail = "alice@example.com",
-                ownerName = currentUserName,
-                ownerEmail = currentUserEmail.ifBlank { "You" },
-                payloadJson = payloadJson,
-                status = "PENDING",
-                timestamp = System.currentTimeMillis()
-            )
-
-            if (repository != null) {
-                try {
-                    repository.upsertApprovalRequest(req)
-                } catch (_: Exception) {}
-            }
-            _pendingApprovalRequestsFallback.update { current -> listOf(req) + current.filter { it.id != req.id } }
-            com.finance.splitup.data.CloudSyncManager.syncApprovalRequestToCloud(req)
-            postSystemNotification(
-                "Approval Needed ✋ • ${targetGroup.name}",
-                "Alice requested to edit expense '${sampleExpense.title}' to €${String.format(java.util.Locale.US, "%.2f", editedExpense.amount)}",
-                CHANNEL_GROUP_ACTIVITY,
-                groupId = targetGroup.id,
-                requestId = req.id
-            )
-        }
     }
 
     fun undoActivityLog(log: com.finance.splitup.data.db.ActivityLogEntity) {

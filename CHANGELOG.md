@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.spec/v1.0.0.htm
 
 ## [Unreleased] - 2026-12-08 (Bug hunt & complexity reduction)
 
+### Refactoring & Tests (P2 round)
+- **Dashboard aggregation extracted & unit-tested:** the ViewModel's 7-flow combine body (spent, income, cash-flow, category percentages, group owed/owes, budget overages, subscription counting) moved into a pure `DashboardAggregator`; covered by 6 new tests in `DashboardAggregatorTest`.
+- **Money-math property suite:** `SettlementMathPropertyTest` adds 8 tests (settlement zeroing, money conservation, custom-split remainder, FX conversion, no-overpayment).
+- **`CalculateGroupSettlementsUseCase` hardened:** negative entity amounts are logged and clamped so one bad row cannot corrupt settlement suggestions.
+- **Group restore split** out of the full cloud fetch into `restoreGroupsFromCloud` (own-docs + shared-by-uid + shared-by-email + local tombstone purge).
+
 ### Fixed
 - **Retrying an unchanged approval request withdrew it instead of no-oping:** the dedup check in `createApprovalRequest` ran AFTER the supersede-withdraw, whose exclude-list was always empty — so the "Already pending" path set the live request to WITHDRAWN (owner saw it vanish), and re-edits transiently withdrew-then-recreated the request. The withdraw now runs after the dedup early-return and spares the request being updated.
 - **A group could be tombstoned as deleted mid-creation:** `syncGroupToCloud` wrote the user's subcollection link before the global group doc; a fetch in that window saw the link without a global doc and deleted the group everywhere. Both docs are now written in one atomic batch (global doc included), and the merged expense list is computed BEFORE the write so the doc mirror can't lag the subcollection.

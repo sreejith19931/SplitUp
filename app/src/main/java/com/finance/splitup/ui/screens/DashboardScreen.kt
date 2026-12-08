@@ -188,18 +188,18 @@ fun DashboardScreen(
     }
     val userEmail = currentUser?.email
     val userName = currentUser?.displayName?.ifBlank { null } ?: userEmail?.substringBefore("@")?.replaceFirstChar { it.uppercase() } ?: "Friend"
-    val firstName = remember(userName) { userName.substringBefore(" ") }
-
-    val greetings = remember(firstName) {
+    // Greetings are anonymous — the signed-in user should never see their own
+    // name addressed back at them.
+    val greetings = remember(Unit) {
         listOf(
-            "Welcome back, $firstName! 👋",
-            "Hi, $firstName! ✨",
-            "Great to see you, $firstName! 🚀",
-            "Good day, $firstName! ☀️",
-            "Hello, $firstName! 👋"
+            "Welcome back! 👋",
+            "Hi there ✨",
+            "Great to see you! 🚀",
+            "Good day! ☀️",
+            "Hello again 👋"
         )
     }
-    val selectedGreeting = remember(firstName) { greetings.random() }
+    val selectedGreeting = remember(userName) { greetings.random() }
 
     var displayedGreeting by remember { mutableStateOf("") }
     LaunchedEffect(selectedGreeting) {
@@ -1351,7 +1351,7 @@ fun ExpenseItemCard(expense: Expense, viewModel: FinanceViewModel, onDelete: () 
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(text = expense.title, style = SplitUpType.ItemTitleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(text = selfAwarePaymentTitle(expense.title, viewModel.currentUserName), style = SplitUpType.ItemTitleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         if (expense.description.isNotBlank()) {
                             Text(text = expense.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }

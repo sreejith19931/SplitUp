@@ -966,7 +966,7 @@ fun GroupDetailContent(
                                             }
                                             Column {
                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                    Text(expense.title, style = SplitUpType.CardTitle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                                    Text(selfAwarePaymentTitle(expense.title, selfName), style = SplitUpType.CardTitle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                                     if (isCustomSplit) {
                                                         Surface(
                                                             shape = RoundedCornerShape(6.dp),
@@ -1295,6 +1295,42 @@ fun GroupDetailContent(
                 showSettlementCelebration = true
             },
             onDismiss = { selectedSettlementForPayment = null }
+        )
+    }
+
+    // Portal-payment confirmation that survives the portal round trip: the
+    // view model holds a PendingPortalPayment while PayPal/Venmo/Revolut/the
+    // banking app is in the foreground (the activity may even be destroyed).
+    // Shown only when the settlement dialog itself is not already displaying
+    // its in-dialog confirmation card.
+    val pendingPortal = viewModel.pendingPortalPayment.collectAsState().value
+    if (pendingPortal != null && pendingPortal.groupId == group.id && selectedSettlementForPayment == null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { viewModel.clearPendingPortalPayment() },
+            title = {
+                Text(
+                    "Opened ${pendingPortal.portal} — did you send the payment?",
+                    style = SplitUpType.SectionTitle
+                )
+            },
+            text = {
+                Text(
+                    "${Currencies.getSymbol(pendingPortal.currency)}${String.format(java.util.Locale.US, "%.2f", pendingPortal.amount)} " +
+                            "from ${pendingPortal.payer} to ${pendingPortal.payee} in '${pendingPortal.groupName}'. " +
+                            "Confirming records it (and asks ${pendingPortal.payee} to approve when required).",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmPendingPortalPayment() }) {
+                    Text("Yes, record it ✓")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.clearPendingPortalPayment() }) {
+                    Text("Not yet")
+                }
+            }
         )
     }
 

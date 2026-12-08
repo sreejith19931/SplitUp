@@ -111,6 +111,41 @@ fun getInitials(name: String): String {
     }
 }
 
+/** True when a member string refers to the signed-in user — "You", their
+ *  display name, a First-Last-initial short form of it, or their email.
+ *  Display layers use this to render the user's own name as "You"; stored
+ *  data keeps the real name so every other member still sees it. */
+fun isSelfDisplayName(name: String, selfName: String, selfEmail: String = ""): Boolean {
+    if (name.isBlank()) return false
+    if (name.equals("You", ignoreCase = true)) return true
+    val n = name.trim().lowercase()
+    val s = selfName.trim()
+    if (s.isNotBlank()) {
+        if (n == s.lowercase()) return true
+        val parts = s.split(Regex("\\s+"))
+        if (parts.size >= 2 && parts.last().isNotEmpty()) {
+            val shortForm = "${parts.first()} ${parts.last().first()}".lowercase()
+            if (n == shortForm) return true
+        } else if (parts.isNotEmpty() && parts.first().isNotEmpty() && n == parts.first().lowercase()) {
+            // Single-word names: "Sreejith" is still self
+            if (s.contains(' ') == false) return true
+        }
+    }
+    val e = selfEmail.trim().lowercase()
+    if (e.isNotBlank() && (n == e || (e.contains('@') && n == e.substringBefore('@')))) return true
+    return false
+}
+
+/** Rewrite stored "Payment: X to Y" settlement titles (and similar) for the
+ *  CURRENT viewer: any side that refers to the signed-in user displays as
+ *  "You". The stored title is untouched — only this device's rendering. */
+fun selfAwarePaymentTitle(title: String, selfName: String): String {
+    val m = Regex("^Payment:\\s*(.+?)\\s+to\\s+(.+)$", RegexOption.IGNORE_CASE).find(title.trim()) ?: return title
+    val (from, to) = m.destructured
+    val shown = { side: String -> if (isSelfDisplayName(side, selfName)) "You" else side }
+    return "Payment: ${shown(from)} to ${shown(to)}"
+}
+
 fun String.parseAmount(): Double {
     if (this.isBlank()) return 0.0
     val cleaned = this.replace(Regex("""[$€£₹\s]"""), "")

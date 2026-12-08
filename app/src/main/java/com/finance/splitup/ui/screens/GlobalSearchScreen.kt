@@ -349,8 +349,14 @@ fun GlobalSearchScreen(
                                         }
                                     }
                                     Column {
-                                        Text(ge.title, style = SplitUpType.ItemTitleMedium)
-                                        Text("Group: ${group.name} • Paid by ${ge.paidBy} • ${com.finance.splitup.data.DateUtils.formatDisplayDate(ge.date)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(selfAwarePaymentTitle(ge.title, viewModel.currentUserName), style = SplitUpType.ItemTitleMedium)
+                                        Text(
+                                            "Group: ${group.name} • Paid by " +
+                                                    (if (isSelfDisplayName(ge.paidBy, viewModel.currentUserName, viewModel.currentUserEmail)) "You" else ge.paidBy) +
+                                                    " • ${com.finance.splitup.data.DateUtils.formatDisplayDate(ge.date)}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
                                 }
                                 val gSym = Currencies.getSymbol(ge.currency)

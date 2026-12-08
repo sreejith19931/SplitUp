@@ -289,6 +289,17 @@ fun DeleteGroupConfirmDialog(
     )
 }
 
+/** Viewer-local display name: the signed-in user renders as "You"; everyone
+ *  else keeps their stored display name. Underlying data is unchanged. */
+private fun memberDisplayForViewer(member: String, viewModel: com.finance.splitup.viewmodel.FinanceViewModel): String =
+    if (isSelfDisplayName(member, viewModel.currentUserName, viewModel.currentUserEmail)) "You" else member
+
+private fun payerDisplayName(payer: String, viewModel: com.finance.splitup.viewmodel.FinanceViewModel): String =
+    memberDisplayForViewer(payer, viewModel)
+
+private fun payeeDisplayName(payee: String, viewModel: com.finance.splitup.viewmodel.FinanceViewModel): String =
+    memberDisplayForViewer(payee, viewModel)
+
 @Composable
 fun SettlementPaymentDialog(
     group: Group,
@@ -303,9 +314,10 @@ fun SettlementPaymentDialog(
     var customPayer by remember(settlement) { mutableStateOf(settlement.from) }
     var customPayee by remember(settlement) { mutableStateOf(settlement.to) }
     var cashAmountInput by remember(settlement) { mutableStateOf(formatInputNumber(settlement.amount)) }
-    // Opening a payment portal must NEVER record the payment by itself — the
-    // user confirms after returning. This holds the portal that was launched.
-    var pendingExternalPayment by remember(settlement) { mutableStateOf<String?>(null) }
+    // Opening a payment portal must NEVER record the payment by itself. The
+    // pending confirmation lives in the VIEWMODEL (not this dialog's state) —
+    // launching PayPal can briefly destroy the activity, and a dialog-local
+    // flag would be lost along with the confirmation.
     var paypalHandleInput by remember(settlement) { mutableStateOf("") }
 
     AlertDialog(
@@ -327,7 +339,7 @@ fun SettlementPaymentDialog(
             }
         },
         title = {
-            Text(text = "Payment: $customPayer → $customPayee", style = SplitUpType.SectionTitle)
+            Text(text = "Payment: ${payerDisplayName(customPayer, viewModel)} → ${payeeDisplayName(customPayee, viewModel)}", style = SplitUpType.SectionTitle)
         },
         text = {
             Column(
@@ -349,7 +361,9 @@ fun SettlementPaymentDialog(
                             FilterChip(
                                 selected = customPayer == member,
                                 onClick = { customPayer = member },
-                                label = { Text(member, style = SplitUpType.Caption) }
+                                // Underlying value stays the stored member name —
+                                // only the label shows the viewer as "You".
+                                label = { Text(memberDisplayForViewer(member, viewModel), style = SplitUpType.Caption) }
                             )
                         }
                     }
@@ -366,7 +380,7 @@ fun SettlementPaymentDialog(
                             FilterChip(
                                 selected = customPayee == member,
                                 onClick = { customPayee = member },
-                                label = { Text(member, style = SplitUpType.Caption) }
+                                label = { Text(memberDisplayForViewer(member, viewModel), style = SplitUpType.Caption) }
                             )
                         }
                     }
@@ -496,7 +510,20 @@ fun SettlementPaymentDialog(
                                 currencySymbol = groupCurr
                             )
                             if (launched) {
-                                pendingExternalPayment = "PayPal"
+                                viewModel.markPendingPortalPayment(
+                                    com.finance.splitup.viewmodel.FinanceViewModel.PendingPortalPayment(
+                                        portal = "PayPal",
+                                        groupId = group.id,
+                                        groupName = group.name,
+                                        payer = customPayer,
+                                        payee = customPayee,
+                                        amount = paidAmt,
+                                        currency = groupCurr
+                                    )
+                                )
+                                // Close this dialog — the standalone
+                                // post-return confirmation takes over.
+                                onDismiss()
                             }
                         },
                         modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -519,7 +546,20 @@ fun SettlementPaymentDialog(
                                 note = "SplitUp Settlement"
                             )
                             if (launched) {
-                                pendingExternalPayment = "Venmo"
+                                viewModel.markPendingPortalPayment(
+                                    com.finance.splitup.viewmodel.FinanceViewModel.PendingPortalPayment(
+                                        portal = "Venmo",
+                                        groupId = group.id,
+                                        groupName = group.name,
+                                        payer = customPayer,
+                                        payee = customPayee,
+                                        amount = cashAmountInput.parseAmount(),
+                                        currency = groupCurr
+                                    )
+                                )
+                                // Close this dialog — the standalone
+                                // post-return confirmation takes over.
+                                onDismiss()
                             }
                         },
                         modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -539,7 +579,20 @@ fun SettlementPaymentDialog(
                                 payeeName = customPayee
                             )
                             if (launched) {
-                                pendingExternalPayment = "Revolut"
+                                viewModel.markPendingPortalPayment(
+                                    com.finance.splitup.viewmodel.FinanceViewModel.PendingPortalPayment(
+                                        portal = "Revolut",
+                                        groupId = group.id,
+                                        groupName = group.name,
+                                        payer = customPayer,
+                                        payee = customPayee,
+                                        amount = 0.0,
+                                        currency = groupCurr
+                                    )
+                                )
+                                // Close this dialog — the standalone
+                                // post-return confirmation takes over.
+                                onDismiss()
                             }
                         },
                         modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -562,7 +615,20 @@ fun SettlementPaymentDialog(
                                 currency = upiCurr
                             )
                             if (launched) {
-                                pendingExternalPayment = "UPI / Banking App"
+                                viewModel.markPendingPortalPayment(
+                                    com.finance.splitup.viewmodel.FinanceViewModel.PendingPortalPayment(
+                                        portal = "UPI / Banking App",
+                                        groupId = group.id,
+                                        groupName = group.name,
+                                        payer = customPayer,
+                                        payee = customPayee,
+                                        amount = paidAmt,
+                                        currency = groupCurr
+                                    )
+                                )
+                                // Close this dialog — the standalone
+                                // post-return confirmation takes over.
+                                onDismiss()
                             }
                         },
                         modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -575,58 +641,9 @@ fun SettlementPaymentDialog(
                     }
                 }
 
-                // Explicit post-return confirmation — the ONLY way a portal
-                // payment becomes recorded. SplitUp cannot see what happens
-                // inside PayPal/Venmo/Revolut/banking apps.
-                pendingExternalPayment?.let { portal ->
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                "Opened $portal — did you send the payment?",
-                                style = SplitUpType.RowTitleMedium
-                            )
-                            Text(
-                                "$currencySymbol${String.format(java.util.Locale.US, "%.2f", cashAmountInput.parseAmount())} from $customPayer to $customPayee. Confirming records it in '${group.name}' (and asks $customPayee to approve it when required).",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = { pendingExternalPayment = null },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Text("Not yet", style = SplitUpType.ChipLabel)
-                                }
-                                Button(
-                                    onClick = {
-                                        val paidAmt = cashAmountInput.parseAmount()
-                                        if (paidAmt <= 0.0) {
-                                            UiMessage.show("Enter the payment amount first.")
-                                            return@Button
-                                        }
-                                        pendingExternalPayment = null
-                                        handleExecuteSettlement(paidAmt, groupCurr)
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Text("Yes, record it ✓", style = SplitUpType.ChipLabel)
-                                }
-                            }
-                        }
-                    }
-                }
+                // The confirmation is the standalone post-return dialog
+                // (driven by viewModel.pendingPortalPayment in
+                // GroupDetailScreen) — deliberately NOT duplicated here.
             }
         },
         confirmButton = {},

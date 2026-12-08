@@ -105,6 +105,53 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
     private val _registeredUsers = MutableStateFlow<List<com.finance.splitup.data.AppContact>>(emptyList())
     val registeredUsers: StateFlow<List<com.finance.splitup.data.AppContact>> = _registeredUsers.asStateFlow()
 
+    /** A payment portal (PayPal/Venmo/Revolut/UPI) was opened but the user has
+     *  not confirmed the payment yet. Held in the VIEWMODEL so it survives the
+     *  activity being destroyed while the portal app is in the foreground.
+     *  Recording happens ONLY via confirmPendingPortalPayment(). */
+    data class PendingPortalPayment(
+        val portal: String,
+        val groupId: String,
+        val groupName: String,
+        val payer: String,
+        val payee: String,
+        val amount: Double,
+        val currency: String
+    )
+    private val _pendingPortalPayment = MutableStateFlow<PendingPortalPayment?>(null)
+    val pendingPortalPayment: StateFlow<PendingPortalPayment?> = _pendingPortalPayment.asStateFlow()
+
+    fun markPendingPortalPayment(payment: PendingPortalPayment) {
+        _pendingPortalPayment.value = payment
+    }
+
+    fun clearPendingPortalPayment() {
+        _pendingPortalPayment.value = null
+    }
+
+    fun confirmPendingPortalPayment() {
+        val p = _pendingPortalPayment.value ?: return
+        _pendingPortalPayment.value = null
+        val g = groups.value.find { it.id == p.groupId } ?: run {
+            com.finance.splitup.data.UiMessage.show("${p.groupName} is no longer available — payment not recorded.")
+            return
+        }
+        recordSettlementPayment(
+            group = g,
+            payer = p.payer,
+            payee = p.payee,
+            amount = p.amount,
+            currency = p.currency,
+            onResult = { isPending ->
+                if (isPending) {
+                    com.finance.splitup.data.UiMessage.showLong("Settlement payment request sent to ${p.payee} for approval! ✉️")
+                } else {
+                    com.finance.splitup.data.UiMessage.show("Payment of ${Currencies.getSymbol(p.currency)}${String.format(java.util.Locale.US, "%.2f", p.amount)} from ${p.payer} to ${p.payee} recorded!")
+                }
+            }
+        )
+    }
+
     private val _recentFriends = MutableStateFlow<List<com.finance.splitup.data.AppContact>>(emptyList())
     val recentFriends: StateFlow<List<com.finance.splitup.data.AppContact>> = _recentFriends.asStateFlow()
 

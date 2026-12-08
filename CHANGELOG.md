@@ -5,9 +5,10 @@ All notable changes to the SplitUp app will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.spec/v1.0.0.html).
 
-## [Unreleased] - 2026-12-08 (Bug hunt & complexity reduction)
+## [1.6.3-alpha] - 2026-12-08 (Bug hunt, audit & UX fixes)
 
 ### Changed
+- **Behavior change testers will notice: adding an expense to a group as a non-owner now sends an approval request to the owner first** (self-paid adds stay instant). This closes the last gap in the approval model — adds change everyone's balances, so they now get the same owner review as edits, deletes and settlements.
 - **Dashboard greeting greets you by first name** ("Hello again, Sreejith 👋") — viewer-local only, per user request.
 - **Portal-payment confirmation popup shows "You"** instead of your own display name (e.g. "€16.00 from You to Geetika in 'Saturday Plan'"), consistent with the rest of the viewer-local name handling.
 

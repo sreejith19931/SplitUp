@@ -1,0 +1,10 @@
+Bug fixes and smarter approvals:
+
+• Non-owner expense adds now need group-owner approval (self-paid stays instant)
+• Fixed: PayPal/Venmo/Revolut roundtrips no longer re-lock the app
+• Fixed: group edits can no longer be lost or overwritten by syncing
+• Fixed: already-handled approvals no longer show as pending
+• Portal payments recorded only after your explicit confirmation
+• First-name greeting; less background sync data
+
+Testers: try the new expense-add approval flow in a shared group!

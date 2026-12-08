@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.spec/v1.0.0.htm
 
 ## [Unreleased] - 2026-12-08 (Bug hunt & complexity reduction)
 
+### Changed
+- **Dashboard greeting greets you by first name** ("Hello again, Sreejith 👋") — viewer-local only, per user request.
+- **Portal-payment confirmation popup shows "You"** instead of your own display name (e.g. "€16.00 from You to Geetika in 'Saturday Plan'"), consistent with the rest of the viewer-local name handling.
+
 ### Refactoring & Tests (P2 round)
 - **Dashboard aggregation extracted & unit-tested:** the ViewModel's 7-flow combine body (spent, income, cash-flow, category percentages, group owed/owes, budget overages, subscription counting) moved into a pure `DashboardAggregator`; covered by 6 new tests in `DashboardAggregatorTest`.
 - **Money-math property suite:** `SettlementMathPropertyTest` adds 8 tests (settlement zeroing, money conservation, custom-split remainder, FX conversion, no-overpayment).

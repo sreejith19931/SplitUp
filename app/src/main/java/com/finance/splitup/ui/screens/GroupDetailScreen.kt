@@ -1322,7 +1322,7 @@ fun GroupDetailContent(
             text = {
                 Text(
                     "${Currencies.getSymbol(pendingPortal.currency)}${String.format(java.util.Locale.US, "%.2f", pendingPortal.amount)} " +
-                            "from ${pendingPortal.payer} to ${pendingPortal.payee} in '${pendingPortal.groupName}'. " +
+                            "from ${if (isSelfDisplayName(pendingPortal.payer, selfName, selfEmail)) "You" else pendingPortal.payer} to ${if (isSelfDisplayName(pendingPortal.payee, selfName, selfEmail)) "You" else pendingPortal.payee} in '${pendingPortal.groupName}'. " +
                             "Confirming records it (and asks ${pendingPortal.payee} to approve when required).",
                     style = MaterialTheme.typography.bodyMedium
                 )

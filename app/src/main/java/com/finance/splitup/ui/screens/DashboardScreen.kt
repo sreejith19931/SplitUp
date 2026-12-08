@@ -194,15 +194,16 @@ fun DashboardScreen(
     }
     val userEmail = currentUser?.email
     val userName = currentUser?.displayName?.ifBlank { null } ?: userEmail?.substringBefore("@")?.replaceFirstChar { it.uppercase() } ?: "Friend"
-    // Greetings are anonymous — the signed-in user should never see their own
-    // name addressed back at them.
-    val greetings = remember(Unit) {
+    // Greetings address the signed-in user by first name (viewer-local only —
+    // this is the one surface where seeing your own name is intended).
+    val greetingName = userName.substringBefore(" ")
+    val greetings = remember(userName) {
         listOf(
-            "Welcome back! 👋",
-            "Hi there ✨",
-            "Great to see you! 🚀",
-            "Good day! ☀️",
-            "Hello again 👋"
+            "Welcome back, $greetingName! 👋",
+            "Hi $greetingName ✨",
+            "Great to see you, $greetingName! 🚀",
+            "Good day, $greetingName! ☀️",
+            "Hello again, $greetingName 👋"
         )
     }
     val selectedGreeting = remember(userName) { greetings.random() }

@@ -1246,8 +1246,6 @@ fun SplitUpApp(
 }
 }
 
-fun hashSecurityPin(pin: String): String = com.finance.splitup.data.PinSecurity.legacyHash(pin)
-
 /**
  * True when both the current and target destinations are bottom-navigation
  * tabs, so the switch uses a fade-through instead of a push-style slide.
@@ -1418,10 +1416,3 @@ fun BiometricLockOverlay(onUnlocked: () -> Unit) {
     }
 }
 
-@Preview(showBackground = true)
-@Composable
-fun SplitUpAppPreview() {
-    SplitUpTheme {
-        SplitUpApp()
-    }
-}

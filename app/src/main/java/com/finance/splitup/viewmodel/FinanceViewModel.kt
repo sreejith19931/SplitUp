@@ -1361,10 +1361,6 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             .filter { it.category != ExpenseCategories.INCOME }
             .sumOf { Currencies.convert(it.amount, it.currency, defaultCurrency) }
 
-    fun toggleDarkTheme(enabled: Boolean) {
-        themeMode = if (enabled) com.finance.splitup.ui.theme.ThemeMode.DARK else com.finance.splitup.ui.theme.ThemeMode.LIGHT
-    }
-
     fun getSpendingForCategory(category: String): Double {
         // Budgets are monthly, so alerts compare this month's spend only.
         return expenses.value.asSequence()
@@ -1712,14 +1708,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             logActivity(groupId, selfName, "MEMBER_JOINED", "Accepted group invitation")
             postSystemNotification("Invitation Accepted! 🎉", "You joined the group '${group.name}'.", CHANNEL_GROUP_ACTIVITY)
 
-            if (repository != null) {
-                repository.insertGroup(updatedGroup)
-                com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(updatedGroup, repository, getApplication())
-            } else {
-                _groupsFallback.update { current ->
-                    current.map { if (it.id == groupId) updatedGroup else it }
-                }
-            }
+            persistAndSyncGroup(groupId, updatedGroup)
         }
     }
 
@@ -1964,14 +1953,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                         updatedGroup, "Group Member Joined 🎉", "$resolvedName has joined '${group.name}'."
                     )
                 }
-                if (repository != null) {
-                    repository.insertGroup(updatedGroup)
-                    com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(updatedGroup, repository, getApplication())
-                } else {
-                    _groupsFallback.update { current ->
-                        current.map { if (it.id == groupId) updatedGroup else it }
-                    }
-                }
+                persistAndSyncGroup(groupId, updatedGroup)
             }
         }
     }
@@ -2047,14 +2029,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                 )
             }
             logActivity(groupId, selfName, "MEMBER_REMOVED", "Removed member '$memberName'")
-            if (repository != null) {
-                repository.insertGroup(updatedGroup)
-                com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(updatedGroup, repository, getApplication())
-            } else {
-                _groupsFallback.update { current ->
-                    current.map { if (it.id == groupId) updatedGroup else it }
-                }
-            }
+            persistAndSyncGroup(groupId, updatedGroup)
         }
     }
 
@@ -2271,14 +2246,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                 // for this expense is now obsolete.
                 withdrawApprovalRequests(group, expenseId)
                 com.finance.splitup.data.CloudSyncManager.deleteGroupExpenseFromCloud(groupId, expenseId)
-                if (repository != null) {
-                    repository.insertGroup(updatedGroup)
-                    com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(updatedGroup, repository, getApplication())
-                } else {
-                    _groupsFallback.update { current ->
-                        current.map { if (it.id == groupId) updatedGroup else it }
-                    }
-                }
+                persistAndSyncGroup(groupId, updatedGroup)
             }
         }
     }
@@ -2403,14 +2371,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                 // The change is applied without approval — any pending request
                 // for this expense is now obsolete.
                 withdrawApprovalRequests(group, normalizedExpense.id)
-                if (repository != null) {
-                    repository.insertGroup(updatedGroup)
-                    com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(updatedGroup, repository, getApplication())
-                } else {
-                    _groupsFallback.update { current ->
-                        current.map { if (it.id == groupId) updatedGroup else it }
-                    }
-                }
+                persistAndSyncGroup(groupId, updatedGroup)
             }
         }
     }
@@ -2443,14 +2404,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                 requireApproval = requireApproval,
                 updatedAt = System.currentTimeMillis()
             )
-            if (repository != null) {
-                repository.insertGroup(updatedGroup)
-                com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(updatedGroup, repository, getApplication())
-            } else {
-                _groupsFallback.update { current ->
-                    current.map { if (it.id == groupId) updatedGroup else it }
-                }
-            }
+            persistAndSyncGroup(groupId, updatedGroup)
         }
     }
 
@@ -2519,14 +2473,6 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         }
     }
 
-    fun isExpenseOwner(expense: com.finance.splitup.data.GroupExpense, group: Group): Boolean {
-        val selfName = currentUserName
-        val selfEmail = currentUserEmail.lowercase()
-        if (expense.paidBy.isBlank()) return true
-        if (isUserMatch(expense.paidBy, selfName, selfEmail)) return true
-        if (group.createdBy.isNotBlank() && isUserMatch(group.createdBy, selfName, selfEmail)) return true
-        return false
-    }
 
     fun isGroupOwner(group: Group): Boolean {
         val selfName = currentUserName
@@ -2752,6 +2698,20 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         }
     }
 
+    /** Persists an updated group locally and pushes it to the cloud, or
+     *  updates the offline fallback list. The single funnel for every
+     *  "changed the group" mutation — call after building updatedGroup. */
+    private suspend fun persistAndSyncGroup(groupId: String, updatedGroup: Group) {
+        if (repository != null) {
+            repository.insertGroup(updatedGroup)
+            com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(updatedGroup, repository, getApplication())
+        } else {
+            _groupsFallback.update { current ->
+                current.map { if (it.id == groupId) updatedGroup else it }
+            }
+        }
+    }
+
     fun approveGroupRequest(request: com.finance.splitup.data.db.GroupApprovalRequestEntity) {
         viewModelScope.launch {
             var applyFailed = false
@@ -2931,23 +2891,6 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         }
     }
 
-    fun approveGroupRequestById(requestId: String) {
-        viewModelScope.launch {
-            val req = pendingApprovalRequests.value.find { it.id == requestId }
-            if (req != null) {
-                approveGroupRequest(req)
-            }
-        }
-    }
-
-    fun rejectGroupRequestById(requestId: String) {
-        viewModelScope.launch {
-            val req = pendingApprovalRequests.value.find { it.id == requestId }
-            if (req != null) {
-                rejectGroupRequest(req)
-            }
-        }
-    }
 
     fun sendSampleApprovalRequest(groupId: String? = null, requestType: String = "EXPENSE_EDIT") {
         viewModelScope.launch {

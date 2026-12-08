@@ -658,6 +658,7 @@ fun AddGroupExpenseScreen(
             Spacer(modifier = Modifier.height(20.dp))
 
             val rawAmount = amount.parseAmount()
+            val finalDate = com.finance.splitup.data.DateUtils.normalizeExpenseDate(expenseDate)
             val activeSplit = splitAmong.filter { it.value }.keys.toList()
             val customSum = group?.allMembers?.filter { splitAmong[it] == true }?.sumOf { customAmounts[it]?.parseAmount() ?: 0.0 } ?: 0.0
             val diffCent = rawAmount - customSum
@@ -668,13 +669,45 @@ fun AddGroupExpenseScreen(
             }
             val isFormValid = title.isNotBlank() && rawAmount > 0.0 && isSplitValid && !isSubmitting
 
+            // Single save funnel for both split modes and the add/edit cases.
+            fun saveExpense(activeSplit: List<String>, mode: String, memberSplits: Map<String, Double>) {
+                if (existingExpense != null) {
+                    viewModel.updateGroupExpense(
+                        groupId,
+                        existingExpense.copy(
+                            title = title,
+                            amount = abs(rawAmount),
+                            paidBy = paidBy,
+                            date = finalDate,
+                            splitAmong = activeSplit,
+                            currency = selectedCurrency,
+                            splitMode = mode,
+                            memberSplits = memberSplits,
+                            category = selectedCategory,
+                            lineItems = editableLineItems
+                        )
+                    )
+                } else {
+                    viewModel.addGroupExpense(
+                        groupId = groupId,
+                        title = title,
+                        amount = abs(rawAmount),
+                        paidBy = paidBy,
+                        splitAmong = activeSplit,
+                        date = finalDate,
+                        currency = selectedCurrency,
+                        splitMode = mode,
+                        memberSplits = memberSplits,
+                        category = selectedCategory,
+                        lineItems = editableLineItems
+                    )
+                }
+                onBack()
+            }
+
             Button(
                 enabled = isFormValid,
                 onClick = {
-                    val amountVal = abs(rawAmount)
-                    val categoryVal = selectedCategory
-                    val finalDate = com.finance.splitup.data.DateUtils.normalizeExpenseDate(expenseDate)
-
                     if (title.isBlank()) {
                         errorMessage = "Please enter a title."
                     } else if (rawAmount <= 0.0) {
@@ -700,68 +733,10 @@ fun AddGroupExpenseScreen(
                                 }
                             }
                             val memberSplitsMap = initialSplitsMap.toMap()
-                            if (existingExpense != null) {
-                                val updated = existingExpense.copy(
-                                    title = title,
-                                    amount = amountVal,
-                                    paidBy = paidBy,
-                                    date = finalDate,
-                                    splitAmong = activeSplit,
-                                    currency = selectedCurrency,
-                                    splitMode = "CUSTOM",
-                                    memberSplits = memberSplitsMap,
-                                    category = categoryVal,
-                                    lineItems = editableLineItems
-                                )
-                                viewModel.updateGroupExpense(groupId, updated)
-                            } else {
-                                viewModel.addGroupExpense(
-                                    groupId = groupId,
-                                    title = title,
-                                    amount = amountVal,
-                                    paidBy = paidBy,
-                                    splitAmong = activeSplit,
-                                    date = finalDate,
-                                    currency = selectedCurrency,
-                                    splitMode = "CUSTOM",
-                                    memberSplits = memberSplitsMap,
-                                    category = categoryVal,
-                                    lineItems = editableLineItems
-                                )
-                            }
-                            onBack()
+                            saveExpense(activeSplit, "CUSTOM", memberSplitsMap)
                         }
                     } else {
-                        if (existingExpense != null) {
-                            val updated = existingExpense.copy(
-                                title = title,
-                                amount = amountVal,
-                                paidBy = paidBy,
-                                date = finalDate,
-                                splitAmong = activeSplit,
-                                currency = selectedCurrency,
-                                splitMode = "EQUAL",
-                                memberSplits = emptyMap(),
-                                category = categoryVal,
-                                lineItems = editableLineItems
-                            )
-                            viewModel.updateGroupExpense(groupId, updated)
-                        } else {
-                            viewModel.addGroupExpense(
-                                groupId = groupId,
-                                title = title,
-                                amount = amountVal,
-                                paidBy = paidBy,
-                                splitAmong = activeSplit,
-                                date = finalDate,
-                                currency = selectedCurrency,
-                                splitMode = "EQUAL",
-                                memberSplits = emptyMap(),
-                                category = categoryVal,
-                                lineItems = editableLineItems
-                            )
-                        }
-                        onBack()
+                        saveExpense(activeSplit, "EQUAL", emptyMap())
                     }
                 },
                 modifier = Modifier

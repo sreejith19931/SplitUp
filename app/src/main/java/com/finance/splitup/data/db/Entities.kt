@@ -159,44 +159,6 @@ data class GroupEntity(
     }
 }
 
-@Entity(
-    tableName = "group_expenses",
-    foreignKeys = [
-        androidx.room.ForeignKey(
-            entity = GroupEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["groupId"],
-            onDelete = androidx.room.ForeignKey.CASCADE
-        )
-    ],
-    indices = [androidx.room.Index("groupId")]
-)
-data class GroupExpenseEntity(
-    @PrimaryKey
-    val id: String = java.util.UUID.randomUUID().toString(),
-    val groupId: String = "",
-    val title: String = "",
-    val amount: Double = 0.0,
-    val paidBy: String = "",
-    val date: String = "Today",
-    val splitAmong: List<String> = emptyList(),
-    val currency: String = Currencies.EUR,
-    val splitMode: String = "EQUAL",
-    val memberSplits: Map<String, Double> = emptyMap(),
-    val category: String = ExpenseCategories.OTHER,
-    val receiptImagePath: String? = null,
-    val receiptUrl: String? = null,
-    val lineItems: List<ReceiptLineItem> = emptyList(),
-    val updatedAt: Long = 0L
-) {
-    fun toDomain() = GroupExpense(id, title, amount, paidBy, date, splitAmong, currency, splitMode, memberSplits, category, receiptImagePath, receiptUrl, lineItems, updatedAt)
-    companion object {
-        fun fromDomain(groupId: String, expense: GroupExpense) = GroupExpenseEntity(
-            expense.id, groupId, expense.title, expense.amount, expense.paidBy, expense.date, expense.splitAmong, expense.currency, expense.splitMode, expense.memberSplits, expense.category, expense.receiptImagePath, expense.receiptUrl, expense.lineItems, expense.updatedAt
-        )
-    }
-}
-
 @Entity(tableName = "budgets")
 data class BudgetEntity(
     @PrimaryKey

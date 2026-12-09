@@ -1088,7 +1088,11 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                                         com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(updatedGroup)
                                     }
 
-                                    if (!isUserMemberOrPending && repository != null) {
+                                    // The name/email heuristic can fail (renamed display name,
+                                    // case change), so also require that this device's uid is not
+                                    // listed on the group before dropping the local copy.
+                                    val stillLinkedByUid = group.memberUids.contains(user.uid)
+                                    if (!isUserMemberOrPending && !stillLinkedByUid && repository != null) {
                                         repository.deleteGroup(group.id)
                                     } else if (repository != null) {
                                         repository.insertGroup(updatedGroup)

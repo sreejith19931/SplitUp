@@ -120,7 +120,11 @@ service cloud.firestore {
       allow read: if isSignedIn();
       // Only a current member of the group may tombstone it (fails closed if the
       // group doc is already gone). Prevents arbitrary tombstone spam.
-      allow create: if isGroupMember(groupId);
+      // deletedBy is required: the rule below lets only that user remove a
+      // tombstone, so one written without it could never be undone (that is how
+      // a wrongly deleted group stayed deleted).
+      allow create: if isGroupMember(groupId)
+        && request.resource.data.deletedBy == uid();
       // Only the user recorded as the deleter may alter or remove a tombstone.
       allow update, delete: if isSignedIn() && 'deletedBy' in resource.data && resource.data.deletedBy == uid();
     }

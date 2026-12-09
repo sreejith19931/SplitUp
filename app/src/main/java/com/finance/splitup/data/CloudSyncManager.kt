@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
@@ -29,6 +28,7 @@ enum class SyncStatus {
 
 object CloudSyncManager {
     private const val TAG = "CloudSyncManager"
+
     internal const val SYNC_TIMEOUT_MS = 15_000L
 
     /** Resolved (approved/rejected/failed) approval-request rows are dropped
@@ -203,6 +203,101 @@ object CloudSyncManager {
         return byId.values.toList()
     }
 
+    /**
+     * Builds the group document that a push may write.
+     *
+     * A push can ADD data but must never REMOVE it. Expenses are unioned with
+     * the cloud copy (a shared expense is removed only through a tombstone, and
+     * the newest copy wins on conflict). Membership lists are copied from the
+     * cloud only when the local list is empty, because a non-empty local list is
+     * the result of a deliberate member removal. Without this, a stale or empty
+     * local mirror (fresh install, failed pull, guest transfer) overwrote the
+     * shared document and erased other members' expenses and membership.
+     */
+    internal suspend fun mergeGroupForPush(
+        db: FirebaseFirestore,
+        local: Group,
+        cloud: Group?,
+        selfName: String,
+        selfEmail: String?
+    ): Group {
+        val merged = mergeGroupForPushCore(local, cloud)
+        val aligned = buildAlignedMemberEmails(
+            db,
+            merged.members + merged.pendingMembers,
+            merged.memberEmails,
+            selfName,
+            selfEmail
+        )
+        // An unresolved name must not blank an email that was already known, but
+        // a positional fallback is only safe when both lists have the same size.
+        val emails = if (aligned.size == merged.memberEmails.size) {
+            aligned.mapIndexed { idx, mail -> mail.ifBlank { merged.memberEmails.getOrNull(idx).orEmpty() } }
+        } else {
+            aligned
+        }
+        return merged.copy(memberEmails = emails)
+    }
+
+    /**
+     * The pure part of [mergeGroupForPush]: no database and no network, so the
+     * "a push can never remove data" rules are unit tested directly.
+     */
+    internal fun mergeGroupForPushCore(local: Group, cloud: Group?): Group {
+        val tombstones = (local.deletedExpenseIds + (cloud?.deletedExpenseIds ?: emptyList())).distinct()
+        val tomb = tombstones.toSet()
+        val members = if (local.members.isEmpty()) cloud?.members ?: emptyList() else local.members
+        val pending = if (local.pendingMembers.isEmpty()) cloud?.pendingMembers ?: emptyList() else local.pendingMembers
+        val uids = if (local.memberUids.isEmpty()) cloud?.memberUids ?: emptyList() else local.memberUids
+        val emails = if (local.memberEmails.isEmpty()) {
+            cloud?.memberEmails ?: emptyList()
+        } else {
+            local.memberEmails
+        }.map { it.lowercase().trim() }.distinct()
+
+        val byId = LinkedHashMap<String, GroupExpense>()
+        for (exp in (cloud?.expenses ?: emptyList()) + local.expenses) {
+            if (exp.id in tomb) continue
+            val existing = byId[exp.id]
+            byId[exp.id] = if (existing == null || exp.updatedAt >= existing.updatedAt) exp else existing
+        }
+
+        return local.copy(
+            members = members,
+            pendingMembers = pending,
+            memberUids = uids,
+            memberEmails = emails,
+            expenses = byId.values.toList(),
+            deletedExpenseIds = tombstones.takeLast(200)
+        )
+    }
+
+    /**
+     * True when no member except [uid]/[email] is left in [group].
+     *
+     * An empty memberEmails or memberUids array is NOT proof that a group is
+     * personal: both arrays are often blank or only partly resolved. Treating a
+     * blank array as "no other members" deleted shared groups when one member
+     * closed their account.
+     */
+    internal fun hasNoOtherMembers(
+        group: Group,
+        uid: String,
+        email: String?,
+        selfNames: List<String>
+    ): Boolean {
+        if (group.memberUids.any { it.isNotBlank() && it != uid }) return false
+        val emailLower = email?.lowercase()?.trim().orEmpty()
+        if (group.memberEmails.any { it.isNotBlank() && it.lowercase().trim() != emailLower }) return false
+        val selfLower = (selfNames + emailLower + emailLower.substringBefore("@"))
+            .filter { it.isNotBlank() }
+            .map { it.lowercase() }
+            .toSet()
+        return group.members.none { name ->
+            name.isNotBlank() && name.lowercase() != "you" && name.lowercase() !in selfLower
+        }
+    }
+
     suspend fun fetchGroupExpensesFromSubcollection(db: FirebaseFirestore, grp: Group): Group {
         return try {
             val subcollDocs = db.collection("groups").document(grp.id).collection("expenses").get().await()
@@ -276,22 +371,21 @@ object CloudSyncManager {
                         continue
                     }
                     if (!globalDoc.exists()) {
-                        // Read succeeded AND confirmed absence — only now is a
-                        // tombstone justified. deletedBy records the erasing
-                        // account so the tombstone stays deletable by its
-                        // creator under the rules.
-                        val uidForTombstone = auth?.currentUser?.uid
-                        try {
-                            val tombstoneData = mutableMapOf<String, Any>(
-                                "deletedAt" to System.currentTimeMillis()
-                            )
-                            if (uidForTombstone != null) tombstoneData["deletedBy"] = uidForTombstone
-                            db.collection("deleted_groups").document(groupId)
-                                .set(tombstoneData)
-                                .await()
-                        } catch (_: Exception) {}
-                        doc.reference.delete().await()
-                        repository.deleteGroup(groupId)
+                        // The shared group document is missing. NEVER write a
+                        // tombstone here: a tombstone is permanent and deletes
+                        // the group on every device (this erased "Saturday
+                        // Plan"). A missing document can also mean a failed
+                        // replication, a rules denial or another member's
+                        // account deletion — none of which mean "the group was
+                        // deleted". Keep the local copy and re-push it so the
+                        // group heals instead of vanishing.
+                        Log.w(TAG, "Global group doc $groupId is missing — keeping the local copy and re-pushing")
+                        val localGroup = repository.getGroupById(groupId)
+                            ?: runCatching { doc.toObject(Group::class.java) }.getOrNull()
+                        if (localGroup != null && !deletedGroupIds.contains(groupId)) {
+                            repository.insertGroup(localGroup)
+                            syncGroupToCloud(localGroup, repository)
+                        }
                         continue
                     }
                     val rawGrp = doc.toObject(Group::class.java)
@@ -410,6 +504,18 @@ object CloudSyncManager {
             }
     }
 
+    /**
+     * True when a local group whose shared document is gone must be pushed back
+     * to the cloud.
+     *
+     * A tombstone means a user deleted the group on purpose, so a re-push would
+     * resurrect it. Any other proof of absence (successful read, no document) is
+     * not a delete and must heal. A group with no name was never synced, so it
+     * is left to the normal dirty push.
+     */
+    internal fun shouldRepushMissingCloudGroup(group: Group, deletedGroupIds: Set<String>): Boolean =
+        group.name.isNotBlank() && group.id !in deletedGroupIds
+
     suspend fun comparePhoneAndCloudGroups(repository: FinanceRepository) {
         val user = auth?.currentUser ?: return
         val db = firestore ?: return
@@ -475,8 +581,16 @@ object CloudSyncManager {
                         Log.d(TAG, "Group $id actually still in cloud (query lag) — keeping")
                         continue
                     }
-                    Log.w(TAG, "Mismatch / orphan group confirmed on phone: ID=$id, Name=${group.name}")
-                    repository.deleteGroup(id)
+                    // Do NOT delete the local copy here. Deletion is propagated
+                    // only by a tombstone the user created (handled above), so a
+                    // lagging query or a rules denial can never destroy a group
+                    // that still exists. The read above proved the document is
+                    // gone, so push the copy we still have and let the group
+                    // heal instead of waiting for a manual fix.
+                    if (shouldRepushMissingCloudGroup(group, deletedGroupIds)) {
+                        Log.w(TAG, "Group missing from cloud: ID=$id, Name=${group.name} — re-pushing it")
+                        syncGroupToCloud(group, repository)
+                    }
                 } else {
                     Log.d(TAG, "Group verified matching: ID=$id, Name=${group.name}")
                 }
@@ -569,17 +683,33 @@ object CloudSyncManager {
                     members = updatedMembers,
                     updatedAt = System.currentTimeMillis()
                 )
-                // Union tombstones with the cloud copy before the batch write so a
-                // stale push cannot erase deletions recorded by another device.
+                // Read the cloud copy and union with it before the batch write: a
+                // stale or empty local mirror must never delete another member's
+                // expenses, membership or expense tombstones.
+                var cloudGroup: Group? = null
+                var cloudReadOk = false
                 try {
                     val cloudDoc = db.collection("groups").document(updatedGroup.id).get().await()
-                    if (cloudDoc.exists()) {
-                        val cloudTombstones = cloudDoc.toObject(Group::class.java)?.deletedExpenseIds ?: emptyList()
-                        if (cloudTombstones.isNotEmpty()) {
-                            updatedGroup = updatedGroup.copy(deletedExpenseIds = (updatedGroup.deletedExpenseIds + cloudTombstones).distinct().takeLast(200))
-                        }
-                    }
-                } catch (_: Exception) {}
+                    cloudReadOk = true
+                    if (cloudDoc.exists()) cloudGroup = cloudDoc.toObject(Group::class.java)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Cloud read before batch push failed for ${updatedGroup.id}", e)
+                }
+
+                updatedGroup = com.finance.splitup.data.db.GroupEntity.fromDomain(
+                    mergeGroupForPush(db, updatedGroup.toDomain(), cloudGroup, userName, user.email),
+                    isDirty = true
+                )
+                if (!updatedGroup.memberUids.contains(uid)) {
+                    updatedGroup = updatedGroup.copy(memberUids = updatedGroup.memberUids + uid)
+                }
+                if (!cloudReadOk && updatedGroup.expenses.isEmpty() && grp.expenses.isEmpty()) {
+                    // No readable expense source at all: write nothing for this
+                    // group, so the shared list can never be replaced by an
+                    // empty one.
+                    Log.w(TAG, "No expense source for ${updatedGroup.id} — skipping batch push")
+                    continue
+                }
 
                 val userGroupRef = db.collection("users").document(uid).collection("groups").document(updatedGroup.id)
                 batch.set(userGroupRef, updatedGroup)
@@ -1028,7 +1158,11 @@ object CloudSyncManager {
         try {
             val deletedGroupIds = getDeletedGroupIds(db)
             if (deletedGroupIds.contains(group.id)) {
-                repository?.deleteGroup(group.id)
+                // The group was explicitly deleted. Skip the push, but do not
+                // delete the local copy from here: local removal is driven only
+                // by the tombstone paths, so a stale tombstone cannot erase a
+                // group that still exists on the server.
+                Log.w(TAG, "Skipping push of tombstoned group ${group.id}")
                 return
             }
             withTimeout(SYNC_TIMEOUT_MS) {
@@ -1116,7 +1250,10 @@ object CloudSyncManager {
                                 mergedById[id]?.delete()?.await()
                             }
                             remote == null -> {
-                                mergedById[id]?.delete()?.await() // unreadable doc — don't leave it behind
+                                // The document exists but could not be parsed
+                                // locally. Never delete shared cloud data because
+                                // of a local parse failure.
+                                Log.w(TAG, "Unreadable group expense $id in ${group.id} — kept untouched")
                             }
                             else -> {
                                 finalExpenses[id] = remote
@@ -1132,27 +1269,54 @@ object CloudSyncManager {
                     Log.e(TAG, "Subcollection merge read failed for ${group.id}; falling back to local mirror", e)
                 }
 
-                val updatedGroup = run {
-                    var g = group.copy(
-                        memberUids = uids.toList(),
-                        memberEmails = emails,
-                        members = updatedMembers,
-                        expenses = mergedExpenses ?: processedExpenses,
-                        updatedAt = System.currentTimeMillis()
+                // Read the cloud copy once. The push below must never be able to
+                // REMOVE data another device already wrote.
+                var cloudGroup: Group? = null
+                var cloudReadOk = false
+                try {
+                    val cloudDoc = db.collection("groups").document(group.id).get().await()
+                    cloudReadOk = true
+                    if (cloudDoc.exists()) cloudGroup = cloudDoc.toObject(Group::class.java)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Cloud read before push failed for ${group.id}", e)
+                }
+
+                var updatedGroup = group.copy(
+                    memberUids = uids.toList(),
+                    memberEmails = emails,
+                    members = updatedMembers,
+                    expenses = mergedExpenses ?: processedExpenses,
+                    updatedAt = System.currentTimeMillis()
+                )
+
+                if (isUserMemberOrPending) {
+                    // Union with the cloud copy: this push may add members,
+                    // member ids and expenses, but never remove them.
+                    updatedGroup = mergeGroupForPush(
+                        db = db,
+                        local = updatedGroup,
+                        cloud = cloudGroup,
+                        selfName = userName,
+                        selfEmail = user.email
                     )
-                    // Union tombstones with the cloud copy BEFORE the doc write:
-                    // pushing a stale local list must never erase tombstones added
-                    // by another device (that would resurrect deleted expenses).
-                    try {
-                        val cloudDoc = db.collection("groups").document(g.id).get().await()
-                        if (cloudDoc.exists()) {
-                            val cloudTombstones = cloudDoc.toObject(Group::class.java)?.deletedExpenseIds ?: emptyList()
-                            if (cloudTombstones.isNotEmpty()) {
-                                g = g.copy(deletedExpenseIds = (g.deletedExpenseIds + cloudTombstones).distinct().takeLast(200))
-                            }
-                        }
-                    } catch (_: Exception) {}
-                    g
+                    if (!updatedGroup.memberUids.contains(user.uid)) {
+                        updatedGroup = updatedGroup.copy(memberUids = updatedGroup.memberUids + user.uid)
+                    }
+                    if (!cloudReadOk && mergedExpenses == null && updatedGroup.expenses.isEmpty()) {
+                        // Subcollection read AND doc read both failed, and nothing
+                        // is local: skip the write so an empty list can never
+                        // replace the shared expenses.
+                        Log.w(TAG, "No expense source for ${group.id} — skipping push to protect shared expenses")
+                        return@withTimeout
+                    }
+                } else {
+                    // Leaving the group: still never erase tombstones from others.
+                    val cloudTombstones = cloudGroup?.deletedExpenseIds ?: emptyList()
+                    if (cloudTombstones.isNotEmpty()) {
+                        updatedGroup = updatedGroup.copy(
+                            deletedExpenseIds = (updatedGroup.deletedExpenseIds + cloudTombstones).distinct().takeLast(200)
+                        )
+                    }
                 }
 
                 // One atomic batch: the user's subcollection link and the global
@@ -1177,7 +1341,7 @@ object CloudSyncManager {
                 // docs were already adopted.
                 try {
                     val tombstones = updatedGroup.deletedExpenseIds.toSet()
-                    for (exp in mergedExpenses ?: processedExpenses) {
+                    for (exp in updatedGroup.expenses) {
                         if (exp.id in tombstones) continue
                         subcollRef.document(exp.id).set(exp).await()
                     }
@@ -1220,16 +1384,60 @@ object CloudSyncManager {
     suspend fun deleteGroupFromCloud(groupId: String, repository: FinanceRepository? = null, context: Context? = null) {
         val user = auth?.currentUser ?: return
         val db = firestore ?: return
+        // Resolved once. The local tombstone is written only when the group is
+        // really deleted: a member who only leaves must not stay blocked from
+        // the group forever.
+        val appContext: Context? = context ?: try {
+            com.google.firebase.FirebaseApp.getInstance().applicationContext
+        } catch (_: Exception) {
+            null
+        }
         try {
-            if (context != null) {
-                markGroupLocallyTombstoned(context, groupId)
-            } else {
-                try {
-                    val app = com.google.firebase.FirebaseApp.getInstance().applicationContext
-                    markGroupLocallyTombstoned(app, groupId)
-                } catch (_: Exception) {}
-            }
             withTimeout(SYNC_TIMEOUT_MS) {
+                // Only the creator may delete a shared group. Any other member is
+                // removing themselves: the group and its history stay for the
+                // rest of the members instead of being erased for everyone.
+                var cloudGroup: Group? = null
+                try {
+                    val snapshot = db.collection("groups").document(groupId).get().await()
+                    if (snapshot.exists()) cloudGroup = snapshot.toObject(Group::class.java)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Cloud read before group delete failed for $groupId", e)
+                }
+
+                val isCreator = cloudGroup == null || run {
+                    val createdBy = cloudGroup?.createdBy.orEmpty()
+                    createdBy.isNotBlank() && (
+                        createdBy.equals(user.uid, ignoreCase = true) ||
+                        createdBy.equals("You", ignoreCase = true) ||
+                        (!user.displayName.isNullOrBlank() && createdBy.equals(user.displayName, ignoreCase = true)) ||
+                        (!user.email.isNullOrBlank() && createdBy.equals(user.email!!.substringBefore("@"), ignoreCase = true))
+                    )
+                }
+
+                val otherMembersLeft = cloudGroup != null &&
+                    !hasNoOtherMembers(cloudGroup, user.uid, user.email, listOfNotNull(user.displayName))
+
+                if (!isCreator && otherMembersLeft) {
+                    // Leave the group without deleting it for the other members.
+                    Log.i(TAG, "User ${user.uid} is not the creator of $groupId — leaving instead of deleting")
+                    val updatedUids = cloudGroup!!.memberUids.filter { it != user.uid }
+                    val emailLower = user.email?.lowercase()?.trim().orEmpty()
+                    val updatedEmails = cloudGroup.memberEmails.filter { it.lowercase().trim() != emailLower }
+                    db.collection("groups").document(groupId).update(
+                        mapOf(
+                            "memberUids" to updatedUids,
+                            "memberEmails" to updatedEmails,
+                            "updatedAt" to System.currentTimeMillis()
+                        )
+                    ).await()
+                    db.collection("users").document(user.uid).collection("groups").document(groupId).delete().await()
+                    repository?.deleteGroup(groupId)
+                    return@withTimeout
+                }
+
+                appContext?.let { markGroupLocallyTombstoned(it, groupId) }
+
                 db.collection("deleted_groups").document(groupId)
                     .set(mapOf("deletedAt" to System.currentTimeMillis(), "deletedBy" to user.uid))
                     .await()
@@ -1324,9 +1532,10 @@ object CloudSyncManager {
                         try {
                             val group = groupDoc.toObject(Group::class.java)
                             if (group != null) {
+                                val selfNames = listOfNotNull(auth?.currentUser?.displayName)
                                 val updatedUids = group.memberUids.filter { it != uid }
                                 val updatedEmails = if (!userEmail.isNullOrBlank()) group.memberEmails.filter { !it.equals(userEmail, ignoreCase = true) } else group.memberEmails
-                                if (updatedUids.isEmpty() || updatedEmails.isEmpty()) {
+                                if (hasNoOtherMembers(group, uid, userEmail, selfNames)) {
                                     groupDoc.reference.delete().await()
                                 } else {
                                     groupDoc.reference.update(
@@ -1338,7 +1547,10 @@ object CloudSyncManager {
                                     ).await()
                                 }
                             } else {
-                                groupDoc.reference.delete().await()
+                                // Unreadable group document: leave it untouched. A
+                                // parse failure is not proof that the group has no
+                                // members, and deleting it erased shared history.
+                                Log.w(TAG, "Skipped unreadable shared group ${groupDoc.id} during account deletion")
                             }
                         } catch (e: Exception) {
                             Log.e(TAG, "Failed deleting root group ${groupDoc.id}", e)
@@ -1353,7 +1565,7 @@ object CloudSyncManager {
                                 if (group != null) {
                                     val updatedUids = group.memberUids.filter { it != uid }
                                     val updatedEmails = group.memberEmails.filter { !it.equals(userEmail, ignoreCase = true) }
-                                    if (updatedUids.isEmpty() || updatedEmails.isEmpty()) {
+                                    if (hasNoOtherMembers(group, uid, userEmail, listOfNotNull(auth?.currentUser?.displayName))) {
                                         groupDoc.reference.delete().await()
                                     } else {
                                         groupDoc.reference.update(
@@ -1365,7 +1577,7 @@ object CloudSyncManager {
                                         ).await()
                                     }
                                 } else {
-                                    groupDoc.reference.delete().await()
+                                    Log.w(TAG, "Skipped unreadable shared group ${groupDoc.id} during account deletion")
                                 }
                             } catch (e: Exception) {
                                 Log.e(TAG, "Failed deleting root group by email ${groupDoc.id}", e)
@@ -1407,38 +1619,47 @@ object CloudSyncManager {
                     val userGroupsSnapshot = userRef.collection("groups").get().await()
                     for (groupDoc in userGroupsSnapshot.documents) {
                         val group = groupDoc.toObject(Group::class.java)
-                        val otherMembersCount = group?.members?.count { !it.equals("You", ignoreCase = true) } ?: 0
-                        val hasOtherUids = group?.memberUids?.any { it != uid } == true
-                        val hasOtherEmails = !email.isNullOrBlank() && group?.memberEmails?.any { !it.equals(email, ignoreCase = true) } == true
+                        val selfNames = listOfNotNull(auth?.currentUser?.displayName)
+                        val hasOthers = group != null && !hasNoOtherMembers(group, uid, email, selfNames)
 
-                        if (otherMembersCount > 0 || hasOtherUids || hasOtherEmails) {
-                            // Shared group: remove user rather than deleting group
+                        if (hasOthers) {
+                            // Shared group: remove this user, keep the group, its
+                            // members and its history for everyone else.
                             groupDoc.reference.delete().await()
-                            if (group != null) {
-                                val rootGroupRef = db.collection("groups").document(group.id)
-                                val updatedUids = group.memberUids.filter { it != uid }
-                                val updatedEmails = if (!email.isNullOrBlank()) group.memberEmails.filter { !it.equals(email, ignoreCase = true) } else group.memberEmails
-                                val updatedMembers = group.members.filter { !it.equals("You", ignoreCase = true) }
-                                if (updatedUids.isEmpty() && updatedEmails.isEmpty()) {
-                                    rootGroupRef.delete().await()
-                                } else {
-                                    rootGroupRef.update(
-                                        mapOf(
-                                            "memberUids" to updatedUids,
-                                            "memberEmails" to updatedEmails,
-                                            "members" to updatedMembers,
-                                            "updatedAt" to System.currentTimeMillis()
-                                        )
-                                    ).await()
-                                }
-                            }
+                            val updatedUids = group.memberUids.filter { it != uid }
+                            val updatedEmails = if (!email.isNullOrBlank()) group.memberEmails.filter { !it.equals(email, ignoreCase = true) } else group.memberEmails
+                            val updatedMembers = group.members.filter { !it.equals("You", ignoreCase = true) }
+                            db.collection("groups").document(group.id).update(
+                                mapOf(
+                                    "memberUids" to updatedUids,
+                                    "memberEmails" to updatedEmails,
+                                    "members" to updatedMembers,
+                                    "updatedAt" to System.currentTimeMillis()
+                                )
+                            ).await()
+                        } else if (group == null) {
+                            // Unreadable link document: drop only this user's copy.
+                            // The shared document is left untouched.
+                            groupDoc.reference.delete().await()
+                            Log.w(TAG, "Skipped unreadable group ${groupDoc.id} during clear app data")
                         } else {
-                            // Personal group (no other members): fully delete
-                            val groupId = groupDoc.id
+                            // Personal group: delete the shared document only after
+                            // confirming against the SHARED copy that no other member
+                            // remains. The user's own link copy can be stale.
                             groupDoc.reference.delete().await()
-                            try {
-                                db.collection("groups").document(groupId).delete().await()
-                            } catch (_: Exception) {}
+                            val rootRef = db.collection("groups").document(group.id)
+                            val rootGroup = try {
+                                val rootSnap = rootRef.get().await()
+                                if (rootSnap.exists()) rootSnap.toObject(Group::class.java) else null
+                            } catch (e: Exception) {
+                                Log.w(TAG, "Root group read failed for ${group.id} — keeping the shared copy", e)
+                                group
+                            }
+                            if (rootGroup != null && hasNoOtherMembers(rootGroup, uid, email, selfNames)) {
+                                try {
+                                    rootRef.delete().await()
+                                } catch (_: Exception) {}
+                            }
                         }
                     }
                 } catch (e: Exception) {

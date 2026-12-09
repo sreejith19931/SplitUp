@@ -265,12 +265,29 @@ object CloudSyncManager {
                     val globalDoc = try {
                         db.collection("groups").document(groupId).get().await()
                     } catch (e: Exception) {
+                        // A THROWN read is a network failure, not proof of deletion.
+                        // Treating it as "gone" once tombstoned Saturday Plan on a
+                        // flaky connection and erased the group for every device.
+                        // Keep the link and the local group; the next sync retries.
+                        Log.w(TAG, "Global-doc read for $groupId failed transiently — skipping, no tombstone", e)
                         null
                     }
-                    if (globalDoc == null || !globalDoc.exists()) {
+                    if (globalDoc == null) {
+                        continue
+                    }
+                    if (!globalDoc.exists()) {
+                        // Read succeeded AND confirmed absence — only now is a
+                        // tombstone justified. deletedBy records the erasing
+                        // account so the tombstone stays deletable by its
+                        // creator under the rules.
+                        val uidForTombstone = auth?.currentUser?.uid
                         try {
+                            val tombstoneData = mutableMapOf<String, Any>(
+                                "deletedAt" to System.currentTimeMillis()
+                            )
+                            if (uidForTombstone != null) tombstoneData["deletedBy"] = uidForTombstone
                             db.collection("deleted_groups").document(groupId)
-                                .set(mapOf("deletedAt" to System.currentTimeMillis()))
+                                .set(tombstoneData)
                                 .await()
                         } catch (_: Exception) {}
                         doc.reference.delete().await()
@@ -437,8 +454,28 @@ object CloudSyncManager {
                 val isInCloud = allCloudIds.contains(id)
                 val isTombstoned = deletedGroupIds.contains(id)
                 val isStillDirty = dirtyIds.contains(id)
-                if (isTombstoned || (!isInCloud && !group.name.isBlank() && !isStillDirty)) {
-                    Log.w(TAG, "Mismatch / Tombstoned group found on phone: ID=$id, Name=${group.name}")
+                if (isTombstoned) {
+                    Log.w(TAG, "Tombstoned group found on phone: ID=$id, Name=${group.name}")
+                    repository.deleteGroup(id)
+                    continue
+                }
+                if (!isInCloud && !group.name.isBlank() && !isStillDirty) {
+                    // The list queries can lag (eventual consistency) or have
+                    // transiently missed this group. Before destroying local
+                    // data, confirm absence with a direct single-doc read:
+                    // only a SUCCESSFUL read proving absence deletes locally.
+                    val direct = try {
+                        db.collection("groups").document(id).get().await()
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Direct read for group $id failed transiently — keeping local copy", e)
+                        null
+                    }
+                    if (direct == null) continue
+                    if (direct.exists()) {
+                        Log.d(TAG, "Group $id actually still in cloud (query lag) — keeping")
+                        continue
+                    }
+                    Log.w(TAG, "Mismatch / orphan group confirmed on phone: ID=$id, Name=${group.name}")
                     repository.deleteGroup(id)
                 } else {
                     Log.d(TAG, "Group verified matching: ID=$id, Name=${group.name}")

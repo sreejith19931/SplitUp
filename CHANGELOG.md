@@ -5,6 +5,12 @@ All notable changes to the SplitUp app will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.spec/v1.0.0.html).
 
+## [Unreleased] - 2026-12-09 (group-loss hotfix)
+
+### Fixed
+- **A transient network error could permanently delete a group for every member:** when a device's read of the global group doc threw (flaky connection), the catch returned null and the code tombstoned the group in `deleted_groups` and erased it everywhere — this destroyed Saturday Plan on 2026-12-08 (tombstone had no `deletedBy`, which identified the path). A thrown read now never tombstones: the group and its link are kept and the next sync retries. Tombstones are now only written after a *successful* read proving absence, and they record `deletedBy` so they stay rules-removable.
+- **The cloud-vs-phone comparison could delete a locally committed group on a lagging query:** the `whereArrayContains` queries are eventually consistent, so a momentarily empty result made clean local groups look "orphaned". Local groups are now only removed after a direct single-doc read *succeeds* and confirms the doc is really gone; any read failure keeps the local copy.
+
 ## [1.6.3-alpha] - 2026-12-08 (Bug hunt, audit & UX fixes)
 
 ### Changed

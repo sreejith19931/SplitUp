@@ -44,12 +44,25 @@ object CloudSyncManager {
     private const val KEY_LAST_FULL_FETCH_AT = "last_full_fetch_at"
     private const val FULL_FETCH_MIN_INTERVAL_MS = 6L * 60 * 60 * 1000
 
-    init {
+    @Volatile
+    private var firestoreConfigured = false
+
+    /**
+     * Applies the persistent-cache setting. Call this before ANY other Firestore
+     * use in the process: Firestore rejects settings changes once it has
+     * started. The old call sat in this object's `init`, so it ran after the
+     * ViewModel had already started Firestore and threw at every app start.
+     * The Application class calls it first, and repeat calls are ignored.
+     */
+    fun configureFirestore() {
+        if (firestoreConfigured) return
+        firestoreConfigured = true
         try {
             val db = FirebaseFirestore.getInstance()
             db.firestoreSettings = com.google.firebase.firestore.firestoreSettings {
                 setLocalCacheSettings(com.google.firebase.firestore.PersistentCacheSettings.newBuilder().build())
             }
+            Log.i(TAG, "Firestore settings applied (persistent cache)")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to initialize Firestore cache settings", e)
         }

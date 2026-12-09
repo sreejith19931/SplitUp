@@ -19,6 +19,14 @@ class SplitUpApplication : Application() {
         super.onCreate()
         instance = this
 
+        // Firestore must be configured before anything else in the process uses
+        // it — settings are refused once the client has started.
+        try {
+            com.finance.splitup.data.CloudSyncManager.configureFirestore()
+        } catch (e: Exception) {
+            android.util.Log.e("SplitUpApplication", "Firestore configuration failed", e)
+        }
+
         // Restore the last persisted exchange rates so balance computations
         // immediately after restart use the freshest known rates instead of
         // the built-in static fallbacks, before the network refresh returns.

@@ -56,6 +56,18 @@ data class Group(
         get() = (members + pendingMembers).distinct()
 }
 
+/**
+ * Takes the id from the Firestore document path.
+ *
+ * A cloud group document that has no `id` field deserializes with a NEW random
+ * id, because [Group.id] defaults to a random UUID. Every pull then looked like
+ * a brand-new group: it was inserted locally and pushed back as ANOTHER cloud
+ * document, so one group became many (Saturday Plan split into ten copies in
+ * eight seconds). A group read from the cloud must always keep the id of the
+ * document it came from.
+ */
+fun Group.withDocumentId(documentId: String): Group = if (id == documentId) this else copy(id = documentId)
+
 @Immutable
 data class Settlement(
     val from: String,

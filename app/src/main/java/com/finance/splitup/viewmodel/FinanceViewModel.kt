@@ -12,6 +12,7 @@ import com.finance.splitup.data.ExpenseCategories
 import com.finance.splitup.data.Group
 import com.finance.splitup.data.GroupExpense
 import com.finance.splitup.data.Settlement
+import com.finance.splitup.data.withDocumentId
 import com.finance.splitup.data.db.AppDatabase
 import com.finance.splitup.data.repository.FinanceRepository
 import com.finance.splitup.data.repository.OfflineFirstFinanceRepository
@@ -992,9 +993,12 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
 
                         for (doc in allDocs) {
                             val groupId = doc.id
-                            if (deletedGroupIds.contains(groupId) || com.finance.splitup.data.CloudSyncManager.isGroupLocallyTombstoned(context, groupId)) {
+                            if (deletedGroupIds.contains(groupId)) {
+                                // A delete that the group owner confirmed. Clean up
+                                // locally only: the shared document is removed by
+                                // the user-delete path, never by a listener.
+                                // Deleting it here is what erased Saturday Plan.
                                 com.finance.splitup.data.CloudSyncManager.markGroupLocallyTombstoned(context, groupId)
-                                try { doc.reference.delete() } catch (_: Exception) {}
                                 try { db.collection("users").document(user.uid).collection("groups").document(groupId).delete() } catch (_: Exception) {}
                                 val localGrp = repository?.getGroupById(groupId) ?: _groupsFallback.value.find { it.id == groupId }
                                 if (localGrp != null && notifiedGroupIds.add("deleted_$groupId")) {
@@ -1008,9 +1012,17 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                                 repository?.deleteGroup(groupId)
                                 continue
                             }
+                            if (com.finance.splitup.data.CloudSyncManager.isGroupLocallyTombstoned(context, groupId)) {
+                                // This device asked to delete the group, but the
+                                // shared document still lists this account: the
+                                // delete never completed. Clear the local mark and
+                                // keep the group instead of destroying it.
+                                com.finance.splitup.data.CloudSyncManager.clearGroupLocalTombstone(context, groupId)
+                                android.util.Log.w("FinanceViewModel", "Stale local tombstone for $groupId cleared — cloud group still exists")
+                            }
                             activeIds.add(groupId)
                             try {
-                                val group = doc.toObject(Group::class.java)
+                                val group = doc.toObject(Group::class.java)?.withDocumentId(doc.id)
                                 if (group != null) {
                                     val existingLocalGroup = repository?.getGroupById(group.id)
                                         ?: _groupsFallback.value.find { it.id == group.id }
@@ -1116,7 +1128,15 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                         if (repository != null) {
                             val localGroups = repository.getAllGroups().firstOrNull() ?: emptyList()
                             for (localGroup in localGroups) {
-                                val isExplicitlyDeleted = deletedGroupIds.contains(localGroup.id) || com.finance.splitup.data.CloudSyncManager.isGroupLocallyTombstoned(context, localGroup.id)
+                                if (com.finance.splitup.data.CloudSyncManager.isGroupLocallyTombstoned(context, localGroup.id) &&
+                                    !deletedGroupIds.contains(localGroup.id)
+                                ) {
+                                    // Local mark without a shared tombstone: the
+                                    // delete never reached the cloud, so keep the
+                                    // group and forget the mark.
+                                    com.finance.splitup.data.CloudSyncManager.clearGroupLocalTombstone(context, localGroup.id)
+                                }
+                                val isExplicitlyDeleted = deletedGroupIds.contains(localGroup.id)
                                 if (isExplicitlyDeleted) {
                                     com.finance.splitup.data.CloudSyncManager.markGroupLocallyTombstoned(context, localGroup.id)
                                     if (notifiedGroupIds.add("deleted_${localGroup.id}")) {
@@ -1824,10 +1844,9 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
 
     internal suspend fun verifyGroupActiveOrPurge(groupId: String): Boolean {
         val context = getApplication<Application>()
-        if (com.finance.splitup.data.CloudSyncManager.isGroupLocallyTombstoned(context, groupId)) {
-            purgeDeletedGroupLocally(groupId)
-            return false
-        }
+        // A local tombstone alone is not proof that the group is gone: it can be
+        // the leftover of a delete that never reached the cloud (that is how
+        // Saturday Plan was lost). Only the shared tombstone blocks work here.
         val db = try { com.google.firebase.firestore.FirebaseFirestore.getInstance() } catch (_: Exception) { return true }
         try {
             val deletedDoc = db.collection("deleted_groups").document(groupId).get().await()
@@ -1839,6 +1858,9 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         } catch (_: Exception) {
             // Offline fallback
         }
+        // No shared tombstone: the group is still alive for everyone, so drop any
+        // stale local mark and let the normal flows continue.
+        com.finance.splitup.data.CloudSyncManager.clearGroupLocalTombstone(context, groupId)
         return true
     }
 
@@ -2016,7 +2038,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
 
                 val snapshot = db.collection("groups").document(groupId).get().await()
                 if (snapshot.exists()) {
-                    val group = snapshot.toObject(Group::class.java)
+                    val group = snapshot.toObject(Group::class.java)?.withDocumentId(groupId)
                     if (group != null) {
                         val currentUserName = userAuth?.displayName ?: userAuth?.email?.substringBefore("@") ?: "Friend"
                         val currentEmail = userAuth?.email?.lowercase() ?: ""
@@ -2043,7 +2065,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                             db.runTransaction { txn ->
                                 val snap = txn.get(db.collection("groups").document(groupId))
                                 if (!snap.exists()) throw IllegalStateException("Group no longer exists")
-                                val cloud = snap.toObject(Group::class.java) ?: group
+                                val cloud = snap.toObject(Group::class.java)?.withDocumentId(groupId) ?: group
                                 val tMembers = if (cloud.members.any { isUserMatch(it, currentUserName, currentEmail) }) cloud.members else cloud.members + currentUserName
                                 val tPending = cloud.pendingMembers.filter { !isUserMatch(it, currentUserName, currentEmail) }
                                 val tUids = if (currentUid.isNotBlank() && !cloud.memberUids.contains(currentUid)) cloud.memberUids + currentUid else cloud.memberUids

@@ -394,14 +394,14 @@ object CloudSyncManager {
                         // group heals instead of vanishing.
                         Log.w(TAG, "Global group doc $groupId is missing — keeping the local copy and re-pushing")
                         val localGroup = repository.getGroupById(groupId)
-                            ?: runCatching { doc.toObject(Group::class.java) }.getOrNull()
+                            ?: runCatching { doc.toObject(Group::class.java)?.withDocumentId(doc.id) }.getOrNull()
                         if (localGroup != null && !deletedGroupIds.contains(groupId)) {
                             repository.insertGroup(localGroup)
                             syncGroupToCloud(localGroup, repository)
                         }
                         continue
                     }
-                    val rawGrp = doc.toObject(Group::class.java)
+                    val rawGrp = doc.toObject(Group::class.java)?.withDocumentId(doc.id)
                     if (rawGrp != null) {
                         val existingLocal = repository.getGroupById(rawGrp.id)
                         if (existingLocal != null && existingLocal.updatedAt >= rawGrp.updatedAt) {
@@ -423,7 +423,7 @@ object CloudSyncManager {
                             repository.deleteGroup(doc.id)
                             continue
                         }
-                        val rawGrp = doc.toObject(Group::class.java)
+                        val rawGrp = doc.toObject(Group::class.java)?.withDocumentId(doc.id)
                         if (rawGrp != null) {
                             val existingLocal = repository.getGroupById(rawGrp.id)
                             if (existingLocal != null && existingLocal.updatedAt >= rawGrp.updatedAt) {
@@ -445,7 +445,7 @@ object CloudSyncManager {
                                 repository.deleteGroup(doc.id)
                                 continue
                             }
-                            val rawGrp = doc.toObject(Group::class.java)
+                            val rawGrp = doc.toObject(Group::class.java)?.withDocumentId(doc.id)
                             if (rawGrp != null) {
                                 val existingLocal = repository.getGroupById(rawGrp.id)
                                 if (existingLocal != null && existingLocal.updatedAt >= rawGrp.updatedAt) {
@@ -704,7 +704,7 @@ object CloudSyncManager {
                 try {
                     val cloudDoc = db.collection("groups").document(updatedGroup.id).get().await()
                     cloudReadOk = true
-                    if (cloudDoc.exists()) cloudGroup = cloudDoc.toObject(Group::class.java)
+                    if (cloudDoc.exists()) cloudGroup = cloudDoc.toObject(Group::class.java)?.withDocumentId(cloudDoc.id)
                 } catch (e: Exception) {
                     Log.w(TAG, "Cloud read before batch push failed for ${updatedGroup.id}", e)
                 }
@@ -1289,7 +1289,7 @@ object CloudSyncManager {
                 try {
                     val cloudDoc = db.collection("groups").document(group.id).get().await()
                     cloudReadOk = true
-                    if (cloudDoc.exists()) cloudGroup = cloudDoc.toObject(Group::class.java)
+                    if (cloudDoc.exists()) cloudGroup = cloudDoc.toObject(Group::class.java)?.withDocumentId(cloudDoc.id)
                 } catch (e: Exception) {
                     Log.w(TAG, "Cloud read before push failed for ${group.id}", e)
                 }
@@ -1383,6 +1383,27 @@ object CloudSyncManager {
         }
     }
 
+    /**
+     * Forgets the local "deleted" mark for [groupId].
+     *
+     * A local tombstone records that THIS device asked to delete the group. It
+     * is not proof that the group is gone for everyone, so it must be cleared
+     * when the shared document still exists and still lists this account — the
+     * delete never completed, and the group must not be lost.
+     */
+    fun clearGroupLocalTombstone(context: Context, groupId: String) {
+        try {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val set = (prefs.getStringSet(KEY_DELETED_GROUP_IDS, emptySet()) ?: emptySet()).toMutableSet()
+            if (set.remove(groupId)) {
+                prefs.edit().putStringSet(KEY_DELETED_GROUP_IDS, set).apply()
+                Log.i(TAG, "Cleared local tombstone for $groupId")
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to clear local tombstone for $groupId", e)
+        }
+    }
+
     fun markGroupLocallyTombstoned(context: Context, groupId: String) {
         try {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -1413,7 +1434,7 @@ object CloudSyncManager {
                 var cloudGroup: Group? = null
                 try {
                     val snapshot = db.collection("groups").document(groupId).get().await()
-                    if (snapshot.exists()) cloudGroup = snapshot.toObject(Group::class.java)
+                    if (snapshot.exists()) cloudGroup = snapshot.toObject(Group::class.java)?.withDocumentId(snapshot.id)
                 } catch (e: Exception) {
                     Log.w(TAG, "Cloud read before group delete failed for $groupId", e)
                 }
@@ -1543,7 +1564,7 @@ object CloudSyncManager {
                     val sharedGroups = db.collection("groups").whereArrayContains("memberUids", uid).get().await()
                     for (groupDoc in sharedGroups.documents) {
                         try {
-                            val group = groupDoc.toObject(Group::class.java)
+                            val group = groupDoc.toObject(Group::class.java)?.withDocumentId(groupDoc.id)
                             if (group != null) {
                                 val selfNames = listOfNotNull(auth?.currentUser?.displayName)
                                 val updatedUids = group.memberUids.filter { it != uid }
@@ -1574,7 +1595,7 @@ object CloudSyncManager {
                         val sharedByEmail = db.collection("groups").whereArrayContains("memberEmails", userEmail).get().await()
                         for (groupDoc in sharedByEmail.documents) {
                             try {
-                                val group = groupDoc.toObject(Group::class.java)
+                                val group = groupDoc.toObject(Group::class.java)?.withDocumentId(groupDoc.id)
                                 if (group != null) {
                                     val updatedUids = group.memberUids.filter { it != uid }
                                     val updatedEmails = group.memberEmails.filter { !it.equals(userEmail, ignoreCase = true) }
@@ -1631,7 +1652,7 @@ object CloudSyncManager {
                 try {
                     val userGroupsSnapshot = userRef.collection("groups").get().await()
                     for (groupDoc in userGroupsSnapshot.documents) {
-                        val group = groupDoc.toObject(Group::class.java)
+                        val group = groupDoc.toObject(Group::class.java)?.withDocumentId(groupDoc.id)
                         val selfNames = listOfNotNull(auth?.currentUser?.displayName)
                         val hasOthers = group != null && !hasNoOtherMembers(group, uid, email, selfNames)
 
@@ -1663,7 +1684,7 @@ object CloudSyncManager {
                             val rootRef = db.collection("groups").document(group.id)
                             val rootGroup = try {
                                 val rootSnap = rootRef.get().await()
-                                if (rootSnap.exists()) rootSnap.toObject(Group::class.java) else null
+                                if (rootSnap.exists()) rootSnap.toObject(Group::class.java)?.withDocumentId(rootSnap.id) else null
                             } catch (e: Exception) {
                                 Log.w(TAG, "Root group read failed for ${group.id} — keeping the shared copy", e)
                                 group
@@ -1694,7 +1715,7 @@ object CloudSyncManager {
                 .addSnapshotListener { snapshot, error ->
                     if (error != null || snapshot == null || !snapshot.exists()) return@addSnapshotListener
                     try {
-                        val group = snapshot.toObject(Group::class.java)
+                        val group = snapshot.toObject(Group::class.java)?.withDocumentId(snapshot.id)
                         if (group != null) {
                             onGroupUpdated(group)
                         }

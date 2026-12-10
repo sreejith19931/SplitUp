@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -130,9 +131,14 @@ data class LiveReceiptBounds(
 @Composable
 fun ReceiptScannerScreen(
     viewModel: FinanceViewModel,
-    onReceiptExtracted: () -> Unit
+    onReceiptExtracted: () -> Unit,
+    onBack: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val backDispatcherOwner = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current
+    val goBack: () -> Unit = onBack ?: {
+        backDispatcherOwner?.onBackPressedDispatcher?.onBackPressed()
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
     val cameraPermissionState = rememberPermissionState(permission = Manifest.permission.CAMERA)
@@ -204,19 +210,27 @@ fun ReceiptScannerScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Receipt Scanner & OCR", style = SplitUpType.ScreenSubtitle) },
+                title = { Text("Scan a receipt", style = SplitUpType.ScreenSubtitle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                navigationIcon = {
+                    IconButton(onClick = goBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                },
                 actions = {
-                    IconButton(onClick = {
-                        isTorchOn = !isTorchOn
-                        try {
-                            cameraController.enableTorch(isTorchOn)
-                        } catch (_: Exception) {}
-                    }) {
-                        Icon(
-                            imageVector = if (isTorchOn) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
-                            contentDescription = "Torch",
-                            tint = if (isTorchOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    // The torch only makes sense while the live camera preview runs.
+                    if (cameraPermissionState.status.isGranted && capturedBitmap == null) {
+                        IconButton(onClick = {
+                            isTorchOn = !isTorchOn
+                            try {
+                                cameraController.enableTorch(isTorchOn)
+                            } catch (_: Exception) {}
+                        }) {
+                            Icon(
+                                imageVector = if (isTorchOn) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
+                                contentDescription = "Torch",
+                                tint = if (isTorchOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -429,7 +443,7 @@ fun ReceiptScannerScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "SplitUp needs camera access to scan physical receipts for automatic line-item OCR extraction.",
+                        text = "SplitUp needs camera access to read the items and prices from a photo of your receipt.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

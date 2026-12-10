@@ -73,7 +73,10 @@ data class Group(
      */
     val invitedMembers: List<String>
         get() = pendingMembers.filterNot { p ->
-            members.any { it.trim().equals(p.trim(), ignoreCase = true) }
+            // Exact text only: an older client leaves the row it accepted behind
+            // word for word, while a real invite for another account can differ
+            // in little more than the capitalisation of the same name.
+            members.any { it.trim() == p.trim() }
         }
 
     /**

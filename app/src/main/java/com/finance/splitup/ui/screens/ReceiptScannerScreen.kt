@@ -474,7 +474,9 @@ fun ReceiptScannerScreen(
                         capturedBitmap = null
                         isProcessing = true
                         coroutineScope.launch {
-                            viewModel.saveBitmapToInternalStorage(croppedBmp)
+                            // Gap #29: keep the scanned image with the expense.
+                            viewModel.currentReceiptImagePath =
+                                viewModel.saveBitmapToInternalStorage(croppedBmp)
                             val extracted = ReceiptProcessor.processReceiptImage(croppedBmp)
                             viewModel.currentExtractedReceipt = extracted
                             isProcessing = false

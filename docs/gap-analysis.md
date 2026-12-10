@@ -221,17 +221,25 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     expense.
     *Why:* there is no way to check a disputed amount later (roadmap Phase 3
     promise). **Medium.**
+   **Fixed:** the cropped scan is saved under `filesDir/receipts` and its path is
+   stored on the created expense (`currentReceiptImagePath`).
 
 30. **No clear "scan failed" state** — when OCR finds no total,
     `ReceiptExtractionScreen` shows an empty or default amount with no message
     that the scan failed and no "try again" step.
     *Why:* the user can save a wrong amount without knowing the scan failed.
     **Medium.**
+   **Partly wrong — corrected:** an unreadable scan already shows a red
+   "We couldn't read much from this photo" banner. A scan that reads a merchant
+   but no total can still pass silently; that part stays open with #28.
 
 31. **Receipt FX has no confirmation** — a USD receipt in a EUR group is
     converted with the cached rate and saved.
     *Why:* an old or failed rate changes the amount the other members owe, with
     no warning. **Medium.**
+   **Not a gap — corrected:** the scan keeps the receipt's own currency and
+   saves no converted value. Conversion happens only when balances are shown;
+   the missing rate label there is a display issue, not a saved amount.
 
 32. **README promises WorkManager background sync** — WorkManager is used only
     for approval actions (`ApprovalActionWorker`); there is no scheduled data
@@ -243,6 +251,8 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
 33. **No attachments or notes with photos on expenses** (roadmap Phase 3).
     *Why:* receipts and screenshots of payments cannot be attached to an
     expense. **Medium.**
+   **Partly fixed:** a scanned receipt now keeps its image with the expense.
+   Attaching a photo to a typed expense is still open.
 
 34. **No in-app Terms or Privacy text** — AboutScreen opens the website.
     *Why:* the app store listing needs an in-app path, and offline users cannot

@@ -86,6 +86,8 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
     }
 
     var currentExtractedReceipt: com.finance.splitup.data.ExtractedReceipt? = null
+    /** Gap #29: path of the scanned image that belongs to the next saved expense. */
+    var currentReceiptImagePath: String? = null
     var targetGroupIdForReceipt: String? = null
     var budgetWarningMessage by mutableStateOf<String?>(null)
     var themeMode by mutableStateOf(

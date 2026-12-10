@@ -628,9 +628,11 @@ fun ReceiptAllocationScreen(
                             description = "Scanned receipt",
                             paidBy = "You",
                             currency = extracted.currency,
-                            lineItems = extracted.lineItems
+                            lineItems = extracted.lineItems,
+                            receiptImagePath = viewModel.currentReceiptImagePath
                         )
                         viewModel.currentExtractedReceipt = null
+                        viewModel.currentReceiptImagePath = null
                         viewModel.targetGroupIdForReceipt = null
                         onExpenseAdded()
                     } else {
@@ -678,9 +680,11 @@ fun ReceiptAllocationScreen(
                                 splitMode = splitModeStr,
                                 memberSplits = memberSplitsMap,
                                 category = selectedCategory,
-                                lineItems = lineItemsWithAssignments
+                                lineItems = lineItemsWithAssignments,
+                                receiptImagePath = viewModel.currentReceiptImagePath
                             )
                             viewModel.currentExtractedReceipt = null
+                            viewModel.currentReceiptImagePath = null
                             viewModel.targetGroupIdForReceipt = null
                             onExpenseAdded()
                         }

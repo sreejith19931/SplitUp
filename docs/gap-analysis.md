@@ -302,6 +302,13 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     anything. **Medium.**
    **Partly fixed:** the hard-coded Windows path is gone; the test
    writes to the app cache. The suite still does not run in CI.
+   **Run on the POCO (10 Dec):** 3 of the 3 `SplitUpUiTest` cases fail before
+   any app code runs with `IllegalStateException: Exception handler was not
+   found via a ServiceLoader` (kotlinx-coroutines-test 1.11 inside the Compose
+   test host). Both APKs contain the provider class and the
+   `META-INF/services` entry, so the look-up fails at runtime, not in our code.
+   `androidTestImplementation(kotlinx.coroutines.android)` is now declared; it
+   did not change the failure. This needs a separate fix.
 
 41. **`release.yml` attaches unsigned artifacts** — when the signing secrets are
     absent, `bundleRelease`/`assembleRelease` build unsigned files and
@@ -343,9 +350,9 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     `MigrationTestHelper` test and no upgrade test against an old database.
     *Why:* a bad migration crashes on launch for existing users, and CI will not
     see it. **Medium.**
-   **Added, not run:** `MigrationTest` upgrades 25 → 26 and checks the group row
-   and the new column. The schemas are wired as androidTest assets. Run with
-   `./gradlew connectedDebugAndroidTest` on a phone.
+   **Fixed and verified on the POCO (10 Dec):** `MigrationTest` upgrades 25 → 26
+   and checks the group row and the new column. It **passes** with
+   `./gradlew connectedDebugAndroidTest`. The schemas are androidTest assets.
 
 47. **No architecture or contribution doc** — README lists the stack, not the
     module layout, the approval model, the tombstone rules or how to run the two
@@ -367,6 +374,22 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
 ---
 
 Total: 48 gaps — 11 high, 25 medium, 12 low.
+
+## Instrumented test run (10 Dec, POCO 25053PC47G)
+
+`./gradlew connectedDebugAndroidTest` with `ANDROID_SERIAL=304018ed`:
+**5 tests, 2 passed, 3 failed.**
+
+- Pass: `MigrationTest#migrate25To26KeepsGroupDataAndAddsOwnerEmail` (#46).
+- Pass: `ExampleInstrumentedTest#useAppContext` (after the assertion accepts
+  the `.debug` applicationId suffix).
+- Fail: `SplitUpUiTest#testNavigationTabs`, `#testAppLaunchAndDashboardNavigation`,
+  `#testRenderCircularNavyPlatinumLogoToPng` (#40) — all three stop in
+  `kotlinx.coroutines.test.TestScopeImpl.registerExceptionCollectorLocked` with
+  `IllegalStateException: Exception handler was not found via a ServiceLoader`.
+  No app code and no assertion runs. The error is unstable because it comes
+  from the ServiceLoader look-up in the test runtime. The tests install the
+  debug build (`com.finance.splitup.debug`); the release build is not touched.
 
 ## Status after the fix work (10 Dec)
 

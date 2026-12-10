@@ -1,6 +1,7 @@
 package com.finance.splitup.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.finance.splitup.ui.components.tourTarget
 import com.finance.splitup.ui.components.TourHighlightArea
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -215,14 +217,20 @@ fun GroupsScreen(
                                             }
                                         }
                                         Spacer(modifier = Modifier.width(16.dp))
-                                        Column {
+                                        Column(modifier = Modifier.weight(1f)) {
                                             Text("Total Net Balance", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                                            // The blue card keeps its own foreground colour: red on blue
+                                            // is unreadable, and a zero balance must not read "+€0.00".
                                             AnimatedAmountText(
-                                                targetAmount = if (totalNetOwed >= 0) totalNetOwed else -totalNetOwed,
+                                                targetAmount = kotlin.math.abs(totalNetOwed),
                                                 currencySymbol = currencySymbol,
-                                                prefix = if (totalNetOwed >= 0) "+" else "-",
+                                                prefix = when {
+                                                    totalNetOwed > 0.01 -> "+"
+                                                    totalNetOwed < -0.01 -> "-"
+                                                    else -> ""
+                                                },
                                                 fontSize = 24.sp,
-                                                color = if (totalNetOwed >= 0.01) EmeraldSuccess else if (totalNetOwed < -0.01) CrimsonDanger else MaterialTheme.colorScheme.onPrimaryContainer
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
                                             )
                                             Text("Across all active shared groups", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
                                         }
@@ -282,8 +290,13 @@ fun GroupsScreen(
                             }
 
                             item {
+                                // The chip row scrolls; the fade marks that more filters
+                                // are off-screen, and the end padding keeps the last chip
+                                // clear of the fade when scrolled to the end.
+                                Box(modifier = Modifier.fillMaxWidth()) {
                                 LazyRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    contentPadding = PaddingValues(start = 2.dp, end = 30.dp)
                                 ) {
                                     item {
                                         FilterChip(
@@ -311,6 +324,19 @@ fun GroupsScreen(
                                             shape = RoundedCornerShape(10.dp)
                                         )
                                     }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .width(28.dp)
+                                        .fillMaxHeight()
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                0f to Color.Transparent,
+                                                1f to MaterialTheme.colorScheme.background
+                                            )
+                                        )
+                                )
                                 }
                             }
 
@@ -463,41 +489,40 @@ fun GroupCard(
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    // One status pill per card. When you owe, tapping the pill opens
+                    // settle up, so a second red "Settle Up" pill is not needed.
                     Surface(
                         shape = RoundedCornerShape(6.dp),
                         color = when {
                             userBalance > 0.01 -> EmeraldSuccess.copy(alpha = 0.15f)
                             userBalance < -0.01 -> CrimsonDanger.copy(alpha = 0.15f)
                             else -> MaterialTheme.colorScheme.surfaceVariant
+                        },
+                        modifier = if (userBalance < -0.01) {
+                            Modifier.clickable(onClick = onClick)
+                        } else {
+                            Modifier
                         }
                     ) {
-                        Text(
-                            text = statusText,
+                        Row(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 11.sp,
-                            color = when {
-                                userBalance > 0.01 -> EmeraldSuccess
-                                userBalance < -0.01 -> CrimsonDanger
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    if (userBalance < -0.01) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = CrimsonDanger,
-                            modifier = Modifier.clickable(onClick = onClick)
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Icon(Icons.Rounded.Payments, contentDescription = null, modifier = Modifier.size(11.dp), tint = Color.White)
-                                Text("Settle Up", style = MaterialTheme.typography.labelSmall, fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                            if (userBalance < -0.01) {
+                                Icon(Icons.Rounded.Payments, contentDescription = null, modifier = Modifier.size(11.dp), tint = CrimsonDanger)
                             }
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 11.sp,
+                                color = when {
+                                    userBalance > 0.01 -> EmeraldSuccess
+                                    userBalance < -0.01 -> CrimsonDanger
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }

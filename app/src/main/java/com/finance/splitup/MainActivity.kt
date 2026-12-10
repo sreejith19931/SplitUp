@@ -260,6 +260,8 @@ fun SplitUpApp(
     var isAppUnlocked by rememberSaveable { mutableStateOf(false) }
     val backStack = rememberNavBackStack(DashboardRoute)
     val currentRoute = backStack.lastOrNull()
+    // Finding #50: Security settings needs to know a guest never signed in.
+    val authState by authViewModel.authState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
 
@@ -901,6 +903,11 @@ fun SplitUpApp(
                     is FindFriendsRoute -> NavEntry(key) {
                         FindFriendsScreen(
                             viewModel = viewModel,
+                            onSignIn = {
+                                backStack.clear()
+                                backStack.add(DashboardRoute)
+                                authViewModel.exitGuestMode()
+                            },
                             onBack = {
                                 if (backStack.size > 1) {
                                     backStack.remove(key)
@@ -933,6 +940,14 @@ fun SplitUpApp(
                     is ReceiptScannerRoute -> NavEntry(key) {
                         ReceiptScannerScreen(
                             viewModel = viewModel,
+                            onBack = {
+                                if (backStack.size > 1) {
+                                    backStack.remove(key)
+                                } else {
+                                    backStack.clear()
+                                    backStack.add(DashboardRoute)
+                                }
+                            },
                             onReceiptExtracted = {
                                 backStack.add(ReceiptExtractionRoute)
                             }
@@ -985,12 +1000,18 @@ fun SplitUpApp(
                             onNavigateToDashboard = {
                                 backStack.clear()
                                 backStack.add(DashboardRoute)
+                            },
+                            onSignIn = {
+                                backStack.clear()
+                                backStack.add(DashboardRoute)
+                                authViewModel.exitGuestMode()
                             }
                         )
                     }
                     is SecuritySettingsRoute -> NavEntry(key) {
                         SecuritySettingsScreen(
                             viewModel = viewModel,
+                            isGuest = authState is com.finance.splitup.viewmodel.AuthState.LocalDemo,
                             onBack = {
                                 if (backStack.size > 1) {
                                     backStack.remove(key)

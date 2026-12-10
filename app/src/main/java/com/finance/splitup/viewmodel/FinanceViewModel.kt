@@ -2324,7 +2324,10 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                 return@launch
             }
 
-            logActivity(groupId, actualPayer, "EXPENSE_ADDED", "Added '$actualTitle' ($symbol${String.format(java.util.Locale.US, "%.2f", amount)})", referenceId = expense.id)
+            // Finding #27: name the person who added the expense, not the payer.
+            val loggedByName = currentUserName
+            val payerNote = if (!actualPayer.equals(loggedByName, ignoreCase = true)) " · paid by $actualPayer" else ""
+            logActivity(groupId, loggedByName, "EXPENSE_ADDED", "Added '$actualTitle' ($symbol${String.format(java.util.Locale.US, "%.2f", amount)})$payerNote", referenceId = expense.id)
 
             val selfName = currentUserName
             val isSelfPayer = actualPayer.equals(selfName, ignoreCase = true) || actualPayer.equals("You", ignoreCase = true)

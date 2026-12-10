@@ -40,6 +40,25 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     private val currentUser: FirebaseUser?
         get() = try { auth?.currentUser } catch (_: Exception) { null }
 
+    // Finding #16: a guest session survives the app being killed. Without this
+    // flag a returning guest landed on the sign-in screen and lost the way back
+    // to their local data.
+    private val prefs by lazy {
+        com.finance.splitup.data.EncryptedPrefs.getPreferences(getApplication(), "splitup_prefs")
+    }
+
+    private fun hasSavedGuestSession(): Boolean = try {
+        prefs.getBoolean("guest_mode", false)
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun rememberGuestSession(saved: Boolean) {
+        try {
+            prefs.edit().putBoolean("guest_mode", saved).apply()
+        } catch (_: Exception) {}
+    }
+
     private fun syncOneSignalUser(user: FirebaseUser?) {
         if (user == null) return
         try {
@@ -64,6 +83,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     AuthState.EmailVerificationPending(user)
                 }
+            } else if (hasSavedGuestSession()) {
+                AuthState.LocalDemo
             } else {
                 AuthState.Unauthenticated
             }
@@ -96,7 +117,19 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     fun enterGuestMode() {
         errorMessage = null
+        rememberGuestSession(true)
         _authState.value = AuthState.LocalDemo
+    }
+
+    /**
+     * Finding #48 / #54: leave guest mode from Settings without deleting the
+     * local data (signOut() clears the database). The local rows stay for a
+     * later sign-in transfer.
+     */
+    fun exitGuestMode() {
+        errorMessage = null
+        rememberGuestSession(false)
+        _authState.value = AuthState.Unauthenticated
     }
 
     fun isValidEmail(email: String): Boolean {
@@ -126,6 +159,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun signInWithGoogleToken(idToken: String) {
+        rememberGuestSession(false)
         val firebaseAuth = auth
         if (firebaseAuth == null) {
             errorMessage = "Firebase is not configured."
@@ -158,6 +192,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun signInWithEmail(email: String, pass: String) {
+        rememberGuestSession(false)
         if (email.isBlank() || pass.isBlank()) {
             errorMessage = "Please fill in all fields"
             return
@@ -204,6 +239,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun signUpWithEmail(email: String, pass: String, displayName: String = "") {
+        rememberGuestSession(false)
         if (email.isBlank() || pass.isBlank()) {
             errorMessage = "Please fill in all fields"
             return
@@ -303,6 +339,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun signInWithCredential(credential: com.google.firebase.auth.AuthCredential) {
+        rememberGuestSession(false)
         val firebaseAuth = auth
         if (firebaseAuth == null) {
             errorMessage = "Firebase is not configured."
@@ -450,6 +487,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun signOut(onComplete: () -> Unit = {}) {
+        rememberGuestSession(false)
         viewModelScope.launch {
             try {
                 val app = getApplication<Application>()

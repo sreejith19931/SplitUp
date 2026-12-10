@@ -19,8 +19,8 @@ android {
         applicationId = "com.finance.splitup"
         minSdk = 26
         targetSdk = 37
-        versionCode = 24
-        versionName = "1.6.3-alpha"
+        versionCode = 25
+        versionName = "1.6.4-alpha"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

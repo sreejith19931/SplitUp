@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.6.4-alpha] - 2026-12-10
+
+### Fixed
+- Lock: no built-in PIN, saved lockout with backoff, "Forgot PIN? Reset app data", screenshots blocked, weak PINs refused.
+- Groups: owner is an account, not a display name; only the owner can delete or remove members; members can leave.
+- Backup: real restore result, merge by age, investments in the file, investment CSV import.
+- Receipts: currency for every offered code; the scanned photo stays with the expense.
+- Sync: merge conflicts are reported, future clocks are clamped, stale data is flagged.
+- Security: "Sign out other devices".
+- Version code 25.
+
 All notable changes to the SplitUp app will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),

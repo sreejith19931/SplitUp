@@ -187,6 +187,21 @@ fun DataManagementScreen(
                         color = if (hasUnsyncedChanges) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                         fontSize = 12.sp
                     )
+                    // Gap #23: stale data must not look the same as fresh data.
+                    val lastSync = remember(isSyncingNow, hasUnsyncedChanges) {
+                        val prefs = com.finance.splitup.data.EncryptedPrefs
+                            .getPreferences(context, "splitup_sync_prefs")
+                        prefs.getLong("last_synced_at", 0L)
+                    }
+                    Text(
+                        text = if (lastSync > 0L) {
+                            "Last sync: " + java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault())
+                                .format(java.util.Date(lastSync))
+                        } else "Never synced on this phone",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp
+                    )
                 }
             }
             // Data Exports & Backup Card

@@ -63,11 +63,15 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
 8. **firestore.rules — `groups/{groupId}` read** — every signed-in user may
    read any group document if they know its id.
    *Why:* the id travels in invite links, QR codes, push payloads and logs; a
-   leaked id exposes names, emails, amounts and handles. **Medium.**
+       leaked id exposes names, emails, amounts and handles. **Medium.**
+   **Still open:** narrowing this check would break invite links for a person who
+   is not yet in `memberEmails`. It needs a decision on how invites are granted.
 
 9. **firestore.rules — `users/{userId}` and `user_lookup`** — any signed-in
    account can read any profile, including payment handles.
-   *Why:* the user list is scrapable by a single throwaway account. **Medium.**
+       *Why:* the user list is scrapable by a single throwaway account. **Medium.**
+   **Still open:** Find Friends needs this read. The fix is a lookup function or
+   a server-side search that returns only the fields a match needs.
 
 10. **FinanceViewModel.kt:1772 `deleteGroup` + GroupDetailScreen.kt:315** —
     "Delete Group" is in the menu for every member and it writes a global
@@ -168,6 +172,8 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     Offline banner, but stale data looks the same as fresh data.
     *Why:* the user cannot tell whether a change reached the other phone, and
     cannot force a retry. **Medium.**
+   **Fixed (this commit):** Data & Backups shows "Last sync: <date, time>" or
+   "Never synced on this phone", next to the existing "Sync Now" button.
 
 24. **Full sweep capped at one per 6 hours** (`CloudSyncManager.kt:832`) — an
     empty delta is treated as done.

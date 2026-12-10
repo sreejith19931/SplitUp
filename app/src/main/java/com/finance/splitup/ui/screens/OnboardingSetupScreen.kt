@@ -117,6 +117,7 @@ fun OnboardingSetupScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .imePadding()
                 .padding(24.dp)
         ) {
             Spacer(modifier = Modifier.height(16.dp))
@@ -127,7 +128,7 @@ fun OnboardingSetupScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(modifier = Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Surface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.primary,
@@ -143,17 +144,15 @@ fun OnboardingSetupScreen(
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     completeOnboarding()
                 }) {
-                    Text("Skip Setup", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = "Skip for now — you can set these in Settings",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                        maxLines = 2
+                    )
                 }
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
-            LinearProgressIndicator(
-                progress = { 1.0f },
-                modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
-                color = com.finance.splitup.ui.theme.AppLogoBlue,
-                trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
-            )
 
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -267,6 +266,11 @@ fun OnboardingSetupScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("2. Set Monthly Category Budgets", style = SplitUpType.RowTitle)
+                        Text(
+                            "These are example amounts. Change them to your own.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
 
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
@@ -491,24 +495,24 @@ fun OnboardingSetupScreen(
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
+            }
 
-                Button(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        completeOnboarding()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 54.dp),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Complete Setup & Get Started", style = SplitUpType.CardTitle)
-                        Icon(Icons.Rounded.RocketLaunch, contentDescription = null, modifier = Modifier.size(18.dp))
-                    }
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Button(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    completeOnboarding()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 54.dp),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Complete Setup & Get Started", style = SplitUpType.CardTitle)
+                    Icon(Icons.Rounded.RocketLaunch, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
-
-                Spacer(modifier = Modifier.height(24.dp))
             }
         }
     }

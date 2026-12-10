@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.util.Log
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -139,7 +140,7 @@ fun AuthScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (isSignUp) "Create Account" else "Welcome to SplitUp", fontWeight = FontWeight.Bold) },
+                title = { Text(if (isSignUp) "Create account" else "Welcome to SplitUp", fontWeight = FontWeight.Bold) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
         }
@@ -180,7 +181,7 @@ fun AuthScreen(
                         )
                     }
                 ) {
-                    Text("Sign In")
+                    Text("Sign in")
                 }
                 SegmentedButton(
                     selected = isSignUp,
@@ -198,7 +199,7 @@ fun AuthScreen(
                         )
                     }
                 ) {
-                    Text("Register")
+                    Text("Create account")
                 }
             }
 
@@ -389,7 +390,7 @@ fun AuthScreen(
                 if (isLoading) {
                     CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.onPrimary)
                 } else {
-                    Text(if (isSignUp) "Sign Up & Verify Email" else "Sign In", style = SplitUpType.CardTitle)
+                    Text(if (isSignUp) "Create account" else "Sign in", style = SplitUpType.CardTitle)
                 }
             }
 
@@ -418,15 +419,12 @@ fun AuthScreen(
                                 val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
                                 authViewModel.signInWithGoogleToken(googleIdTokenCredential.idToken)
                             }
-                        } catch (_: NoCredentialException) {
-                            authViewModel.setCustomError("Google sign-in error: No credentials found. Please ensure you have a Google account signed in on this device.")
+                        } catch (e: NoCredentialException) {
+                            Log.w("AuthScreen", "Google sign-in: no credential available", e)
+                            authViewModel.setCustomError("No Google account found on this phone. Use email instead.")
                         } catch (e: Exception) {
-                            val msg = e.localizedMessage ?: "Sign in failed"
-                            if (msg.contains("No credentials", ignoreCase = true) || msg.contains("not found", ignoreCase = true)) {
-                                authViewModel.setCustomError("Google sign-in error: Credentials not found. If this is a Release APK build, ensure your Release SHA-1 fingerprint is added to Firebase Console.")
-                            } else {
-                                authViewModel.setCustomError("Google sign-in error: $msg")
-                            }
+                            Log.e("AuthScreen", "Google sign-in failed", e)
+                            authViewModel.setCustomError("Google sign-in is not set up for this build. Use email instead.")
                         }
                     }
                 },
@@ -462,6 +460,14 @@ fun AuthScreen(
                 Text("Try SplitUp as Guest", style = SplitUpType.RowTitleMedium)
             }
 
+            Text(
+                text = "No account. Data stays on this phone only.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+
             Spacer(modifier = Modifier.height(12.dp))
 
             TextButton(
@@ -472,7 +478,7 @@ fun AuthScreen(
                 enabled = !isLoading,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(text = if (isSignUp) "Already have an account? Sign In" else "Don't have an account? Sign Up", style = SplitUpType.RowTitle, color = MaterialTheme.colorScheme.primary)
+                Text(text = if (isSignUp) "Already have an account? Sign in" else "New to SplitUp? Create account", style = SplitUpType.RowTitle, color = MaterialTheme.colorScheme.primary)
             }
 
 

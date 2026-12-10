@@ -134,12 +134,10 @@ fun FinanceViewModel.recordSettlementPayment(
         val payload = kotlinx.serialization.json.Json.encodeToString(GroupExpense.serializer(), settlementExpense)
         // The payee must be addressable by a real email, or the request could
         // never be delivered or approved — in that case record it directly.
-        // Positional lookup only when the parallel arrays are aligned.
-        val arraysAligned = group.memberEmails.size == group.members.size + group.pendingMembers.size
-        val idx = group.members.indexOfFirst { it.equals(actualPayee, ignoreCase = true) }
-        val payeeEmail = if (idx >= 0 && arraysAligned) {
-            group.memberEmails.getOrNull(idx)?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
-        } else null
+        // Paired by member name, never by list position: members and
+        // memberEmails differ in length and order (see GroupMemberEmails).
+        val payeeEmail = com.finance.splitup.data.GroupMemberEmails.of(group, actualPayee)
+            .takeIf { it.isNotBlank() }
 
         if (payeeEmail == null) {
             addGroupExpense(

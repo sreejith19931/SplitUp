@@ -2426,13 +2426,10 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         if (paidBy.isBlank()) return false
         if (isUserMatch(paidBy, currentUserName, currentUserEmail)) return true
         // paidBy may hold a display name produced on another device when this
-        // account joined later; resolve via the group's member emails too.
-        // Positional lookup is only safe when the parallel arrays are aligned
-        // (they have historically been written in invite order).
-        val arraysAligned = group.memberEmails.size == group.members.size + group.pendingMembers.size
-        val idx = group.members.indexOfFirst { it.equals(paidBy, ignoreCase = true) }
-        val email = if (idx >= 0 && arraysAligned) group.memberEmails.getOrNull(idx) else null
-        return !email.isNullOrBlank() && isUserMatch(email, currentUserName, currentUserEmail)
+        // account joined later; resolve it through the one name→email pair
+        // (GroupMemberEmails), never by list position.
+        val email = com.finance.splitup.data.GroupMemberEmails.of(group, paidBy)
+        return email.isNotBlank() && isUserMatch(email, currentUserName, currentUserEmail)
     }
 
     fun updateGroupExpense(groupId: String, expense: GroupExpense) {
@@ -2505,14 +2502,20 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             val newMembers = members.ifEmpty { group.members }.distinct()
 
             // The Edit Group dialog rebuilds the member list from free text, so
-            // members may be renamed, reordered or removed. memberEmails is
-            // resolved POSITIONALLY against members everywhere (payer/approver
-            // email resolution), so it must be re-aligned here: carry each
-            // member's email by name match, drop emails of removed members.
-            val alignedEmails = newMembers.map { mName ->
-                val oldIdx = group.members.indexOfFirst { it.equals(mName, ignoreCase = true) }
-                if (oldIdx >= 0) group.memberEmails.getOrNull(oldIdx)?.trim()?.lowercase() ?: "" else ""
+            // members may be renamed, reordered or removed. Emails are paired by
+            // member name (GroupMemberEmails), so their order in the stored list
+            // no longer matters: drop the emails of members this edit removed,
+            // then add the email each kept member pairs with.
+            val removedNames = group.members.filter { old ->
+                newMembers.none { it.equals(old, ignoreCase = true) }
             }
+            val droppedEmails = removedNames
+                .map { com.finance.splitup.data.GroupMemberEmails.of(group, it) }
+                .filter { it.isNotBlank() }
+            val alignedEmails = (
+                group.memberEmails.filterNot { stored -> droppedEmails.any { it.equals(stored, ignoreCase = true) } } +
+                    newMembers.map { com.finance.splitup.data.GroupMemberEmails.of(group, it) }
+                ).filter { it.isNotBlank() }.distinct()
             // pendingMembers are invitees that are not in the members list
             // (the Edit dialog only edits members), so they are left untouched.
 
@@ -2738,19 +2741,15 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         // undeliverable request.
         fun addressable(e: String?) = !e.isNullOrBlank() && e.contains('@')
         val owner = group.createdBy.trim()
-        // 1. Member-email entry recorded for the owner's display-name row.
-        // Only trustworthy when the parallel arrays are aligned — they have
-        // historically been written in invite order (see buildAlignedMemberEmails).
-        val arraysAligned = group.memberEmails.size == group.members.size + group.pendingMembers.size
-        if (arraysAligned) {
-            val idx = group.members.indexOfFirst { it.equals(owner, ignoreCase = true) }
-            if (idx >= 0) {
-                normalize(group.memberEmails.getOrNull(idx))?.takeIf { addressable(it) }?.let { return it }
-            }
-        }
+        // 1. The email paired BY NAME with the owner's member row. Never by list
+        // position: members and memberEmails differ in length and order.
+        normalize(com.finance.splitup.data.GroupMemberEmails.of(group, owner))
+            ?.takeIf { addressable(it) }?.let { return it }
         // 2. createdBy may itself be an email address.
         if (owner.contains('@')) return normalize(owner)
-        // 3. Any other member email (best effort, previous behaviour).
+        // 3. The owner email stored on the group document.
+        normalize(group.ownerEmail)?.takeIf { addressable(it) }?.let { return it }
+        // 4. Any other member email (best effort, previous behaviour).
         normalize(group.memberEmails.find { e -> e.isNotBlank() && !isUserMatch(e, selfName, selfEmail) })
             ?.takeIf { addressable(it) }?.let { return it }
         return null

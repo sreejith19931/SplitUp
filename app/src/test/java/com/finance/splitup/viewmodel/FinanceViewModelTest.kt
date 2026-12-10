@@ -122,17 +122,23 @@ class FinanceViewModelTest {
         assertEquals(listOf("You", "Alice", "Bob"), group.members)
         assertEquals(listOf("you@x.com", "alice@x.com", "bob@x.com"), group.memberEmails)
 
-        // Reorder members via the edit dialog path: emails must follow their
-        // owner BY NAME, not stay positional (old bug: Ben inherited Ava's email).
+        // Reorder members via the edit dialog path: each email must still belong
+        // to its owner BY NAME. The order of the stored list carries no meaning
+        // (see GroupMemberEmails), so the pairing is what gets asserted.
         viewModel.updateGroup(group.id, group.name, group.type, listOf("Bob", "You", "Alice"))
         val reordered = viewModel.groups.value.first { it.id == group.id }
-        assertEquals(listOf("bob@x.com", "you@x.com", "alice@x.com"), reordered.memberEmails)
+        val paired = com.finance.splitup.data.GroupMemberEmails.byMember(reordered)
+        assertEquals("bob@x.com", paired["Bob"])
+        assertEquals("you@x.com", paired["You"])
+        assertEquals("alice@x.com", paired["Alice"])
 
-        // Removing a member drops their email; remaining emails stay aligned.
+        // Removing a member drops their email; the others keep theirs.
         viewModel.updateGroup(reordered.id, reordered.name, reordered.type, listOf("You", "Alice"))
         val shrunk = viewModel.groups.value.first { it.id == group.id }
         assertEquals(listOf("You", "Alice"), shrunk.members)
-        assertEquals(listOf("you@x.com", "alice@x.com"), shrunk.memberEmails)
+        assertFalse(shrunk.memberEmails.contains("bob@x.com"))
+        assertEquals("alice@x.com", com.finance.splitup.data.GroupMemberEmails.of(shrunk, "Alice"))
+        assertEquals("you@x.com", com.finance.splitup.data.GroupMemberEmails.of(shrunk, "You"))
     }
 
     @Test

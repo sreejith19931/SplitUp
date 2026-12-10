@@ -3,6 +3,7 @@ package com.finance.splitup.domain
 import com.finance.splitup.data.Currencies
 import com.finance.splitup.data.ExpenseCategories
 import com.finance.splitup.data.Group
+import com.finance.splitup.data.GroupMemberEmails
 import com.finance.splitup.data.Settlement
 import kotlin.math.abs
 
@@ -13,43 +14,39 @@ data class SettlementResult(
 
 class CalculateGroupSettlementsUseCase {
 
+    /**
+     * The member row that is the signed-in user, resolved in ONE place for every
+     * balance reader: exact display name first, then the email that
+     * [GroupMemberEmails] pairs with a member BY NAME.
+     *
+     * Never resolve this by list position: `members` and `memberEmails` differ
+     * in length and order, so a positional lookup named another member as self
+     * and swallowed their whole balance.
+     */
+    fun canonicalSelfName(
+        group: Group,
+        currentUserName: String = "You",
+        currentUserEmail: String = ""
+    ): String {
+        val nameMatch = if (currentUserName.isNotBlank() && !currentUserName.equals("You", ignoreCase = true)) {
+            group.allMembers.firstOrNull { it.trim().equals(currentUserName.trim(), ignoreCase = true) }
+        } else null
+        val email = currentUserEmail.trim().lowercase()
+        return nameMatch
+            ?: group.allMembers.firstOrNull { member ->
+                email.isNotEmpty() && GroupMemberEmails.of(group, member).equals(email, ignoreCase = true)
+            }
+            ?: group.allMembers.firstOrNull { it.trim().equals("You", ignoreCase = true) }
+            ?: "You"
+    }
+
     fun calculateNetBalances(
         group: Group,
         targetCurrency: String = group.expenses.firstOrNull()?.currency ?: Currencies.EUR,
         currentUserName: String = "You",
         currentUserEmail: String = ""
     ): Map<String, Double> {
-        // Self resolution order (critical — a wrong match here collapses another
-        // member's payments and shares into the current user and corrupts every
-        // balance in the group):
-        //   1. exact display-name match against the members list
-        //   2. member row whose email equals the signed-in email — but ONLY when
-        //      the display-name match found nothing. The members/memberEmails
-        //      parallel arrays have been observed index-misaligned in the wild
-        //      (memberEmails written in a different order than members), which
-        //      made isSelfUser return true for ANOTHER member and silently
-        //      swallow all of their expenses.
-        val selfNameMatch = if (currentUserName.isNotBlank() && !currentUserName.equals("You", ignoreCase = true)) {
-            group.allMembers.firstOrNull { it.trim().equals(currentUserName.trim(), ignoreCase = true) }
-        } else null
-        val canonicalSelf = selfNameMatch
-            ?: group.allMembers.firstOrNull { member ->
-                val mTrim = member.trim()
-                if (currentUserEmail.isNotBlank()) {
-                    val emailLower = currentUserEmail.trim().lowercase()
-                    if (mTrim.equals(emailLower, ignoreCase = true)) return@firstOrNull true
-                    val memberIdx = group.members.indexOfFirst { it.equals(mTrim, ignoreCase = true) }
-                    if (memberIdx >= 0) {
-                        val memberEmail = group.memberEmails.getOrNull(memberIdx)
-                        if (memberEmail != null && memberEmail.equals(currentUserEmail, ignoreCase = true)) {
-                            return@firstOrNull true
-                        }
-                    }
-                }
-                false
-            }
-            ?: group.allMembers.firstOrNull { it.trim().equals("You", ignoreCase = true) }
-            ?: "You"
+        val canonicalSelf = canonicalSelfName(group, currentUserName, currentUserEmail)
 
         fun isSelfUser(n: String): Boolean {
             val trimmed = n.trim()

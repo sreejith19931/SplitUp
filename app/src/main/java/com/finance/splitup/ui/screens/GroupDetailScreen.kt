@@ -565,12 +565,7 @@ fun GroupDetailContent(
                                 isCreator -> "$member (Creator)"
                                 else -> member
                             }
-                            val memberEmail = group.memberEmails.find { email ->
-                                val emailLower = email.lowercase().trim()
-                                val prefix = emailLower.substringBefore("@").replace(".", "")
-                                val nameClean = member.lowercase().replace(" ", "").replace(".", "")
-                                emailLower == nameClean || prefix == nameClean
-                            } ?: if (group.memberEmails.size == group.members.size + group.pendingMembers.size) group.memberEmails.getOrNull(index) ?: "" else group.memberEmails.getOrNull(index) ?: ""
+                            val memberEmail = com.finance.splitup.data.GroupMemberEmails.of(group, member)
 
                             AssistChip(
                                 onClick = {
@@ -601,12 +596,7 @@ fun GroupDetailContent(
                             )
                         }
                         group.pendingMembers.forEachIndexed { index, member ->
-                            val pendingEmail = group.memberEmails.find { email ->
-                                val emailLower = email.lowercase().trim()
-                                val prefix = emailLower.substringBefore("@").replace(".", "")
-                                val nameClean = member.lowercase().replace(" ", "").replace(".", "")
-                                emailLower == nameClean || prefix == nameClean
-                            } ?: if (group.memberEmails.size == group.members.size + group.pendingMembers.size) group.memberEmails.getOrNull(group.members.size + index) ?: "" else ""
+                            val pendingEmail = com.finance.splitup.data.GroupMemberEmails.of(group, member)
 
                             AssistChip(
                                 onClick = {

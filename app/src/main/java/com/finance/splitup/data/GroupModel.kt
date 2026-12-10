@@ -115,13 +115,64 @@ object GroupOwnership {
         if (createdBy.isNotBlank() && !looksLikeUserId(createdBy)) return createdBy
 
         if (ownerEmail.isNotBlank()) {
-            val index = group.memberEmails.indexOfFirst { it.trim().equals(ownerEmail, ignoreCase = true) }
-            val memberName = if (index >= 0) group.members.getOrNull(index) else null
+            val memberName = group.allMembers.firstOrNull {
+                GroupMemberEmails.of(group, it).equals(ownerEmail, ignoreCase = true)
+            }
             if (!memberName.isNullOrBlank() && !looksLikeUserId(memberName)) return memberName
             return ownerEmail.substringBefore("@")
         }
         return null
     }
+}
+
+/**
+ * The one place that pairs a member name with an email address.
+ *
+ * A group stores two separate lists: `members` (grows in join order) and
+ * `memberEmails` (grows in invite order). They differ in length and in order,
+ * so `memberEmails[members.indexOf(name)]` hands back ANOTHER member's address.
+ * That mis-pairing decided "is this me?" and moved one member's whole balance
+ * onto another member, and it changed again every time a list grew.
+ *
+ * The pairing here uses the name only, never a position:
+ *  - a member row that is an email address is its own email;
+ *  - otherwise the ONE email whose part before "@" equals the name (spaces,
+ *    dots, underscores and dashes ignored) is that member's email;
+ *  - when no email matches, or more than one could, the answer is "" — the
+ *    caller must treat that as "cannot tell", not as a guess.
+ */
+object GroupMemberEmails {
+
+    private fun clean(value: String): String =
+        value.trim().lowercase().replace(" ", "").replace(".", "").replace("_", "").replace("-", "")
+
+    fun of(group: Group, member: String): String {
+        val name = member.trim()
+        if (name.isEmpty()) return ""
+        if (name.contains('@')) return name.lowercase()
+        val key = clean(name)
+        if (key.isEmpty()) return ""
+
+        val emails = group.memberEmails.map { it.trim().lowercase() }
+            .filter { it.contains('@') }
+            .distinct()
+
+        val exact = emails.filter { clean(it.substringBefore('@')) == key }
+        if (exact.size == 1) return exact.first()
+        if (exact.size > 1) return ""
+
+        // Display names are often longer than the address ("Akshay Narayan
+        // Sivasubramanian" vs akshaynarayan@): accept a one-way prefix, but only
+        // when exactly one email can be the answer.
+        val partial = emails.filter { email ->
+            val local = clean(email.substringBefore('@'))
+            local.length >= 4 && (local.startsWith(key) || key.startsWith(local))
+        }
+        return if (partial.size == 1) partial.first() else ""
+    }
+
+    /** Every member of [group] paired with its email ("" when unknown). */
+    fun byMember(group: Group): Map<String, String> = group.allMembers.associateWith { of(group, it) }
 }
 
 /** Firebase user ids are 20 or more characters, with no space and no "@". */

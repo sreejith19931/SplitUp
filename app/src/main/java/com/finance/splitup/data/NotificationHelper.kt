@@ -20,6 +20,13 @@ import com.finance.splitup.R
  * mirrored as constants in FinanceViewModel's companion for compatibility.
  */
 object NotificationHelper {
+    // QA defect #6: one group event used to post the same text 3 times because
+    // several paths (client notify, sync merge, push) saw the same change.
+    // Identical content inside a short window is dropped, and the id is derived
+    // from the content so a repeat replaces the shade entry instead of stacking.
+    private val recentPosts = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private const val DEDUPE_WINDOW_MS = 20_000L
+
     const val CHANNEL_GROUP_ACTIVITY = "splitup_group_activity"
     const val CHANNEL_FINANCIAL_ALERTS = "splitup_financial_alerts"
     const val CHANNEL_RECURRING_BILLS = "splitup_recurring_bills"
@@ -148,7 +155,16 @@ object NotificationHelper {
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setDefaults(NotificationCompat.DEFAULT_ALL)
 
-            val notificationId = System.currentTimeMillis().toInt() + (0..1000).random()
+            val dedupeKey = "$channelId|$title|$message|${requestId.orEmpty()}"
+            val now = System.currentTimeMillis()
+            if (recentPosts.size > 64) {
+                recentPosts.entries.removeAll { now - it.value > DEDUPE_WINDOW_MS }
+            }
+            val lastPost = recentPosts[dedupeKey]
+            if (lastPost != null && now - lastPost < DEDUPE_WINDOW_MS) return
+            recentPosts[dedupeKey] = now
+
+            val notificationId = dedupeKey.hashCode() and 0x7FFFFFFF
 
             if ((channelId == CHANNEL_GROUP_ACTIVITY || title.contains("Approval Needed", ignoreCase = true)) && !requestId.isNullOrBlank()) {
                 val approveIntent = Intent(context, NotificationActionReceiver::class.java).apply {

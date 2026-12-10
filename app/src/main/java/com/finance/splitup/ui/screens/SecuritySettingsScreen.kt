@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import androidx.biometric.BiometricManager
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +44,7 @@ fun SecuritySettingsScreen(
     var confirmPinInput by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf<String?>(null) }
     var pendingBiometricEnable by remember { mutableStateOf(false) }
+    var pinOnlyEnable by remember { mutableStateOf(false) }
     var showNotificationDisclosure by remember { mutableStateOf(false) }
     var detectionMode by remember {
         mutableStateOf(PaymentNotificationListenerService.getDetectionMode(context))
@@ -116,6 +118,7 @@ fun SecuritySettingsScreen(
                                                     super.onAuthenticationSucceeded(result)
                                                     UiMessage.show("Biometric verified! Now set your fallback PIN.")
                                                     pendingBiometricEnable = true
+                                                    pinOnlyEnable = false
                                                     newPinInput = ""
                                                     showPinDialog = true
                                                 }
@@ -132,9 +135,19 @@ fun SecuritySettingsScreen(
                                             .build()
                                         biometricPrompt.authenticate(promptInfo)
                                     } else {
-                                        pendingBiometricEnable = true
-                                        newPinInput = ""
-                                        showPinDialog = true
+                                        // No host FragmentActivity: do not arm the lock silently.
+                                        // Arm it only through a PIN the user sets here.
+                                        val canUseBiometrics = BiometricManager.from(context).canAuthenticate(
+                                            BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                                        ) == BiometricManager.BIOMETRIC_SUCCESS
+                                        if (canUseBiometrics) {
+                                            UiMessage.show("Biometric check unavailable. Use PIN only.")
+                                        } else {
+                                            pendingBiometricEnable = true
+                                            pinOnlyEnable = true
+                                            newPinInput = ""
+                                            showPinDialog = true
+                                        }
                                     }
                                 } else {
                                     viewModel.toggleBiometricLock(false)
@@ -142,6 +155,20 @@ fun SecuritySettingsScreen(
                                 }
                             }
                         )
+                    }
+
+                    if (!viewModel.isBiometricLockEnabled) {
+                        TextButton(
+                            onClick = {
+                                pendingBiometricEnable = true
+                                pinOnlyEnable = true
+                                newPinInput = ""
+                                showPinDialog = true
+                            },
+                            contentPadding = PaddingValues(0.dp)
+                        ) {
+                            Text("Enable with PIN only", fontSize = 12.sp)
+                        }
                     }
 
                     if (viewModel.isBiometricLockEnabled) {
@@ -288,10 +315,14 @@ fun SecuritySettingsScreen(
                 confirmPinInput = ""
                 pinError = null
             },
-            title = { Text(if (pendingBiometricEnable) "Set Fallback PIN to Enable Biometrics" else "Set 4-Digit Security PIN", fontWeight = FontWeight.Bold) },
+            title = { Text(if (pinOnlyEnable) "Set Security PIN" else if (pendingBiometricEnable) "Set Fallback PIN to Enable Biometrics" else "Set 4-Digit Security PIN", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(if (pendingBiometricEnable) "Please enter and confirm a 4-digit numeric PIN as a fallback unlock method before biometric lock is activated:" else "Please enter and confirm a 4-digit numeric PIN for fallback unlocking:")
+                    Text(
+                        if (pinOnlyEnable) "This PIN protects the app on launch. Enter and confirm a 4-digit numeric PIN to activate the lock:"
+                        else if (pendingBiometricEnable) "Please enter and confirm a 4-digit numeric PIN as a fallback unlock method before biometric lock is activated:"
+                        else "Please enter and confirm a 4-digit numeric PIN for fallback unlocking:"
+                    )
                     OutlinedTextField(
                         value = newPinInput,
                         onValueChange = { if (it.length <= 4 && it.all { char -> char.isDigit() }) newPinInput = it },
@@ -330,7 +361,12 @@ fun SecuritySettingsScreen(
                                 if (pendingBiometricEnable) {
                                     viewModel.toggleBiometricLock(true)
                                     pendingBiometricEnable = false
-                                    UiMessage.show("Biometric lock & fallback PIN activated successfully!")
+                                    val pinOnly = pinOnlyEnable
+                                    pinOnlyEnable = false
+                                    UiMessage.show(
+                                        if (pinOnly) "Security PIN activated. The app locks on launch."
+                                        else "Biometric lock & fallback PIN activated successfully!"
+                                    )
                                 } else {
                                     UiMessage.show("Security PIN updated & hashed successfully!")
                                 }

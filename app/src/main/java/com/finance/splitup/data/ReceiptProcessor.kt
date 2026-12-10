@@ -360,7 +360,7 @@ object ReceiptProcessor {
         val discountKeywords = setOf("RABATT", "DISCOUNT", "RABAT", "RAB", "REDUKTION", "SAVINGS", "GUTSCHEIN", "COUPON", "APP PREIS", "OFF", "NACHLASS", "PROMO", "PROMOTIONAL", "SPECIAL", "OFFER", "REBATE", "CREDIT", "REDUCTION", "SCONTO", "DESCUENTO", "KORTING", "SPAREN", "AKTION", "ANGEBOT", "ERMÄSSIGUNG", "MEMBER PRICE", "GUTSCHRIFT", "STORNO", "ANRECHNUNG")
         val companySuffixes = setOf("GMBH", "AG", "E.K.", "INC", "LLC", "LTD", "CORP", "CO", "HANDELS", "SUPERMARKET", "MARKET")
         val addressTerms = setOf("STREET", "ST", "AVENUE", "AVE", "ROAD", "RD", "BOULEVARD", "BLVD", "DRIVE", "DR", "LANE", "LN", "WAY", "SUITE", "STE", "UNIT", "FLOOR", "FL", "HIGHWAY", "HWY", "PARKWAY", "PKWY", "BOX", "ZIP", "POSTAL", "CITY", "STATE")
-        val nonMerchantTerms = setOf("TABLE", "GUEST", "SERVER", "RECEIPT", "INVOICE", "CHECK", "DATE", "TIME", "REGISTER", "TERMINAL", "CASHIER", "WELCOME", "TICKET", "ORDER", "CASH", "CARD", "STORE", "BRANCH", "SHOP", "LOCATION", "MANAGER", "TEL", "PHONE", "FAX", "MOBILE", "WWW", "HTTP", "HTTPS", "COM", "ORG", "NET", "THANK", "THANKS", "VISIT", "CUSTOMER", "DUPLICATE", "ORIGINAL")
+        val nonMerchantTerms = setOf("TABLE", "GUEST", "SERVER", "RECEIPT", "INVOICE", "CHECK", "DATE", "TIME", "REGISTER", "TERMINAL", "CASHIER", "WELCOME", "TICKET", "ORDER", "CASH", "CARD", "STORE", "BRANCH", "SHOP", "LOCATION", "MANAGER", "TEL", "PHONE", "FAX", "MOBILE", "WWW", "HTTP", "HTTPS", "COM", "ORG", "NET", "THANK", "THANKS", "VISIT", "CUSTOMER", "DUPLICATE", "ORIGINAL", "DATUM", "UHRZEIT", "BEDIENER", "KASSE", "KUNDE", "KUNDENNUMMER", "BELEG", "BON", "FILIALE", "RÜCKGELD", "RUECKGELD", "GEGEBEN", "MEHRWERTSTEUER", "NETTO", "BRUTTO", "SUMME", "GESAMT", "STEUERNUMMER", "GEBEN")
 
         val priceRegex = Regex("""([€$£₹]?\s*-?\s*\d+[.,]\d{1,2}\s*-?|[€$£₹]?\s*\(\s*\d+[.,]\d{1,2}\s*\))""")
 
@@ -582,6 +582,14 @@ object ReceiptProcessor {
             }
             val line = lines[i]
             val upperLine = line.uppercase()
+            // QA defect #25: date and time lines were parsed as items because the
+            // date "18.11.2026" looks like a price. Skip any line that carries a
+            // date or a clock time.
+            if (Regex("""\d{1,2}[./]\d{1,2}[./]\d{2,4}""").containsMatchIn(line) ||
+                Regex("""\b\d{1,2}:\d{2}\b""").containsMatchIn(line)
+            ) {
+                continue
+            }
             val matches = priceRegex.findAll(line).toList()
 
             var itemName = ""
@@ -625,9 +633,15 @@ object ReceiptProcessor {
                 val wordsInUpperLine = upperLine.split(Regex("""\s+""")).map { it.replace(Regex("""[^A-Z0-9]"""), "") }.filter { it.isNotBlank() }
                 val isSubtotal = subtotalKeywords.any { wordsInUpperLine.contains(it) || upperLine.contains("SUB TOTAL") || upperLine.contains("SUB-TOTAL") }
                 val isTotalLine = !isSubtotal && totalKeywords.any { wordsInUpperLine.contains(it) || upperLine.contains("GRAND TOTAL") || upperLine.contains("AMOUNT DUE") }
-                val isTaxLine = taxBreakdownKeywords.any { wordsInUpperLine.contains(it) }
-                val isTipLine = tipKeywords.any { wordsInUpperLine.contains(it) }
-                val isPaymentLine = paymentKeywords.any { wordsInUpperLine.contains(it) || upperLine.contains("APPLE PAY") || upperLine.contains("GOOGLE PAY") }
+                // QA defect #25: word equality missed "CARD(AMEX)" (one token) and
+                // the German "7,00 % B" tax line. Match with word boundaries and
+                // treat a percentage line as a tax line.
+                fun hasWord(text: String, word: String) =
+                    Regex("""\b""" + Regex.escape(word) + """\b""", RegexOption.IGNORE_CASE).containsMatchIn(text)
+                val isTaxLine = taxBreakdownKeywords.any { hasWord(upperLine, it) } ||
+                    Regex("""\d+[.,]?\d*\s*%""").containsMatchIn(upperLine)
+                val isTipLine = tipKeywords.any { hasWord(upperLine, it) }
+                val isPaymentLine = paymentKeywords.any { hasWord(upperLine, it) || upperLine.contains("APPLE PAY") || upperLine.contains("GOOGLE PAY") }
 
                 val nameWithoutCode = codeKeywords.fold(itemName) { acc, kw ->
                     acc.replace(Regex("""\b""" + Regex.escape(kw) + """\b""", RegexOption.IGNORE_CASE), "")
@@ -638,7 +652,10 @@ object ReceiptProcessor {
                 val followsTotalLabel = i > 0 && totalKeywords.any { lines[i - 1].uppercase().contains(it) }
 
                 val isPureNumberOrCode = itemName.matches(Regex("""^[\d\s\-_.:/#]+$"""))
-                if (!isSubtotal && !isTotalLine && !isTaxLine && !isTipLine && !isPaymentLine && !isCodeLine && !isAddressOrSystem && !followsTotalLabel && !isPureNumberOrCode) {
+                // QA defect #25: a row whose "name" holds only a price column
+                // ("6,99 1 0,21 B") is not a product. Require two letters.
+                val hasProductName = itemName.count { it.isLetter() } >= 2
+                if (!isSubtotal && !isTotalLine && !isTaxLine && !isTipLine && !isPaymentLine && !isCodeLine && !isAddressOrSystem && !followsTotalLabel && !isPureNumberOrCode && hasProductName) {
                     if (items.none { it.name.equals(itemName, ignoreCase = true) && kotlin.math.abs(it.price - itemPrice) < 0.01 }) {
                         items.add(ReceiptLineItem(name = itemName, price = itemPrice))
                     }

@@ -334,16 +334,23 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             val currentGroups = groups.value
             for (group in currentGroups) {
                 val needsMemberUpdate = group.members.any { it.equals(oldName, ignoreCase = true) }
-                val needsCreatorUpdate = group.createdBy.equals(oldName, ignoreCase = true)
+                // QA defect #2: a rename used to rewrite createdBy on every group whose
+                // creator name matched, including groups created by the other account when
+                // both accounts share a display name. Only touch createdBy when this is a
+                // single-account group, i.e. every stored member email is mine.
+                val myEmail = try {
+                    com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.email?.lowercase()
+                } catch (_: Exception) { null }
+                val needsCreatorUpdate = shouldRenameGroupCreator(group.createdBy, oldName, group.memberEmails, myEmail)
                 val needsExpenseUpdate = group.expenses.any { 
                     it.paidBy.equals(oldName, ignoreCase = true) || 
                     it.splitAmong.any { s -> s.equals(oldName, ignoreCase = true) } ||
                     it.memberSplits.keys.any { k -> k.equals(oldName, ignoreCase = true) }
                 }
 
-                if (needsMemberUpdate || needsCreatorUpdate || needsExpenseUpdate) {
+                if (needsMemberUpdate || needsExpenseUpdate || needsCreatorUpdate) {
                     val updatedMembers = group.members.map { if (it.equals(oldName, ignoreCase = true)) newName else it }
-                    val updatedCreator = if (group.createdBy.equals(oldName, ignoreCase = true)) newName else group.createdBy
+                    val updatedCreator = if (needsCreatorUpdate) newName else group.createdBy
                     val updatedExpenses = group.expenses.map { exp ->
                         val updatedPaidBy = if (exp.paidBy.equals(oldName, ignoreCase = true)) newName else exp.paidBy
                         val updatedSplitAmong = exp.splitAmong.map { if (it.equals(oldName, ignoreCase = true)) newName else it }
@@ -1107,7 +1114,25 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                                     if (!isUserMemberOrPending && !stillLinkedByUid && repository != null) {
                                         repository.deleteGroup(group.id)
                                     } else if (repository != null) {
-                                        repository.insertGroup(updatedGroup)
+                                        // QA defect #19: mirroring a cloud copy is not a
+                                        // local change. Marking it dirty here flipped the
+                                        // badge back to "Unsynced changes pending" after
+                                        // every quiet sync. Only uid/email repairs need a
+                                        // push.
+                                        if (needsUidUpdate || needsEmailUpdate) {
+                                            repository.insertGroup(updatedGroup)
+                                        } else {
+                                            repository.insertGroupClean(updatedGroup)
+                                        }
+                                        // QA defect #5, live path: when the owner decides on
+                                        // another device, the decision reaches this device with
+                                        // the group update. Reconcile my own requests here so
+                                        // the "awaiting approval" badge clears without a restart.
+                                        if (pendingApprovalRequests.value.any { it.groupId == updatedGroup.id }) {
+                                            viewModelScope.launch {
+                                                reconcileMyDecidedRequestsInGroup(updatedGroup.id)
+                                            }
+                                        }
                                     } else {
                                         _groupsFallback.update { current ->
                                             if (isUserMemberOrPending) {
@@ -1635,6 +1660,19 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         return false
     }
 
+    /**
+     * Membership check for joining a group. When the group stores member
+     * emails, the email decides: display names are not unique (two accounts
+     * can share a name), so a name match must never make a different account
+     * look like an existing member.
+     */
+    fun isAlreadyMemberOfGroup(group: Group, selfName: String, selfEmail: String): Boolean {
+        val email = selfEmail.trim().lowercase()
+        val emails = group.memberEmails.map { it.trim().lowercase() }.filter { it.isNotBlank() }
+        if (emails.isNotEmpty() && email.isNotBlank()) return emails.contains(email)
+        return group.members.any { isUserMatch(it, selfName, selfEmail) }
+    }
+
     fun isMemberMatch(memberInGroup: String, targetName: String, targetEmail: String): Boolean {
         if (memberInGroup.isBlank()) return false
         val mLower = memberInGroup.lowercase().trim()
@@ -2044,7 +2082,8 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                         val currentEmail = userAuth?.email?.lowercase() ?: ""
                         val currentUid = userAuth?.uid ?: ""
 
-                        val updatedMembers = if (group.members.any { isUserMatch(it, currentUserName, currentEmail) }) group.members else group.members + currentUserName
+                        val alreadyMember = isAlreadyMemberOfGroup(group, currentUserName, currentEmail)
+                        val updatedMembers = if (alreadyMember) group.members else group.members + currentUserName
                         val updatedPending = group.pendingMembers.filter { !isUserMatch(it, currentUserName, currentEmail) }
                         val updatedUids = if (currentUid.isNotBlank() && !group.memberUids.contains(currentUid)) group.memberUids + currentUid else group.memberUids
                         val updatedEmails = if (currentEmail.isNotBlank() && !group.memberEmails.map { it.lowercase() }.contains(currentEmail)) group.memberEmails + currentEmail else group.memberEmails
@@ -2055,7 +2094,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                         val wasAlreadyMember = updatedMembers.size == group.members.size &&
                             updatedUids.size == group.memberUids.size &&
                             updatedEmails.size == group.memberEmails.size &&
-                            group.members.any { isUserMatch(it, currentUserName, currentEmail) }
+                            alreadyMember
 
                         // Transactional member append: two people joining at the same
                         // moment previously raced on a whole-document read-modify-write
@@ -2066,7 +2105,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                                 val snap = txn.get(db.collection("groups").document(groupId))
                                 if (!snap.exists()) throw IllegalStateException("Group no longer exists")
                                 val cloud = snap.toObject(Group::class.java)?.withDocumentId(groupId) ?: group
-                                val tMembers = if (cloud.members.any { isUserMatch(it, currentUserName, currentEmail) }) cloud.members else cloud.members + currentUserName
+                                val tMembers = if (isAlreadyMemberOfGroup(cloud, currentUserName, currentEmail)) cloud.members else cloud.members + currentUserName
                                 val tPending = cloud.pendingMembers.filter { !isUserMatch(it, currentUserName, currentEmail) }
                                 val tUids = if (currentUid.isNotBlank() && !cloud.memberUids.contains(currentUid)) cloud.memberUids + currentUid else cloud.memberUids
                                 val tEmails = if (currentEmail.isNotBlank() && !cloud.memberEmails.map { it.lowercase() }.contains(currentEmail)) cloud.memberEmails + currentEmail else cloud.memberEmails
@@ -2114,7 +2153,11 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         memberSplits: Map<String, Double> = emptyMap(),
         category: String = ExpenseCategories.OTHER,
         receiptImagePath: String? = null,
-        lineItems: List<com.finance.splitup.data.ReceiptLineItem> = emptyList()
+        lineItems: List<com.finance.splitup.data.ReceiptLineItem> = emptyList(),
+        // Settlements confirmed by the payee are applied directly: the payee
+        // is the one receiving the money, so the add-approval gate must not
+        // turn a confirmed settlement into a new pending request.
+        skipApproval: Boolean = false
     ) {
         viewModelScope.launch {
             if (!verifyGroupActiveOrPurge(groupId)) return@launch
@@ -2147,7 +2190,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             // require the owner's approval — an ADD that changes everyone's
             // balances must not slip through unapproved. Self-paid adds (the
             // common case) stay friction-free, mirroring isPayerSelf on edits.
-            val requiresApproval = group.requireApproval &&
+            val requiresApproval = !skipApproval && group.requireApproval &&
                     !isGroupOwner(group) && !isPayerSelf(actualPayer, group)
             val ownerEmail = if (requiresApproval) {
                 resolveOwnerEmail(group, currentUserName, currentUserEmail)
@@ -2178,13 +2221,10 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                         "$actualPayer recorded settlement of $symbol${String.format(java.util.Locale.US, "%.2f", amount)} in '${group.name}'",
                         CHANNEL_GROUP_ACTIVITY
                     )
-                } else {
-                    postSystemNotification(
-                        "New Group Expense Logged 💰",
-                        "$actualPayer added '$actualTitle' ($symbol${String.format(java.util.Locale.US, "%.2f", amount)}) in '${group.name}'",
-                        CHANNEL_GROUP_ACTIVITY
-                    )
                 }
+                // QA defect #6: no second local post here. The sync merge already
+                // posts "New Group Expense Logged" for a new expense paid by the
+                // other person, and posting again produced 3 shade entries per event.
             }
 
             val currentSpending = getSpendingForCategory(category)
@@ -2566,6 +2606,26 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         realtimeEmailGroupListenerRegistration?.remove()
         realtimeEmailGroupListenerRegistration = null
     }
+}
+
+/**
+ * QA defect #2: a display-name change may rewrite `createdBy` only for a group
+ * that holds no other account - every stored member email is mine. A shared
+ * group's creator can be the other person, especially when both accounts share
+ * a display name.
+ */
+internal fun shouldRenameGroupCreator(
+    createdBy: String,
+    oldName: String,
+    memberEmails: List<String>,
+    myEmail: String?
+): Boolean {
+    if (createdBy.isBlank() || oldName.isBlank()) return false
+    if (!createdBy.equals(oldName, ignoreCase = true)) return false
+    val me = myEmail?.lowercase()?.trim().orEmpty()
+    if (me.isBlank()) return false
+    val emails = memberEmails.map { it.lowercase().trim() }.filter { it.isNotBlank() }.distinct()
+    return emails.isNotEmpty() && emails.all { it == me }
 }
 
 @Serializable

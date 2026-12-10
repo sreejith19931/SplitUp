@@ -33,4 +33,22 @@ class CsvExportImporterTest {
         assertEquals(12.5, normal.amount, 0.001)
         assertEquals(ExpenseCategories.FOOD, normal.category)
     }
+
+    @Test
+    fun `group export csv round-trips instead of importing zero rows`() {
+        val csv = """
+            ID,Group,Title,Amount,PaidBy,Date,SplitAmong,Currency,Category
+            id1,QA 10 Dec Group,QA 10 Dec Exported,12.50,You,2026-12-10,"A; B",EUR,Shopping
+        """.trimIndent()
+
+        val parsed = CsvExportImporter.parseExpensesFromCsv(csv)
+
+        assertEquals(1, parsed.size)
+        val row = parsed[0]
+        assertEquals("QA 10 Dec Exported", row.title)
+        assertEquals(12.5, row.amount, 0.001)
+        assertEquals("Shopping", row.category)
+        assertEquals("You", row.paidBy)
+        assertEquals("EUR", row.currency)
+    }
 }

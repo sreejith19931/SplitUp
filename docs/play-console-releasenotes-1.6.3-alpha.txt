@@ -1,10 +1,8 @@
-Bug fixes and smarter approvals:
+Group recovery fix — your groups are safe:
 
-• Non-owner expense adds now need group-owner approval (self-paid stays instant)
-• Fixed: PayPal/Venmo/Revolut roundtrips no longer re-lock the app
-• Fixed: group edits can no longer be lost or overwritten by syncing
-• Fixed: already-handled approvals no longer show as pending
-• Portal payments recorded only after your explicit confirmation
-• First-name greeting; less background sync data
+• Fixed: a "deleted" mark on one phone could delete a shared group for everyone
+• Fixed: a group could copy itself on every sync and fill your list with copies
+• Saturday Plan is restored for all members
+• Each synced group now keeps its real id, so copies cannot come back
 
-Testers: try the new expense-add approval flow in a shared group!
+Please check your groups and report anything unusual to us.

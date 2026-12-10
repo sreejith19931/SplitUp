@@ -18,6 +18,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
@@ -62,6 +66,8 @@ fun AddGroupExpenseScreen(
     var splitMode by remember { mutableStateOf(existingExpense?.splitMode ?: "EQUAL") } // "EQUAL" or "CUSTOM"
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
+    // QA #11: a tap inside the Amount box must move focus there.
+    val amountFocusRequester = remember { FocusRequester() }
 
     val currencySymbol = Currencies.getSymbol(selectedCurrency)
 
@@ -251,7 +257,19 @@ fun AddGroupExpenseScreen(
                         errorMessage = null
                     },
                     label = { Text("Amount ($currencySymbol)") },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(amountFocusRequester)
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    if (event.type == PointerEventType.Press) {
+                                        amountFocusRequester.requestFocus()
+                                    }
+                                }
+                            }
+                        },
                     shape = RoundedCornerShape(12.dp),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

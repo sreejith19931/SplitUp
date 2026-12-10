@@ -221,10 +221,13 @@ fun ReceiptExtractionScreen(
                     val parsedTax = taxAmount.parseAmount()
                     val parsedTip = tipAmount.parseAmount()
                     val itemsSum = lineItems.sumOf { (itemPriceStrings[it.id] ?: formatInputNumber(it.price)).parseAmount() }
-                    val baseSum = if (parsedNetto > 0.0) parsedNetto else itemsSum
-                    val expectedTotal = baseSum + parsedTax + parsedTip
+                    // QA defect #24: the item prices are the source of truth. Using the
+                    // net amount here made "Match Total" write the net value into the
+                    // total and then report a match against it while the items summed
+                    // to a different number.
+                    val expectedTotal = if (itemsSum > 0.0) itemsSum + parsedTax + parsedTip else parsedNetto + parsedTax + parsedTip
                     val diff = kotlin.math.abs(parsedTotal - expectedTotal)
-                    val isTotalMatched = diff <= 0.01
+                    val isTotalMatched = parsedTotal > 0.0 && expectedTotal > 0.0 && diff <= 0.01
 
                     Surface(
                         shape = RoundedCornerShape(14.dp),

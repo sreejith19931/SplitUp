@@ -5,9 +5,22 @@ All notable changes to the SplitUp app will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.spec/v1.0.0.html).
 
+## [Unreleased] - 2026-12-10 (two-device QA fixes)
+
+### Fixed
+- **Two accounts with the same display name could not share a group:** membership was decided by display name, so the second account was shown as "Already in Group" and an invite link made it look like the creator. Membership now uses `memberEmails` when the group stores emails, and falls back to names only for groups without emails (`isAlreadyMemberOfGroup`, Add Member dialog).
+- **A settlement confirmed by the payee was reported as recorded but queued as a new expense approval:** the direct-record path now skips the add-approval gate (`skipApproval`), so the dialog and the result agree.
+- **Dashboard cash-flow chip used all-time data** while the card used the selected range; the chip now follows the range.
+- **"Owe: -€0.00"** no longer prints a minus sign for a zero balance.
+- **A cleared category limit still raised "budget exceeded"** (a stored `0.0` limit counted as exceeded at €0 spent): the dashboard chip and the notification-hub budget items now require `limit > 0`. Found on the iQOO after clearing the Groceries limit.
+- **The group CSV export could not be re-imported:** the importer read fixed positions (`Title` at 2, `Amount` at 3) while the group export writes `ID,Group,Title,Amount,…`, so a re-import fell into the "No expense rows found" path. Columns are now resolved by header name when a header is present; personal files keep the positional fallback (`group export csv round-trips` test).
+- **"Cloud sync completed" was shown while dirty rows remained:** Data Management forced the unsynced badge to false after a sync instead of re-reading the dirty flags, so the badge said synced and the sign-out dialog still warned about unsynced changes. The badge is recomputed from the database after every sync.
+
 ## [Unreleased] - 2026-12-09 (group-loss hotfix)
 
 ### Fixed
+- **A local delete mark deleted the shared group document:** `handleSnapshotUpdates` called `doc.reference.delete()` when the group id was in the phone-side tombstone set, so every restored copy of Saturday Plan was gone within ~10 s of app start. A local mark now only cleans local data; it is cleared when the cloud doc still exists and lists the account, and `verifyGroupActiveOrPurge` no longer purges on a local mark alone.
+- **A synced group could copy itself:** a cloud group doc with no `id` field deserialized with a fresh random id (the `Group.id` default), so each pull looked like a new group, was stored and pushed back — Saturday Plan reached more than 40 cloud copies. Every cloud group read now takes the id from the document path (`Group.withDocumentId`); the group document also stores its `id`.
 - **A transient network error could permanently delete a group for every member:** when a device's read of the global group doc threw (flaky connection), the catch returned null and the code tombstoned the group in `deleted_groups` and erased it everywhere — this destroyed Saturday Plan on 2026-12-08 (tombstone had no `deletedBy`, which identified the path). A thrown read now never tombstones: the group and its link are kept and the next sync retries. Tombstones are now only written after a *successful* read proving absence, and they record `deletedBy` so they stay rules-removable.
 - **The cloud-vs-phone comparison could delete a locally committed group on a lagging query:** the `whereArrayContains` queries are eventually consistent, so a momentarily empty result made clean local groups look "orphaned". Local groups are now only removed after a direct single-doc read *succeeds* and confirms the doc is really gone; any read failure keeps the local copy.
 

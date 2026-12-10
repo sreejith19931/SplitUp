@@ -7,6 +7,8 @@ import com.finance.splitup.data.Group
 import com.finance.splitup.data.GroupExpense
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeout
 import com.finance.splitup.viewmodel.FinanceViewModel.Companion.CHANNEL_GROUP_ACTIVITY
 
 /**
@@ -112,7 +114,8 @@ fun FinanceViewModel.recordSettlementPayment(
                 currency = settlementExpense.currency,
                 splitMode = settlementExpense.splitMode,
                 memberSplits = settlementExpense.memberSplits,
-                category = settlementExpense.category
+                category = settlementExpense.category,
+                skipApproval = true
             )
             onResult(false)
             return
@@ -138,7 +141,8 @@ fun FinanceViewModel.recordSettlementPayment(
             currency = settlementExpense.currency,
             splitMode = settlementExpense.splitMode,
             memberSplits = settlementExpense.memberSplits,
-            category = settlementExpense.category
+            category = settlementExpense.category,
+            skipApproval = true
         )
         onResult(false)
     }
@@ -428,7 +432,13 @@ fun FinanceViewModel.rejectGroupRequest(request: com.finance.splitup.data.db.Gro
 /** Catch-up fetch of this group's approval requests straight from the
  *  cloud, so the required approver always sees pending requests on the
  *  group page even if the realtime notification and the global poll both
- *  missed them. Runs when the group page is opened. */
+ *  missed them. Runs when the group page is opened.
+ *
+ *  Also reconciles MY OWN sent requests: a decision taken on another
+ *  device (approve/decline) must clear the "awaiting approval" note and
+ *  the ⏳ badge here, and an APPROVED change must land in the local group
+ *  at once — otherwise the requester keeps seeing the stale card until a
+ *  full app restart pulls the group again. */
 fun FinanceViewModel.refreshGroupApprovalRequests(groupId: String) {
     if (repository == null) return // guests have no approvals
     viewModelScope.launch {
@@ -436,6 +446,115 @@ fun FinanceViewModel.refreshGroupApprovalRequests(groupId: String) {
             com.finance.splitup.data.CloudSyncApprovals.fetchGroupApprovalRequestsFromCloud(groupId, repository)
         } catch (e: Exception) {
             android.util.Log.e("FinanceViewModel", "Group approval catch-up failed for $groupId", e)
+        }
+        reconcileMyDecidedRequestsInGroup(groupId)
+    }
+}
+
+/** Applies a decision that was made on ANOTHER device to this (requester)
+ *  device: updates the local request row, applies an APPROVED change to the
+ *  local group, and drops the row from the pending fallback list so the UI
+ *  recomposes without an app restart. Safe to call for any request id. */
+fun FinanceViewModel.applyApprovalDecisionLocally(requestId: String, status: String) {
+    if (requestId.isBlank()) return
+    viewModelScope.launch {
+        val local = repository?.getApprovalRequestById(requestId)
+            ?: _pendingApprovalRequestsFallback.value.firstOrNull { it.id == requestId }
+            ?: return@launch
+        if (local.status == status) return@launch
+        if (status == "APPROVED") applyApprovedPayloadLocally(local)
+        if (repository != null) {
+            repository.upsertApprovalRequest(local.copy(status = status))
+        }
+        _pendingApprovalRequestsFallback.update { current -> current.filter { it.id != requestId } }
+    }
+}
+
+/** Pulls the cloud status of my own requests in one group and applies any
+ *  decision that the local row has not seen yet. Constrained by
+ *  requestedByEmail, which firestore.rules allows the sender to read. */
+internal suspend fun FinanceViewModel.reconcileMyDecidedRequestsInGroup(groupId: String) {
+    if (repository == null) return
+    val db = com.finance.splitup.data.CloudSyncManager.firestore ?: return
+    val email = (com.finance.splitup.data.CloudSyncManager.auth?.currentUser?.email ?: "")
+        .lowercase().trim()
+    if (email.isBlank()) return
+    val docs = try {
+        withTimeout(8_000L) {
+            db.collection("approval_requests")
+                .whereEqualTo("groupId", groupId)
+                .whereEqualTo("requestedByEmail", email)
+                .get()
+                .await()
+        }
+    } catch (e: Exception) {
+        android.util.Log.w("FinanceViewModel", "My approval decision reconcile failed for $groupId", e)
+        return
+    }
+    for (doc in docs.documents) {
+        val remote = try {
+            doc.toObject(com.finance.splitup.data.db.GroupApprovalRequestEntity::class.java)
+        } catch (_: Exception) {
+            null
+        } ?: continue
+        if (remote.status == "PENDING") continue
+        val local = repository.getApprovalRequestById(remote.id) ?: continue
+        if (local.status != "PENDING") continue
+        if (remote.status == "APPROVED") applyApprovedPayloadLocally(local)
+        repository.upsertApprovalRequest(local.copy(status = remote.status))
+        _pendingApprovalRequestsFallback.update { current -> current.filter { it.id != remote.id } }
+    }
+}
+
+/** Writes the approved change into the local group right away (same rules
+ *  as the approver's apply step), so the requester's expense card, totals
+ *  and settlement rows match the decision before the next group sync. */
+private suspend fun FinanceViewModel.applyApprovedPayloadLocally(
+    request: com.finance.splitup.data.db.GroupApprovalRequestEntity
+) {
+    val group = groups.value.find { it.id == request.groupId }
+        ?: repository?.getGroupById(request.groupId)
+        ?: return
+    val updated: Group = when (request.requestType) {
+        "EXPENSE_EDIT", "EXPENSE_ADD" -> {
+            val decoded = try {
+                kotlinx.serialization.json.Json.decodeFromString(GroupExpense.serializer(), request.payloadJson)
+            } catch (_: Exception) {
+                return
+            }
+            val stamped = decoded.copy(updatedAt = System.currentTimeMillis())
+            val expenses = if (group.expenses.any { it.id == stamped.id }) {
+                group.expenses.map { if (it.id == stamped.id) stamped else it }
+            } else {
+                listOf(stamped) + group.expenses
+            }
+            group.copy(expenses = expenses, updatedAt = System.currentTimeMillis())
+        }
+        "EXPENSE_DELETE" -> group.copy(
+            expenses = group.expenses.filter { it.id != request.targetId },
+            deletedExpenseIds = (group.deletedExpenseIds + request.targetId).distinct(),
+            updatedAt = System.currentTimeMillis()
+        )
+        "SETTLEMENT_RECORD" -> {
+            val decoded = try {
+                kotlinx.serialization.json.Json.decodeFromString(GroupExpense.serializer(), request.payloadJson)
+            } catch (_: Exception) {
+                return
+            }
+            if (group.expenses.any { it.id == decoded.id }) return
+            group.copy(
+                expenses = listOf(decoded) + group.expenses,
+                updatedAt = System.currentTimeMillis()
+            )
+        }
+        else -> return
+    }
+    if (repository != null) {
+        repository.insertGroup(updated)
+        com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(updated, repository, getApplication())
+    } else {
+        _groupsFallback.update { current ->
+            current.map { if (it.id == updated.id) updated else it }
         }
     }
 }

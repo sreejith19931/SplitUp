@@ -90,19 +90,37 @@ object CsvExportImporter {
         val rows = splitCsvRows(csvText)
         if (rows.size <= 1) return emptyList()
 
+        // Map columns by header name when a header is present: the personal
+        // export puts Date before PaidBy, the group export puts Group before
+        // Title and PaidBy before Date, so fixed positions only work for some
+        // files (a group export used to import zero rows).
+        val header = parseCsvLine(rows[0]).map { it.trim().lowercase(Locale.US) }
+        val columns = header.withIndex().associate { (i, name) -> name to i }
+        fun col(name: String, fallback: Int): Int = columns[name] ?: fallback
+        val hasNamedHeader = columns.containsKey("title") && columns.containsKey("amount")
+        val titleIdx = if (hasNamedHeader) col("title", 1) else 1
+        val amountIdx = if (hasNamedHeader) col("amount", 2) else 2
+        val categoryIdx = if (hasNamedHeader) col("category", 3) else 3
+        val dateIdx = if (hasNamedHeader) col("date", 4) else 4
+        val paidByIdx = if (hasNamedHeader) col("paidby", 5) else 5
+        val currencyIdx = if (hasNamedHeader) col("currency", 6) else 6
+        val methodIdx = if (hasNamedHeader) col("paymentmethod", 7) else 7
+        val descIdx = if (hasNamedHeader) col("description", 8) else 8
+
         val parsedExpenses = mutableListOf<Expense>()
         for (i in 1 until rows.size) {
             val tokens = parseCsvLine(rows[i])
-            if (tokens.size >= 3) {
-                val title = if (tokens[1].isNotBlank()) tokens[1] else tokens[0]
-                val amountStr = tokens[2]
+            if (tokens.size >= 3 && amountIdx < tokens.size) {
+                fun cell(index: Int): String = tokens.getOrNull(index) ?: ""
+                val title = if (cell(titleIdx).isNotBlank()) cell(titleIdx) else cell(0)
+                val amountStr = cell(amountIdx)
                 // Handles both "1,234.56" (EN) and "1.234,56" (DE) conventions
                 val amount = PaymentNotificationListenerService.parseMonetaryAmount(amountStr.trim())
                 // A non-blank amount column that fails to parse is a broken row,
                 // not a €0.00 transaction — skip it.
                 val parsedAmount = amount ?: 0.0
-                val skipBrokenAmount = amount == null && tokens[2].isNotBlank()
-                val rawCategory = if (tokens.size > 3 && tokens[3].isNotBlank()) tokens[3] else ExpenseCategories.OTHER
+                val skipBrokenAmount = amount == null && amountStr.isNotBlank()
+                val rawCategory = if (cell(categoryIdx).isNotBlank()) cell(categoryIdx) else ExpenseCategories.OTHER
                 // Negative amounts and explicit Income rows are income, not a
                 // €0.00 expense — normalize to the app's income convention.
                 val isIncomeRow = rawCategory.equals(ExpenseCategories.INCOME, ignoreCase = true) || parsedAmount < 0
@@ -110,13 +128,13 @@ object CsvExportImporter {
                 val adjustedAmount = if (isIncomeRow) kotlin.math.abs(parsedAmount) else parsedAmount
                 // Normalize into the app-canonical date so range filters
                 // ("This Month" etc.) classify the expense correctly.
-                val date = if (tokens.size > 4 && tokens[4].isNotBlank()) {
-                    DateUtils.normalizeExpenseDate(tokens[4])
+                val date = if (cell(dateIdx).isNotBlank()) {
+                    DateUtils.normalizeExpenseDate(cell(dateIdx))
                 } else "Today"
-                val paidBy = if (tokens.size > 5 && tokens[5].isNotBlank()) tokens[5] else "You"
-                val currency = if (tokens.size > 6 && tokens[6].isNotBlank()) tokens[6] else Currencies.EUR
-                val paymentMethod = if (tokens.size > 7 && tokens[7].isNotBlank()) tokens[7] else "Cash"
-                val desc = if (tokens.size > 8) tokens[8] else ""
+                val paidBy = if (cell(paidByIdx).isNotBlank()) cell(paidByIdx) else "You"
+                val currency = if (cell(currencyIdx).isNotBlank()) cell(currencyIdx) else Currencies.EUR
+                val paymentMethod = if (cell(methodIdx).isNotBlank()) cell(methodIdx) else "Cash"
+                val desc = cell(descIdx)
 
                 if (!skipBrokenAmount && (adjustedAmount > 0.0 || title.isNotBlank())) {
                     parsedExpenses.add(

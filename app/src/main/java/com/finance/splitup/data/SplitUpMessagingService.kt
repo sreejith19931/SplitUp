@@ -29,6 +29,11 @@ class SplitUpMessagingService : FirebaseMessagingService() {
         const val CHANNEL_DEFAULT = "splitup_fcm_notifications"
         const val CHANNEL_ID = CHANNEL_DEFAULT
 
+        // QA defect #6: the same push could arrive more than once (retry +
+        // client-side post). Drop an identical payload inside 20 s and derive
+        // the id from the content so repeats replace instead of stacking.
+        private val recentPushes = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
         fun uploadTokenToFirestore() {
             try {
                 val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
@@ -123,6 +128,15 @@ class SplitUpMessagingService : FirebaseMessagingService() {
 
         if (!hasPermission) return
 
+        val dedupeKey = "$type|$requestId|$groupId|$title|$body"
+        val now = System.currentTimeMillis()
+        if (recentPushes.size > 64) {
+            recentPushes.entries.removeAll { now - it.value > 20_000L }
+        }
+        val lastPush = recentPushes[dedupeKey]
+        if (lastPush != null && now - lastPush < 20_000L) return
+        recentPushes[dedupeKey] = now
+
         createAllNotificationChannels(this)
 
         val channelId = when (type) {
@@ -178,7 +192,7 @@ class SplitUpMessagingService : FirebaseMessagingService() {
             )
 
         // Add Actionable Quick-Actions (Approve / Decline) for Group Approvals
-        val notifId = System.currentTimeMillis().toInt()
+        val notifId = dedupeKey.hashCode() and 0x7FFFFFFF
         if (type == "APPROVAL_REQUEST" && requestId.isNotBlank()) {
             val approveIntent = Intent(this, NotificationActionReceiver::class.java).apply {
                 action = "ACTION_APPROVE_REQUEST"

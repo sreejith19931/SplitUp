@@ -234,7 +234,7 @@ object CloudSyncManager {
         selfName: String,
         selfEmail: String?
     ): Group {
-        val merged = mergeGroupForPushCore(local, cloud)
+        val merged = mergeGroupForPushCore(local, cloud, selfName, selfEmail)
         val aligned = buildAlignedMemberEmails(
             db,
             merged.members + merged.pendingMembers,
@@ -256,11 +256,64 @@ object CloudSyncManager {
      * The pure part of [mergeGroupForPush]: no database and no network, so the
      * "a push can never remove data" rules are unit tested directly.
      */
-    internal fun mergeGroupForPushCore(local: Group, cloud: Group?): Group {
+    /**
+     * QA defect #3 (push half): an accepted user must never go back to pending.
+     * A local pending list is cleared when the user joins, and the cloud copy may
+     * still carry that row. Without this filter the push merge wrote the row back
+     * and the invite banner returned after a successful join.
+     */
+    internal fun isSelfPendingEntry(
+        entry: String,
+        selfName: String?,
+        selfEmail: String?,
+        allowNameMatch: Boolean
+    ): Boolean {
+        if (entry.isBlank()) return false
+        if (entry.equals("You", ignoreCase = true)) return true
+        val email = selfEmail?.lowercase()?.trim().orEmpty()
+        if (email.isBlank()) {
+            // No email to compare: the display name is the only signal. Used only
+            // by the accept path, never by the push merge.
+            return allowNameMatch && !selfName.isNullOrBlank() && entry.equals(selfName, ignoreCase = true)
+        }
+        // With an email present, match on the email (and its local part) only. Two
+        // accounts can share a display name; a name match must never decide that
+        // the other person's invite is "me".
+        if (entry.contains("@")) return entry.equals(email, ignoreCase = true)
+        if (entry.equals(email.substringBefore("@"), ignoreCase = true)) return true
+        return allowNameMatch && !selfName.isNullOrBlank() && entry.equals(selfName, ignoreCase = true)
+    }
+
+    /** Adds an accepted pending member to [members] and drops them from [pending]. */
+    internal fun promotePendingMemberCore(
+        members: List<String>,
+        pending: List<String>,
+        userName: String,
+        email: String?
+    ): Pair<List<String>, List<String>> {
+        val isPendingHere = pending.any { isSelfPendingEntry(it, userName, email, allowNameMatch = true) }
+        val newMembers = if (isPendingHere) {
+            (members + userName)
+                .filter { it.isNotBlank() && !it.equals("You", ignoreCase = true) }
+                .distinctBy { it.lowercase() }
+        } else members
+        val newPending = pending.filterNot { isSelfPendingEntry(it, userName, email, allowNameMatch = true) }
+        return newMembers to newPending
+    }
+
+    internal fun mergeGroupForPushCore(
+        local: Group,
+        cloud: Group?,
+        selfName: String? = null,
+        selfEmail: String? = null
+    ): Group {
         val tombstones = (local.deletedExpenseIds + (cloud?.deletedExpenseIds ?: emptyList())).distinct()
         val tomb = tombstones.toSet()
         val members = if (local.members.isEmpty()) cloud?.members ?: emptyList() else local.members
-        val pending = if (local.pendingMembers.isEmpty()) cloud?.pendingMembers ?: emptyList() else local.pendingMembers
+        val pendingRaw = if (local.pendingMembers.isEmpty()) cloud?.pendingMembers ?: emptyList() else local.pendingMembers
+        // Push merge: email identity only. A display-name match would delete the
+        // other same-named account's pending invite from the cloud document.
+        val pending = pendingRaw.filterNot { isSelfPendingEntry(it, selfName, selfEmail, allowNameMatch = false) }
         val uids = if (local.memberUids.isEmpty()) cloud?.memberUids ?: emptyList() else local.memberUids
         val emails = if (local.memberEmails.isEmpty()) {
             cloud?.memberEmails ?: emptyList()
@@ -458,22 +511,16 @@ object CloudSyncManager {
                                 if (membersList.contains("You") && membersList.contains(userName)) {
                                     membersList = membersList.filter { it != "You" }
                                 }
-                                val isPending = grpWithSubcoll.pendingMembers.any { 
-                                    it.equals(userName, ignoreCase = true) || 
-                                    it.equals(email, ignoreCase = true) || 
-                                    (email.isNotBlank() && it.equals(email.substringBefore("@"), ignoreCase = true)) 
-                                }
-                                val updatedMembers = if (isPending) {
-                                    membersList.filter { 
-                                        !it.equals(userName, ignoreCase = true) && 
-                                        !it.equals("You", ignoreCase = true) &&
-                                        (email.isBlank() || (!it.equals(email, ignoreCase = true) && !it.equals(email.substringBefore("@"), ignoreCase = true)))
-                                    }
-                                } else membersList
+                                // QA defect #3: a pending member who has accepted must
+                                // become a member and leave pendingMembers. This branch used
+                                // to REMOVE the accepted user from members and keep the
+                                // pending row, so the invite banner and the "(Pending)" row
+                                // survived the accept and the user could show up twice.
+                                val (updatedMembers, updatedPending) = promotePendingMemberCore(
+                                    membersList, grpWithSubcoll.pendingMembers, userName, email
+                                )
 
-                                val updatedPending = grpWithSubcoll.pendingMembers
-
-                                if (updatedUids != grpWithSubcoll.memberUids || updatedMembers != grpWithSubcoll.members) {
+                                if (updatedUids != grpWithSubcoll.memberUids || updatedMembers != grpWithSubcoll.members || updatedPending != grpWithSubcoll.pendingMembers) {
                                     // Field-level update, not a full-doc set: the
                                     // joining member's copy may be stale, and a
                                     // full overwrite could clobber concurrent

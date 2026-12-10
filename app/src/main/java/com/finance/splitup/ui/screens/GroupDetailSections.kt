@@ -142,6 +142,33 @@ fun MemberSearchAndAddDialog(
         (group.members + group.pendingMembers + listOf("you", selfName)).map { it.lowercase() } + group.memberEmails.map { it.lowercase() } + listOf(selfEmail)
     }
 
+    // A contact that has an email is identified by that email, never by
+    // display name: two accounts can share a name, and a name match used to
+    // report "Already in Group" and block the invite.
+    fun isAlreadyInGroup(name: String, email: String): Boolean {
+        val e = email.trim().lowercase()
+        if (e.isNotBlank()) {
+            return e == selfEmail || group.memberEmails.any { it.trim().lowercase() == e }
+        }
+        return existingMembers.contains(name.trim().lowercase())
+    }
+
+    // A contact that SplitUp already knows must never be offered the WhatsApp
+    // invite dialog: that dialog was shown for registered accounts too, with
+    // the text "is a custom member or not registered on SplitUp". Registered
+    // contacts take the in-app add path (isPending = false); custom names and
+    // unknown emails keep the invite-link path.
+    fun addRegisteredOrInvite(name: String, email: String, isRegistered: Boolean) {
+        // QA defect #16: a registered user must get a real invitation, not the
+        // "not registered" WhatsApp dialog. The invitation is always pending: the
+        // other account accepts it, so nobody is pulled into a shared group
+        // without consent.
+        onAddMember(name, email, true)
+        if (isRegistered) {
+            UiMessage.show("Invitation sent to $name")
+        }
+    }
+
     val recentFiltered = remember(recentFriends, existingMembers) {
         recentFriends.filter { !existingMembers.contains(it.name.lowercase()) && !existingMembers.contains(it.email.lowercase()) }
     }
@@ -325,7 +352,7 @@ fun MemberSearchAndAddDialog(
                     }
 
                     if (cloudSearchedContact != null) {
-                        val isCloudUserSelfOrExisting = existingMembers.contains(cloudSearchedContact!!.name.lowercase()) || existingMembers.contains(cloudSearchedContact!!.email.lowercase())
+                        val isCloudUserSelfOrExisting = isAlreadyInGroup(cloudSearchedContact!!.name, cloudSearchedContact!!.email)
                         item {
                             Surface(
                                 modifier = Modifier
@@ -333,7 +360,7 @@ fun MemberSearchAndAddDialog(
                                     .clickable {
                                         if (!isCloudUserSelfOrExisting) {
                                             viewModel.addRecentFriend(cloudSearchedContact!!.name, cloudSearchedContact!!.email)
-                                            onAddMember(cloudSearchedContact!!.name, cloudSearchedContact!!.email, true)
+                                            addRegisteredOrInvite(cloudSearchedContact!!.name, cloudSearchedContact!!.email, true)
                                         }
                                     },
                                 shape = RoundedCornerShape(12.dp),
@@ -354,7 +381,7 @@ fun MemberSearchAndAddDialog(
                                         Button(
                                             onClick = {
                                                 viewModel.addRecentFriend(cloudSearchedContact!!.name, cloudSearchedContact!!.email)
-                                                onAddMember(cloudSearchedContact!!.name, cloudSearchedContact!!.email, true)
+                                                addRegisteredOrInvite(cloudSearchedContact!!.name, cloudSearchedContact!!.email, true)
                                             },
                                             modifier = Modifier.height(36.dp),
                                             shape = RoundedCornerShape(8.dp)
@@ -368,7 +395,7 @@ fun MemberSearchAndAddDialog(
                     }
 
                     items(filteredContacts, key = { it.email }) { contact ->
-                        val isAlreadyMember = existingMembers.contains(contact.name.lowercase()) || existingMembers.contains(contact.email.lowercase())
+                        val isAlreadyMember = isAlreadyInGroup(contact.name, contact.email)
 
                         val backgroundColor = when {
                             isAlreadyMember -> MaterialTheme.colorScheme.secondaryContainer
@@ -385,7 +412,7 @@ fun MemberSearchAndAddDialog(
                                         if (contact.isSplitUpMember) {
                                             viewModel.addRecentFriend(contact.name, contact.email)
                                         }
-                                        onAddMember(contact.name, contact.email, true)
+                                        addRegisteredOrInvite(contact.name, contact.email, contact.isSplitUpMember)
                                     }
                                 },
                             shape = RoundedCornerShape(12.dp),
@@ -436,7 +463,7 @@ fun MemberSearchAndAddDialog(
                                             }
                                         }
                                     }
-                                    val subText = if (contact.isSplitUpMember) "On SplitUp • Sends Group Invitation" else "${contact.email} • Not on SplitUp (WhatsApp Invite)"
+                                    val subText = if (contact.isSplitUpMember) "On SplitUp • Adds to the group" else "${contact.email} • Not on SplitUp (WhatsApp Invite)"
                                     Text(subText, style = MaterialTheme.typography.bodySmall, color = if (contact.isSplitUpMember && !isAlreadyMember) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 if (isAlreadyMember) {
@@ -458,7 +485,7 @@ fun MemberSearchAndAddDialog(
                                             if (contact.isSplitUpMember) {
                                                 viewModel.addRecentFriend(contact.name, contact.email)
                                             }
-                                            onAddMember(contact.name, contact.email, true)
+                                            addRegisteredOrInvite(contact.name, contact.email, contact.isSplitUpMember)
                                         },
                                         modifier = Modifier.height(36.dp),
                                         shape = RoundedCornerShape(8.dp)

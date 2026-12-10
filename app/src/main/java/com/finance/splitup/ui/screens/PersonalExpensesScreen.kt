@@ -1,6 +1,8 @@
 package com.finance.splitup.ui.screens
 
 import android.content.Intent
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.content.FileProvider
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -94,6 +96,9 @@ fun PersonalExpensesScreen(
             .sumOf { Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency) }
     }
     val currencySymbol = Currencies.getSymbol(viewModel.defaultCurrency)
+    val recurringIncomes = recurringExpenses.filter { it.isIncome || it.category == ExpenseCategories.INCOME }
+    // QA #14: in landscape the summary card squeezed the list off screen; drop it there.
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val groups by viewModel.groups.collectAsState()
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -210,9 +215,11 @@ fun PersonalExpensesScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 10.dp, vertical = 2.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
-            contentPadding = PaddingValues(bottom = 24.dp)
+            contentPadding = PaddingValues(bottom = 110.dp) // keep the last card clear of the FAB (#15)
         ) {
+            // QA #12: the summary is an expense figure, so it belongs to the Expenses tab only.
             item {
+                if (selectedPersonalTab == 0 && !isLandscape) {
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                     val isWide = maxWidth >= 700.dp
                     if (isWide) {
@@ -232,7 +239,7 @@ fun PersonalExpensesScreen(
                                         .fillMaxWidth()
                                         .padding(14.dp)
                                 ) {
-                                    Text("Total Personal Spent", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                                    Text(if (selectedDateRange == "All") "Total Personal Spent" else "Total Personal Spent · $selectedDateRange", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
                                     AnimatedAmountText(
                                         targetAmount = totalPersonalSpent,
                                         currencySymbol = currencySymbol,
@@ -240,7 +247,7 @@ fun PersonalExpensesScreen(
                                         color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
-                                    val subtitleText = if (selectedCategoryFilter != null) "Filtered by $selectedCategoryFilter" else "Logged individual expenses & recurring bills"
+                                    val subtitleText = if (selectedCategoryFilter != null) "Filtered by $selectedCategoryFilter" else if (selectedDateRange != "All") "Range: $selectedDateRange" else "Logged individual expenses & recurring bills"
                                     Text(subtitleText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
                                 }
                             }
@@ -282,7 +289,7 @@ fun PersonalExpensesScreen(
                                     .fillMaxWidth()
                                     .padding(14.dp)
                             ) {
-                                Text("Total Personal Spent", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                                Text(if (selectedDateRange == "All") "Total Personal Spent" else "Total Personal Spent · $selectedDateRange", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
                                 AnimatedAmountText(
                                     targetAmount = totalPersonalSpent,
                                     currencySymbol = currencySymbol,
@@ -290,11 +297,12 @@ fun PersonalExpensesScreen(
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
-                                val subtitleText = if (selectedCategoryFilter != null) "Filtered by $selectedCategoryFilter" else "Logged individual expenses & recurring bills"
+                                val subtitleText = if (selectedCategoryFilter != null) "Filtered by $selectedCategoryFilter" else if (selectedDateRange != "All") "Range: $selectedDateRange" else "Logged individual expenses & recurring bills"
                                 Text(subtitleText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
                             }
                         }
                     }
+                }
                 }
             }
 
@@ -367,7 +375,7 @@ fun PersonalExpensesScreen(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Total Recorded Income", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Total Recorded Income (one-time + recurring)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(
                                 "+$currencySymbol${String.format(Locale.US, "%.2f", totalIncomeAmt)}",
                                 fontWeight = FontWeight.Bold,
@@ -402,7 +410,7 @@ fun PersonalExpensesScreen(
                     }
                 }
 
-                if (incomes.isEmpty()) {
+                if (incomes.isEmpty() && recurringIncomes.isEmpty()) {
                     item {
                         EmptyStateComponent(
                             icon = Icons.AutoMirrored.Rounded.CallReceived,
@@ -410,6 +418,16 @@ fun PersonalExpensesScreen(
                             description = "Log salary, freelance, or side income to see your complete financial picture.",
                             primaryActionText = "Add Income",
                             onPrimaryAction = { onNavigateToAddExpense(null, true) }
+                        )
+                    }
+                } else if (incomes.isEmpty()) {
+                    // QA #13: recurring income is already counted in the total and listed below.
+                    item {
+                        Text(
+                            "No one-time incomes — recurring income is listed below.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
                         )
                     }
                 } else {
@@ -481,7 +499,6 @@ fun PersonalExpensesScreen(
                     }
                 }
 
-                val recurringIncomes = recurringExpenses.filter { it.isIncome || it.category == ExpenseCategories.INCOME }
                 if (recurringIncomes.isEmpty()) {
                     item {
                         EmptyStateComponent(

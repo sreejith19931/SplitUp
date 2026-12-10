@@ -297,8 +297,19 @@ fun DeleteGroupConfirmDialog(
 
 /** Viewer-local display name: the signed-in user renders as "You"; everyone
  *  else keeps their stored display name. Underlying data is unchanged. */
-private fun memberDisplayForViewer(member: String, viewModel: com.finance.splitup.viewmodel.FinanceViewModel): String =
-    if (isSelfDisplayName(member, viewModel.currentUserName, viewModel.currentUserEmail)) "You" else member
+/**
+ * Shows "You" only for the viewer's own entry.
+ *
+ * The comparison is exact (trimmed). The old check was case-insensitive, so
+ * with two accounts whose display names differ only by letter case the OTHER
+ * person's name was labelled "You" as well — the header said "→ You" while
+ * the section below named the other person.
+ */
+private fun memberDisplayForViewer(member: String, viewModel: com.finance.splitup.viewmodel.FinanceViewModel): String {
+    val m = member.trim()
+    if (m.equals("You", ignoreCase = true)) return "You"
+    return if (m == viewModel.currentUserName.trim()) "You" else member
+}
 
 private fun payerDisplayName(payer: String, viewModel: com.finance.splitup.viewmodel.FinanceViewModel): String =
     memberDisplayForViewer(payer, viewModel)
@@ -325,6 +336,9 @@ fun SettlementPaymentDialog(
     // launching PayPal can briefly destroy the activity, and a dialog-local
     // flag would be lost along with the confirmation.
     var paypalHandleInput by remember(settlement) { mutableStateOf("") }
+
+    // The recorded payment must always connect two different people.
+    fun samePerson(a: String, b: String): Boolean = a.trim() == b.trim()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -366,7 +380,13 @@ fun SettlementPaymentDialog(
                         group.allMembers.forEach { member ->
                             FilterChip(
                                 selected = customPayer == member,
-                                onClick = { customPayer = member },
+                                onClick = {
+                                    // Never silently flip the direction: a swap turned
+                                    // "A pays B" into "B pays A" with one tap. A
+                                    // clashing tap is ignored; the user picks the other
+                                    // side first.
+                                    if (!samePerson(member, customPayee)) customPayer = member
+                                },
                                 // Underlying value stays the stored member name —
                                 // only the label shows the viewer as "You".
                                 label = { Text(memberDisplayForViewer(member, viewModel), style = SplitUpType.Caption) }
@@ -385,7 +405,9 @@ fun SettlementPaymentDialog(
                         group.allMembers.forEach { member ->
                             FilterChip(
                                 selected = customPayee == member,
-                                onClick = { customPayee = member },
+                                onClick = {
+                                    if (!samePerson(member, customPayer)) customPayee = member
+                                },
                                 label = { Text(memberDisplayForViewer(member, viewModel), style = SplitUpType.Caption) }
                             )
                         }
@@ -418,6 +440,10 @@ fun SettlementPaymentDialog(
                 val upiCurr = if (groupCurr.contains("INR") || groupCurr.contains("₹")) "INR" else "EUR"
 
                 fun handleExecuteSettlement(paidAmt: Double, curr: String) {
+                    if (samePerson(customPayer, customPayee)) {
+                        UiMessage.show("Choose two different people: payer and payee must differ.")
+                        return
+                    }
                     if (paidAmt <= 0.0) return
                     viewModel.recordSettlementPayment(
                         group = group,
@@ -459,8 +485,13 @@ fun SettlementPaymentDialog(
                 // Option 2: Payment via App (PayPal, Venmo, Revolut, UPI)
                 // Target the payee member (customPayee / settlement.to), NOT the logged-in debtor's own userProfile
                 val registeredUsersList by viewModel.registeredUsers.collectAsState()
-                val payeeContact = registeredUsersList.find { it.name.equals(customPayee, ignoreCase = true) }
-                val isSelfPayee = customPayee.equals(viewModel.currentUserName, ignoreCase = true) || customPayee == "You"
+                // Exact name first: with two accounts that share a display name
+                // the case-insensitive lookup returned the OTHER account's
+                // contact, so the dialog prefilled and labelled the wrong
+                // PayPal handle.
+                val payeeContact = registeredUsersList.find { it.name.trim() == customPayee.trim() }
+                    ?: registeredUsersList.find { it.name.trim().equals(customPayee.trim(), ignoreCase = true) }
+                val isSelfPayee = customPayee.trim() == viewModel.currentUserName.trim() || customPayee.trim().equals("You", ignoreCase = true)
 
                 val paypalHandle = if (isSelfPayee) userProfile.paypalHandle.trim().removePrefix("@") else payeeContact?.paypalHandle?.trim()?.removePrefix("@") ?: ""
                 val venmoHandle = if (isSelfPayee) userProfile.venmoHandle.trim().removePrefix("@") else payeeContact?.venmoHandle?.trim()?.removePrefix("@") ?: ""
@@ -470,12 +501,14 @@ fun SettlementPaymentDialog(
                 // Prefill the PayPal username from the payee's saved handle —
                 // the only editable part of the PayPal flow, since PayPal deep
                 // links accept the amount/recipient solely via the username.
-                androidx.compose.runtime.LaunchedEffect(customPayee, paypalHandle) {
-                    if (paypalHandleInput.isBlank()) paypalHandleInput = paypalHandle
+                androidx.compose.runtime.LaunchedEffect(customPayee) {
+                    // Follow the selected payee: a handle typed for the previous
+                    // payee must not be reused for a different person.
+                    paypalHandleInput = paypalHandle
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("2. Direct App Payment to $customPayee", style = SplitUpType.RowTitleMedium)
+                    Text("2. Direct App Payment to ${payeeDisplayName(customPayee, viewModel)}", style = SplitUpType.RowTitleMedium)
                     Text(
                         "Opening a payment app does NOT record the payment — confirm below after you send it.",
                         style = MaterialTheme.typography.bodySmall,
@@ -485,7 +518,7 @@ fun SettlementPaymentDialog(
                     OutlinedTextField(
                         value = paypalHandleInput,
                         onValueChange = { paypalHandleInput = it },
-                        label = { Text("PayPal username ($customPayee)") },
+                        label = { Text("PayPal username (${payeeDisplayName(customPayee, viewModel)})") },
                         placeholder = { Text("e.g. @john — the only field you can correct") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),

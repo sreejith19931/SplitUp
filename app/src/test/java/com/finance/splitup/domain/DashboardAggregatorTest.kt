@@ -48,6 +48,20 @@ class DashboardAggregatorTest {
     }
 
     @Test
+    fun `unset category budget does not count as exceeded`() {
+        val data = aggregator.aggregate(
+            allExpenses = listOf(
+                personal("1", "Groceries", 20.0, category = ExpenseCategories.GROCERIES)
+            ),
+            groups = emptyList(),
+            budgets = mapOf(ExpenseCategories.GROCERIES to 0.0),
+            incomes = emptyList(), recurring = emptyList(), investments = emptyList(),
+            range = "This Month", selfName = "You", selfEmail = "", targetCurrency = "EUR"
+        )
+        assertEquals(0, data.exceededBudgetsCount)
+    }
+
+    @Test
     fun `category breakdown percentages and ordering`() {
         val data = aggregator.aggregate(
             allExpenses = listOf(

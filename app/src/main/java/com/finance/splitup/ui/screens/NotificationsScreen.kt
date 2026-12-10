@@ -104,6 +104,14 @@ fun NotificationsScreen(
     val dismissedNotifications by viewModel.dismissedNotifications.collectAsState()
     val pendingApprovalRequests by viewModel.pendingApprovalRequests.collectAsState()
 
+    // The hub used to show only the cached list, so a request created on
+    // another phone stayed invisible until that group page was opened. Pull
+    // every group's approvals when the hub opens, so the tab count and the
+    // cards match what the group page shows.
+    LaunchedEffect(groups.map { it.id }) {
+        groups.forEach { g -> viewModel.refreshGroupApprovalRequests(g.id) }
+    }
+
     var isClearingAll by remember { mutableStateOf(false) }
     var selectedFilter by remember { mutableStateOf(NotificationFilter.ALL) }
     val coroutineScope = rememberCoroutineScope()
@@ -222,7 +230,10 @@ fun NotificationsScreen(
         }
     }
 
-    val totalActiveAlertsCount = parsedAlertItems.size + pendingApprovalRequests.size
+    // Count only the requests this viewer can act on (the list hides the
+    // viewer's own outgoing requests). A count from the unfiltered list made
+    // "Approvals (1)" open an empty tab.
+    val totalActiveAlertsCount = parsedAlertItems.size + filteredApprovalRequests.size
     val hasAnyAlerts = totalActiveAlertsCount > 0
 
     Scaffold(
@@ -267,7 +278,7 @@ fun NotificationsScreen(
                                     if (parsedAlertItems.isNotEmpty()) {
                                         viewModel.dismissNotifications(parsedAlertItems.map { it.key })
                                     }
-                                    pendingApprovalRequests.forEach { req ->
+                                    filteredApprovalRequests.forEach { req ->
                                         viewModel.rejectGroupRequest(req)
                                     }
                                     isClearingAll = false
@@ -369,7 +380,7 @@ fun NotificationsScreen(
                         items(NotificationFilter.entries.toTypedArray()) { filter ->
                             val count = when (filter) {
                                 NotificationFilter.ALL -> totalActiveAlertsCount
-                                NotificationFilter.APPROVALS -> pendingApprovalRequests.size
+                                NotificationFilter.APPROVALS -> filteredApprovalRequests.size
                                 NotificationFilter.BALANCES -> parsedAlertItems.filterIsInstance<AlertItem.GroupBalance>().size
                                 NotificationFilter.BUDGETS -> parsedAlertItems.filterIsInstance<AlertItem.Budget>().size
                                 NotificationFilter.SUBSCRIPTIONS -> parsedAlertItems.filterIsInstance<AlertItem.Subscription>().size

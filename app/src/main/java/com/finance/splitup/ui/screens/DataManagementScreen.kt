@@ -145,8 +145,14 @@ fun DataManagementScreen(
                                         val database = com.finance.splitup.data.db.AppDatabase.getDatabase(context)
                                         val repository = com.finance.splitup.data.repository.OfflineFirstFinanceRepository(database.financeDao())
                                         CloudSyncManager.performCloudSync(repository, context)
-                                        hasUnsyncedChanges = false
-                                        UiMessage.show("Cloud sync completed successfully!")
+                                        // Re-read the dirty flags: forcing this to false hid
+                                        // rows the push left behind, so the badge said
+                                        // "synced" and the sign-out warning said otherwise.
+                                        hasUnsyncedChanges = viewModel.hasUnsyncedChanges()
+                                        UiMessage.show(
+                                            if (hasUnsyncedChanges) "Sync finished, but unsynced changes remain"
+                                            else "Cloud sync completed successfully!"
+                                        )
                                     } catch (e: Exception) {
                                         UiMessage.show("Sync failed: ${e.localizedMessage}")
                                     } finally {

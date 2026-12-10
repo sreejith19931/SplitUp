@@ -37,6 +37,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaul
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.tasks.await
 import com.finance.splitup.ui.navigation.*
 import com.finance.splitup.ui.screens.*
@@ -1272,7 +1273,8 @@ fun BiometricLockOverlay(onUnlocked: () -> Unit) {
     fun promptBiometrics() {
         val activity = context as? FragmentActivity
         if (activity == null) {
-            onUnlocked()
+            // No host activity: never skip the lock, fall back to the PIN pad.
+            isPinMode = true
             return
         }
 
@@ -1311,8 +1313,17 @@ fun BiometricLockOverlay(onUnlocked: () -> Unit) {
         }
     }
 
+    val biometricManager = BiometricManager.from(context)
+    val canUseBiometrics = biometricManager.canAuthenticate(
+        BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+    ) == BiometricManager.BIOMETRIC_SUCCESS
+
     LaunchedEffect(Unit) {
-        promptBiometrics()
+        if (canUseBiometrics) {
+            promptBiometrics()
+        } else {
+            isPinMode = true
+        }
     }
 
     Surface(
@@ -1349,23 +1360,41 @@ fun BiometricLockOverlay(onUnlocked: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Biometric & Security Protection Active",
+                text = if (canUseBiometrics) "Biometric & Security Protection Active" else "PIN protection active",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(32.dp))
             var pinInput by remember { mutableStateOf("") }
-            var isPinMode by remember { mutableStateOf(false) }
             var pinError by remember { mutableStateOf<String?>(null) }
+            var wrongAttempts by remember { mutableIntStateOf(0) }
+            var lockoutUntil by remember { mutableLongStateOf(0L) }
+            var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+            val isLockedOut = lockoutUntil > nowMs
             val prefs = com.finance.splitup.data.EncryptedPrefs.getPreferences(context, "splitup_prefs")
             val defaultHash = com.finance.splitup.data.PinSecurity.legacyHash("1234")
             val savedPin = prefs.getString("security_pin_hash", null) ?: prefs.getString("security_pin", defaultHash) ?: defaultHash
 
+            LaunchedEffect(lockoutUntil) {
+                if (lockoutUntil > 0L) {
+                    while (System.currentTimeMillis() < lockoutUntil) {
+                        nowMs = System.currentTimeMillis()
+                        delay(500)
+                    }
+                    nowMs = System.currentTimeMillis()
+                    lockoutUntil = 0L
+                    wrongAttempts = 0
+                    pinError = null
+                    pinInput = ""
+                }
+            }
+
             if (isPinMode) {
                 OutlinedTextField(
                     value = pinInput,
+                    enabled = !isLockedOut,
                     onValueChange = {
-                        if (it.length <= 4 && it.all { char -> char.isDigit() }) {
+                        if (it.length <= 4 && it.all { char -> char.isDigit() } && !isLockedOut) {
                             pinInput = it
                             if (com.finance.splitup.data.PinSecurity.verify(it, savedPin)) {
                                 // Transparently upgrade legacy (unsalted) PIN storage
@@ -1375,9 +1404,17 @@ fun BiometricLockOverlay(onUnlocked: () -> Unit) {
                                         prefs.edit().putString("security_pin_hash", upgraded).apply()
                                     }
                                 }
+                                wrongAttempts = 0
                                 onUnlocked()
                             } else if (it.length == 4) {
-                                pinError = "Incorrect PIN"
+                                wrongAttempts += 1
+                                if (wrongAttempts >= 5) {
+                                    lockoutUntil = System.currentTimeMillis() + 30_000L
+                                    nowMs = System.currentTimeMillis()
+                                    pinError = "Too many attempts. Try again in 30 seconds."
+                                } else {
+                                    pinError = "Incorrect PIN"
+                                }
                             } else {
                                 pinError = null
                             }
@@ -1393,11 +1430,18 @@ fun BiometricLockOverlay(onUnlocked: () -> Unit) {
                     shape = RoundedCornerShape(12.dp)
                 )
                 Spacer(modifier = Modifier.height(12.dp))
-                TextButton(onClick = { isPinMode = false; promptBiometrics() }) {
-                    Text("Use Biometrics / Device Credentials")
+                if (canUseBiometrics) {
+                    TextButton(onClick = { isPinMode = false; promptBiometrics() }) {
+                        Text("Use Biometrics / Device Credentials")
+                    }
                 }
             } else {
-                Button(
+                if (!canUseBiometrics) {
+                    TextButton(onClick = { isPinMode = true }) {
+                        Text("Enter PIN")
+                    }
+                }
+                if (canUseBiometrics) Button(
                     onClick = { promptBiometrics() },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1408,8 +1452,8 @@ fun BiometricLockOverlay(onUnlocked: () -> Unit) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Unlock with Biometrics", style = SplitUpType.CardTitle)
                 }
-                Spacer(modifier = Modifier.height(12.dp))
-                OutlinedButton(
+                if (canUseBiometrics) Spacer(modifier = Modifier.height(12.dp))
+                if (canUseBiometrics) OutlinedButton(
                     onClick = { isPinMode = true },
                     modifier = Modifier
                         .fillMaxWidth()

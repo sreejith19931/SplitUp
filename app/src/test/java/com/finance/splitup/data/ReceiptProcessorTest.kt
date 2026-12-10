@@ -224,4 +224,38 @@ class ReceiptProcessorTest {
         assertTrue(extracted.lineItems.any { it.name.contains("Rabatt", ignoreCase = true) && kotlin.math.abs(it.price - (-0.20)) < 0.01 })
         assertTrue(extracted.lineItems.any { it.name.contains("OFFER", ignoreCase = true) && kotlin.math.abs(it.price - (-1.50)) < 0.01 })
     }
+
+    @Test
+    fun testGermanReceiptDatePaymentAndTaxLinesAreNotItems() {
+        // QA defect #25: on this receipt the date line (18.11.2026) read as a
+        // price, the card line read as an item, the 7 % tax row read as an item
+        // and a price-only row got a one-letter name. All four must be skipped.
+        val ocrText = """
+            ALNA GECI STORE
+            Passionsstraße 32
+            Datum und Uhrzeit 18.11.2026, 17:53
+            Bediener: George Godwin
+            Kasse: 1 / 1
+            UlrichS Feinkost 1,59 4 0,21 B 6,36
+            LaSta Stohr 0,99 1 0,21 B 0,78
+            Parfe Sluco Biscuits 795g 4,99 1 0,15 B 4,84
+            Dma Fr 3,99 1 0,12 B 3,87
+            SUMME 21,85
+            Gegeben: Bar/AMEX 21,85
+            Rückgeld: 0,00
+            Mehrwertsteuer 7,00 % B 1,43
+            Nettobetrag 20,42
+        """.trimIndent()
+
+        val extracted = ReceiptProcessor.parseReceiptText(ocrText)
+
+        assertTrue(extracted.lineItems.none { it.name.contains("Datum", ignoreCase = true) })
+        assertTrue(extracted.lineItems.none { it.name.contains("Uhrzeit", ignoreCase = true) })
+        assertTrue(extracted.lineItems.none { it.name.contains("AMEX", ignoreCase = true) })
+        assertTrue(extracted.lineItems.none { it.name.contains("Card", ignoreCase = true) })
+        assertTrue(extracted.lineItems.none { it.name.contains("Mehrwert", ignoreCase = true) })
+        assertTrue(extracted.lineItems.none { it.name.contains("%", ignoreCase = true) })
+        assertTrue(extracted.lineItems.all { item -> item.name.count { it.isLetter() } >= 2 })
+        assertTrue(extracted.lineItems.size <= 6)
+    }
 }

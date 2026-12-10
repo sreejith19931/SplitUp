@@ -175,7 +175,7 @@ fun DashboardScreen(
             val spentRounded = String.format(Locale.US, "%.0f", spent)
             val key = "budget_${cat}_${limit.toInt()}_${spentRounded}"
             val sym = Currencies.getSymbol(viewModel.defaultCurrency)
-            if (spent >= limit) {
+            if (limit > 0 && spent >= limit) {
                 val msg = "Budget Exceeded: $cat limit ($sym${limit.toInt()}) reached ($sym${String.format(Locale.US, "%.2f", spent)})!"
                 if (!dismissedNotifications.contains(key)) list.add(key to msg)
             } else if (spent >= limit * 0.8) {
@@ -463,7 +463,7 @@ fun DashboardScreen(
                                                 } else {
                                                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                                         Text(text = "Owed: +$currencySymbol${String.format(Locale.US, "%.2f", dashboardData.netGroupOwed)}", style = SplitUpType.RowTitle, color = EmeraldSuccess)
-                                                        Text(text = "Owe: -$currencySymbol${String.format(Locale.US, "%.2f", dashboardData.netGroupOwes)}", style = SplitUpType.RowTitle, color = CrimsonDanger)
+                                                        Text(text = "Owe: ${if (dashboardData.netGroupOwes > 0.001) "-" else ""}$currencySymbol${String.format(Locale.US, "%.2f", dashboardData.netGroupOwes)}", style = SplitUpType.RowTitle, color = CrimsonDanger)
                                                     }
                                                 }
                                             }
@@ -628,13 +628,17 @@ fun DashboardScreen(
                         val spent = expenses.filter {
                             it.category == cat && com.finance.splitup.data.DateUtils.matchesDateRange(it.date, it.updatedAt, "This Month")
                         }.sumOf { Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency) }
-                        spent >= limit
+                        limit > 0.0 && spent >= limit
                     }
                 }
                 val recurringCount = remember(recurringExpenses) {
                     recurringExpenses.count { !it.isIncome && it.category != com.finance.splitup.data.ExpenseCategories.INCOME }
                 }
 
+                // Follow the selected date range, like the hero card above.
+                // viewModel.netCashFlow is all-time and contradicted the card.
+                val chipDashboardState by viewModel.dashboardUiState.collectAsState()
+                val rangeCashFlow = (chipDashboardState as? com.finance.splitup.ui.state.DashboardUiState.Success)?.data?.netCashFlow ?: 0.0
 
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -664,7 +668,7 @@ fun DashboardScreen(
                             )
                         }
                     }
-                    if (viewModel.netCashFlow > 0.001) {
+                    if (rangeCashFlow > 0.001) {
                         item {
                             SuggestionChip(
                                 onClick = onNavigateToInsights,
@@ -676,7 +680,7 @@ fun DashboardScreen(
                                 border = BorderStroke(1.dp, EmeraldSuccess.copy(alpha = 0.3f))
                             )
                         }
-                    } else if (viewModel.netCashFlow < -0.001) {
+                    } else if (rangeCashFlow < -0.001) {
                         item {
                             SuggestionChip(
                                 onClick = onNavigateToInsights,

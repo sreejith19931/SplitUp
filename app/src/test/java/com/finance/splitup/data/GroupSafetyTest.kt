@@ -1,5 +1,6 @@
 package com.finance.splitup.data
 
+import com.finance.splitup.viewmodel.shouldRenameGroupCreator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -214,5 +215,110 @@ class GroupSafetyTest {
     fun `unnamed group is left to the normal push`() {
         val g = group().copy(name = "")
         assertFalse(CloudSyncManager.shouldRepushMissingCloudGroup(g, emptySet()))
+    }
+
+    // ---------- invite: pending member becomes a member (QA #3) ----------
+
+    @Test
+    fun `accepting by name adds the member and clears the pending row`() {
+        val (members, pending) = CloudSyncManager.promotePendingMemberCore(
+            listOf("Pooja"), listOf("Sreejith"), "Sreejith", "sreejith@x.com"
+        )
+        assertEquals(listOf("Pooja", "Sreejith"), members)
+        assertTrue(pending.isEmpty())
+    }
+
+    @Test
+    fun `accepting a pending row stored as the email clears it`() {
+        val (members, pending) = CloudSyncManager.promotePendingMemberCore(
+            emptyList(), listOf("SREEJITH@X.COM"), "Sreejith", "sreejith@x.com"
+        )
+        assertEquals(listOf("Sreejith"), members)
+        assertTrue(pending.isEmpty())
+    }
+
+    @Test
+    fun `accepting a pending row stored as the email local part clears it`() {
+        val (_, pending) = CloudSyncManager.promotePendingMemberCore(
+            emptyList(), listOf("sreejith"), "Sreejith", "sreejith@x.com"
+        )
+        assertTrue(pending.isEmpty())
+    }
+
+    @Test
+    fun `another persons pending row is kept`() {
+        val (members, pending) = CloudSyncManager.promotePendingMemberCore(
+            listOf("Sreejith"), listOf("Gopan"), "Sreejith", "sreejith@x.com"
+        )
+        assertEquals(listOf("Sreejith"), members)
+        assertEquals(listOf("Gopan"), pending)
+    }
+
+    @Test
+    fun `joining twice does not duplicate the member`() {
+        val (members, _) = CloudSyncManager.promotePendingMemberCore(
+            listOf("You", "Sreejith"), listOf("Sreejith"), "Sreejith", "sreejith@x.com"
+        )
+        assertEquals(listOf("Sreejith"), members)
+    }
+
+    @Test
+    fun `push merge does not resurrect my own accepted pending row`() {
+        // Local pending is empty after the join; the cloud copy still has it
+        // stored as my email address.
+        val local = group(members = listOf("Pooja", "Sreejith"), pending = emptyList(), emails = listOf("pooja@x.com", "sreejith@x.com"))
+        val cloud = group(members = listOf("Pooja", "Sreejith"), pending = listOf("sreejith@x.com"), emails = local.memberEmails)
+        val merged = CloudSyncManager.mergeGroupForPushCore(local, cloud, "Sreejith", "sreejith@x.com")
+        assertTrue(merged.pendingMembers.isEmpty())
+        assertEquals(listOf("Pooja", "Sreejith"), merged.members)
+    }
+
+    @Test
+    fun `push merge keeps a same-named invitees pending row`() {
+        // Two accounts are called "Sreejith". A name match must not delete the
+        // other person's invitation from the cloud document.
+        val local = group(members = listOf("Sreejith"), pending = emptyList(), emails = listOf("a@x.com"))
+        val cloud = group(
+            members = listOf("Sreejith"),
+            pending = listOf("Sreejith"),
+            emails = listOf("a@x.com", "b@x.com")
+        )
+        val merged = CloudSyncManager.mergeGroupForPushCore(local, cloud, "Sreejith", "a@x.com")
+        assertEquals(listOf("Sreejith"), merged.pendingMembers)
+    }
+
+    @Test
+    fun `push merge keeps another persons pending row`() {
+        val local = group(members = listOf("Sreejith"), pending = listOf("Gopan"))
+        val cloud = group(members = listOf("Sreejith"), pending = listOf("Gopan", "Meera"))
+        val merged = CloudSyncManager.mergeGroupForPushCore(local, cloud, "Sreejith", "sreejith@x.com")
+        assertEquals(listOf("Gopan"), merged.pendingMembers)
+    }
+
+    // ---------- rename must not rewrite another owner's group (QA #2) ----------
+
+    @Test
+    fun `single account group follows the rename`() {
+        assertTrue(shouldRenameGroupCreator("Sreejith", "Sreejith", listOf("sreejith@x.com"), "Sreejith@x.com"))
+    }
+
+    @Test
+    fun `shared group keeps its createdBy on rename`() {
+        assertFalse(shouldRenameGroupCreator("Sreejith", "Sreejith", listOf("sreejith@x.com", "other@x.com"), "sreejith@x.com"))
+    }
+
+    @Test
+    fun `group with no stored emails is left alone`() {
+        assertFalse(shouldRenameGroupCreator("Sreejith", "Sreejith", emptyList(), "sreejith@x.com"))
+    }
+
+    @Test
+    fun `creator that is not me is never rewritten`() {
+        assertFalse(shouldRenameGroupCreator("Gopan", "Sreejith", listOf("sreejith@x.com"), "sreejith@x.com"))
+    }
+
+    @Test
+    fun `rename guard needs a signed-in email`() {
+        assertFalse(shouldRenameGroupCreator("Sreejith", "Sreejith", listOf("sreejith@x.com"), null))
     }
 }

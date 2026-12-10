@@ -2,6 +2,7 @@ package com.finance.splitup.viewmodel
 
 import com.finance.splitup.data.Currencies
 import com.finance.splitup.data.ExpenseCategories
+import com.finance.splitup.data.Group
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -132,6 +133,41 @@ class FinanceViewModelTest {
         val shrunk = viewModel.groups.value.first { it.id == group.id }
         assertEquals(listOf("You", "Alice"), shrunk.members)
         assertEquals(listOf("you@x.com", "alice@x.com"), shrunk.memberEmails)
+    }
+
+    @Test
+    fun testSameNameAccountIsNotTreatedAsMember() {
+        val viewModel = FinanceViewModel()
+        val group = Group(
+            name = "SameName",
+            members = listOf("Sreejith Rajagopalan"),
+            memberEmails = listOf("punartham1993@gmail.com")
+        )
+
+        // Same display name, different account: must NOT count as a member.
+        assertFalse(
+            viewModel.isAlreadyMemberOfGroup(
+                group,
+                "Sreejith Rajagopalan",
+                "sreejithrajagopalan@gmail.com"
+            )
+        )
+        // The real member email still matches.
+        assertTrue(
+            viewModel.isAlreadyMemberOfGroup(
+                group,
+                "Sreejith Rajagopalan",
+                "punartham1993@gmail.com"
+            )
+        )
+        // No emails stored: fall back to name matching.
+        assertTrue(
+            viewModel.isAlreadyMemberOfGroup(
+                group.copy(memberEmails = emptyList()),
+                "Sreejith Rajagopalan",
+                "x@y.com"
+            )
+        )
     }
 
     @Test

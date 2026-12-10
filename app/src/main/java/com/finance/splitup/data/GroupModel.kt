@@ -99,14 +99,18 @@ object GroupOwnership {
      *
      * Order: my account -> "You"; a real display name -> that name; the member
      * row that holds the owner email -> that name; the owner email's first part.
+     * [userId] is my own account id: when an older build stamped the creator's
+     * id here, only my own id is known to be a name, so only that one becomes
+     * "You" and the header keeps its line instead of showing an id.
      */
-    fun creatorLabel(group: Group, email: String?, displayName: String?): String? {
+    fun creatorLabel(group: Group, email: String?, displayName: String?, userId: String? = null): String? {
         val me = email?.trim()?.lowercase().orEmpty()
         val ownerEmail = group.ownerEmail.trim().lowercase()
         if (ownerEmail.isNotBlank() && me.isNotBlank() && ownerEmail == me) return "You"
 
         val createdBy = group.createdBy.trim()
         if (createdBy.equals("You", ignoreCase = true)) return "You"
+        if (!userId.isNullOrBlank() && createdBy.equals(userId.trim(), ignoreCase = true)) return "You"
         if (!displayName.isNullOrBlank() && createdBy.equals(displayName.trim(), ignoreCase = true)) return "You"
         if (createdBy.isNotBlank() && !looksLikeUserId(createdBy)) return createdBy
 

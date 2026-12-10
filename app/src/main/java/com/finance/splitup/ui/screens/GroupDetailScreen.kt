@@ -213,7 +213,7 @@ fun GroupDetailContent(
                             // Never print a raw Firebase id here: an older build
                             // stamped one into createdBy.
                             val creatorText = com.finance.splitup.data.GroupOwnership
-                                .creatorLabel(group, viewModel.currentUserEmail, viewModel.currentUserName)
+                                .creatorLabel(group, viewModel.currentUserEmail, viewModel.currentUserName, viewModel.currentUid)
                                 ?.let { "Created by $it" }
                             val subtitleText = listOfNotNull("${group.members.size}", creatorText, group.type).joinToString(" • ")
                             Text(subtitleText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -53,6 +53,19 @@ class GroupCreatorLabelTest {
     }
 
     @Test
+    fun myOwnIdStoredAsCreatorShowsYou() {
+        // The old delete path stamped the signed-in uid into createdBy.
+        val group = Group(name = "Saturday Plan", createdBy = uid, ownerEmail = "")
+        assertEquals("You", GroupOwnership.creatorLabel(group, "punartham1993@gmail.com", "Sreejith", uid))
+    }
+
+    @Test
+    fun anotherAccountsIdIsStillNotShown() {
+        val group = Group(name = "Legacy", createdBy = uid, ownerEmail = "")
+        assertNull(GroupOwnership.creatorLabel(group, "me@example.com", "Sreejith", "SomeOtherUid000000000000"))
+    }
+
+    @Test
     fun idShapeDetection() {
         assertTrue(looksLikeUserId(uid))
         assertTrue(looksLikeUserId("abcdefghijklmnopqrstuvwx"))

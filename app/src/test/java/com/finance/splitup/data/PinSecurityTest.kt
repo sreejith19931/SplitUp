@@ -44,6 +44,33 @@ class PinSecurityTest {
     }
 
     @Test
+    fun `common and patterned pins are weak`() {
+        assertTrue(PinSecurity.isWeakPin("1234"))
+        assertTrue(PinSecurity.isWeakPin("4321"))
+        assertTrue(PinSecurity.isWeakPin("0000"))
+        assertTrue(PinSecurity.isWeakPin("7777"))
+        assertTrue(PinSecurity.isWeakPin("2580"))
+        assertTrue(PinSecurity.isWeakPin("9012")) // wraps 9 -> 0
+        assertFalse(PinSecurity.isWeakPin("1593"))
+        assertFalse(PinSecurity.isWeakPin("4071"))
+        assertFalse(PinSecurity.isWeakPin("12"))
+        assertFalse(PinSecurity.isWeakPin("12a4"))
+    }
+
+    @Test
+    fun `lockout backs off after five wrong attempts and caps at five minutes`() {
+        assertEquals(0L, PinSecurity.lockoutSeconds(4))
+        assertEquals(30L, PinSecurity.lockoutSeconds(5))
+        assertEquals(60L, PinSecurity.lockoutSeconds(6))
+        assertEquals(120L, PinSecurity.lockoutSeconds(7))
+        assertEquals(240L, PinSecurity.lockoutSeconds(8))
+        assertEquals(300L, PinSecurity.lockoutSeconds(20))
+        assertEquals("Incorrect PIN", PinSecurity.lockoutMessage(3))
+        assertTrue(PinSecurity.lockoutMessage(5).contains("30 seconds"))
+        assertTrue(PinSecurity.lockoutMessage(9).contains("5 minutes"))
+    }
+
+    @Test
     fun `hash returns null-safe failure and verify rejects malformed stored values`() {
         assertNull(PinSecurity.hash(""))
         assertFalse(PinSecurity.verify("1234", "pbkdf2\$garbage"))

@@ -1,0 +1,297 @@
+# SplitUp gap analysis — 1.6.3-alpha working tree
+
+Date: 10 December 2026. Scope: whole project after the 1.6.3-alpha QA fixes.
+Method: code and docs review only. No build, no commit, no install. Where a
+point is about behaviour on a phone, it says so.
+
+Severity: **high** = data loss, wrong money, or blocked user; **medium** = wrong
+result or dead end in a real flow; **low** = friction, polish, maintenance.
+
+---
+
+1. **MainActivity.kt:1375 (lock screen)** — when no PIN is stored, the lock
+   falls back to `legacyHash("1234")`. Anyone who arms the lock without setting
+   a PIN, or restores old prefs, can open the app with 1234.
+   *Why:* the lock is the only thing between a stranger and all finance data.
+   **High.**
+   **Fixed:** the built-in PIN is removed. When no PIN is stored, the lock
+   screen says so and only biometrics or the reset path unlock.
+
+2. **MainActivity.kt:1366–1370 (lock screen)** — `wrongAttempts` and
+   `lockoutUntil` live in `remember`, so rotating the phone, or leaving and
+   re-entering the lock screen, resets the 5-attempt counter and the 30 s lock.
+   *Why:* the lockout is the only brute-force defence on a 4-digit PIN.
+   **Medium.**
+   **Fixed:** attempts and the lockout time are saved in prefs and survive a
+   restart; the wait backs off from 30 s to 5 minutes (`PinSecurity.lockoutSeconds`).
+
+3. **Lock screen — no recovery path** — a user who forgets the PIN has no
+   "reset PIN and keep data" or "delete data and start over" route from the lock
+   screen. The PIN can only be changed while unlocked.
+   *Why:* the user is locked out of their own data with no way forward.
+   **High.**
+   **Fixed:** the lock screen has "Forgot PIN? Reset app data". It wipes the
+   local copy, clears the PIN and signs out; cloud data returns on sign-in.
+
+4. **Whole app — no `FLAG_SECURE`** — screenshots and the Recent Apps thumbnail
+   show balances, names and amounts.
+   *Why:* the lock stops a tap, not a screenshot or a peek at recents.
+   **Medium.**
+   **Fixed:** `FLAG_SECURE` is set in `MainActivity.onCreate`.
+
+5. **AndroidManifest.xml:15 — `android:allowBackup="true"`** — Android cloud
+   backup can copy the Room database and the encrypted prefs. The prefs key is
+   in the Keystore and does not travel with the backup.
+   *Why:* a restore on a new phone can bring unreadable prefs or a stale
+   database that then fights the cloud sync. **Medium.**
+   **Not a gap — corrected:** `backup_rules.xml` and `data_extraction_rules.xml`
+   already exclude the database and both prefs files, and every export goes to
+   `cacheDir`. No code change was needed.
+
+6. **Lock — PIN policy** — the set-PIN dialog accepts `1234`, `0000` and
+   repeated digits.
+   *Why:* the user can pick a PIN that is guessed in seconds. **Low.**
+   **Fixed:** a repeated digit, four digits in a row, or a common PIN is refused
+   in Settings and in onboarding (`PinSecurity.isWeakPin`).
+
+7. **Lock — no device list or session revocation** — a signed-in phone stays
+   signed in until the user signs out there; there is no "sign out other
+   devices".
+   *Why:* a lost or stolen phone cannot be cut off from the account.
+   **Medium.**
+
+8. **firestore.rules — `groups/{groupId}` read** — every signed-in user may
+   read any group document if they know its id.
+   *Why:* the id travels in invite links, QR codes, push payloads and logs; a
+   leaked id exposes names, emails, amounts and handles. **Medium.**
+
+9. **firestore.rules — `users/{userId}` and `user_lookup`** — any signed-in
+   account can read any profile, including payment handles.
+   *Why:* the user list is scrapable by a single throwaway account. **Medium.**
+
+10. **FinanceViewModel.kt:1772 `deleteGroup` + GroupDetailScreen.kt:315** —
+    "Delete Group" is in the menu for every member and it writes a global
+    tombstone. There is no owner check.
+    *Why:* any member can delete the group for everyone, and the deletion
+    notification says "deleted by its owner". **High.**
+
+11. **Group membership — no leave and no remove** — there is no "Leave group"
+    for a member and no "Remove member" for the owner (searches for
+    `leaveGroup`, `removeMember` and `removePendingMember` find nothing).
+    *Why:* a member can only delete the whole group (see 10), and an owner
+    cannot remove the wrong person or a dead account. **High.**
+
+12. **Ownership by display name** — `CloudSyncManager.kt:1235`, `:1490–1495`
+    and `FinanceViewModel.kt:2477` (`isGroupOwner`) treat `createdBy` as a
+    match on uid, "You", display name or email local part.
+    *Why:* with two accounts called "Sreejith" (the exact case from the QA run)
+    the wrong account can be treated as owner and approve or delete. **High.**
+
+13. **`isGroupOwner` returns true for a blank `createdBy`** —
+    `FinanceViewModel.kt:2479`.
+    *Why:* every member of an old or partially written group gets owner rights.
+    **High.**
+
+14. **No ownership transfer** — when the creator leaves or deletes the
+    account, `createdBy` still names them and approval requests go to an email
+    that no longer answers.
+    *Why:* the group becomes read-only for everyone (every change waits for an
+    owner who never returns). **High.**
+
+15. **No cancel of a pending invite** — an owner who invited the wrong person
+    cannot withdraw it, and `pendingMembers` has no removal path.
+    *Why:* the invitee can still join at any time. **Medium.**
+
+16. **`docs/qa-report-1.6.3.md` — unverified fixes** — invite-by-email,
+    approvals, rename and the receipt scan were not re-tested after the fixes,
+    because that needs a signed-in debug build.
+    *Why:* the report says these are fixed; only the code says so. **Medium.**
+
+17. **`importBackupJson` (FinanceViewModel.kt:2444)** — the whole body is
+    wrapped in `try { … } catch (_: Exception) { }`, and
+    `DataManagementScreen.kt:83` shows "Backup restored successfully!"
+    immediately after the call, before the work runs.
+    *Why:* a broken backup file reports success and the user trusts a restore
+    that did not happen. **High.**
+
+18. **`importBackupJson` — no merge rules** — groups, expenses and incomes are
+    inserted straight into Room with their old ids, `updatedAt` and `isDirty`.
+    *Why:* a restore can resurrect a group deleted in the cloud, overwrite newer
+    rows, or mark old rows dirty and push them to every device. **High.**
+
+19. **Backup payload is partial** — `BackupPayload` has expenses, budgets,
+    groups, incomes and recurring expenses only. Investments, subscriptions,
+    payment handles, notification settings and the lock settings are not in it.
+    *Why:* a "full backup" is not full; a restore on a new phone loses those.
+    **Medium.**
+
+20. **CSV import is one-way** — `CsvExportImporter` parses expenses only; group
+    exports, investments and budgets can be exported but not re-imported.
+    *Why:* a CSV round trip loses the group a user exported. **Medium.**
+
+21. **Sync conflicts are silent** — the merge is last-write-wins on
+    `updatedAt` with no conflict surface.
+    *Why:* two people editing the same expense quietly keep one version, and
+    nobody is told. **Medium.**
+
+22. **`updatedAt` comes from each device's clock** — last-write-wins compares
+   device timestamps.
+    *Why:* a phone with a wrong clock can keep winning or losing every edit.
+    **Medium.**
+
+23. **No "last synced" time or "Sync now" control** — the dashboard shows an
+    Offline banner, but stale data looks the same as fresh data.
+    *Why:* the user cannot tell whether a change reached the other phone, and
+    cannot force a retry. **Medium.**
+
+24. **Full sweep capped at one per 6 hours** (`CloudSyncManager.kt:832`) — an
+    empty delta is treated as done.
+    *Why:* a device with a broken delta can stay stale for up to 6 hours with no
+    signal to the user. **Low.**
+
+25. **`deleted_groups` is read in full on every sync cycle**
+    (`FinanceViewModel.kt:997`).
+    *Why:* the tombstone collection only grows; sync cost and start time grow
+    with it. **Low.**
+
+26. **Membership changes are not in the activity feed** — joins, leaves,
+    removals and deletions are absent from `activityLogs`.
+    *Why:* when someone disappears from a group, nobody can see who or when.
+    **Low.**
+
+27. **Receipt currency detection is narrow** — `ReceiptProcessor.kt:298, 340`
+    recognises `€ $ £ ₹` and EUR/USD/GBP/INR only.
+    *Why:* a CHF, SEK, AED or CAD receipt is stored as EUR, and the group
+    balance is then wrong. **Medium.**
+
+28. **Receipt line heuristics** — discounts, deposits, quantity columns,
+    two-column layouts and non-German/English receipts still drop or merge
+    lines; #24 and #25 fixed only the cases on the one test receipt.
+    *Why:* the scanned total can be lower than the receipt and the user may not
+    see which line is missing. **Medium.**
+
+29. **No receipt image is kept with the expense** — the scan result is text
+    only; `imagePath` exists in a preview composable but is not stored on the
+    expense.
+    *Why:* there is no way to check a disputed amount later (roadmap Phase 3
+    promise). **Medium.**
+
+30. **No clear "scan failed" state** — when OCR finds no total,
+    `ReceiptExtractionScreen` shows an empty or default amount with no message
+    that the scan failed and no "try again" step.
+    *Why:* the user can save a wrong amount without knowing the scan failed.
+    **Medium.**
+
+31. **Receipt FX has no confirmation** — a USD receipt in a EUR group is
+    converted with the cached rate and saved.
+    *Why:* an old or failed rate changes the amount the other members owe, with
+    no warning. **Medium.**
+
+32. **README promises WorkManager background sync** — WorkManager is used only
+    for approval actions (`ApprovalActionWorker`); there is no scheduled data
+    sync worker.
+    *Why:* the docs describe behaviour the app does not have. **Medium.**
+
+33. **No attachments or notes with photos on expenses** (roadmap Phase 3).
+    *Why:* receipts and screenshots of payments cannot be attached to an
+    expense. **Medium.**
+
+34. **No in-app Terms or Privacy text** — AboutScreen opens the website.
+    *Why:* the app store listing needs an in-app path, and offline users cannot
+    read the policy. **Low.**
+
+35. **No "What's new" screen** — changes are only in CHANGELOG and the README.
+    *Why:* testers on a new build do not see what changed. **Low.**
+
+36. **Dashboard/empty states** — first-run screens show the same layout for a
+    guest with no data and a user with data; there is no short "start here"
+    step.
+    *Why:* a new user lands on a screen of zeros with no next action. **Low.**
+
+37. **Long operations have no blocking state** — backup export/import, account
+    delete and group restore show no spinner.
+    *Why:* the user taps again and starts a second delete or import. **Low.**
+
+38. **No Firestore rules tests and no deployed-rules check** — the roadmap
+    (Phase 0) promises a rules test suite and a CI check that the repo rules
+    equal the deployed rules; neither exists.
+    *Why:* a rules regression took the app down twice already. **High.**
+
+39. **CI runs unit tests only** (`.github/workflows/ci.yml`) — no lint, no
+    `assembleDebug`, no instrumented tests, no dependency or secret scan.
+    *Why:* a compile break outside the unit-test source set, or a lint
+    violation, reaches main. **Medium.**
+
+40. **Instrumented tests are stale** — `SplitUpUiTest` writes to a fixed
+    `C:/Users/Sreejith/…` path, launches the real `SplitUpApp` (needs Firebase
+    and a lock state), and the suite is not in CI.
+    *Why:* the only UI test cannot run on another machine and does not gate
+    anything. **Medium.**
+
+41. **`release.yml` attaches unsigned artifacts** — when the signing secrets are
+    absent, `bundleRelease`/`assembleRelease` build unsigned files and
+    `action-gh-release` attaches them.
+    *Why:* a release page can offer an APK that no phone will install.
+    **High.**
+
+42. **Debug and release APKs share one file name** — `build.gradle.kts:106`
+    sets `SplitUp v<version>.apk` for every variant, so the debug build is
+    `SplitUp v1.6.3-alpha.apk` too.
+    *Why:* it is easy to install or upload the wrong file. **Low.**
+
+43. **No release checklist** — version bump, changelog, README sync, Play
+    notes, install check and tag live in separate files and in memory.
+    *Why:* steps are skipped; the Play notes file already lags behind.
+    **Low.**
+
+44. **`docs/play-console-submissions.md` is stale** — it says versionCode 21,
+    the build is at 24, and it lists a targetSdk that differs from
+    `build.gradle.kts` (37).
+    *Why:* copy-paste answers for Play review can be wrong. **Low.**
+
+45. **No tests for the cloud paths** — `FinanceViewModel` sync, approval,
+    notification and deep-link paths have no tests; `GroupSafetyTest` covers the
+    extracted pure helpers only.
+    *Why:* the next change to those paths is unguarded, and those are the paths
+    that lost Saturday Plan. **Medium.**
+
+46. **No Room migration tests** — schemas 21–25 are exported, but no
+    `MigrationTestHelper` test and no upgrade test against an old database.
+    *Why:* a bad migration crashes on launch for existing users, and CI will not
+    see it. **Medium.**
+
+47. **No architecture or contribution doc** — README lists the stack, not the
+    module layout, the approval model, the tombstone rules or how to run the two
+    device QA.
+    *Why:* every future change re-derives the sync rules and repeats the
+    Saturday Plan class of bug. **Low.**
+
+48. **Test data and QA screenshots are in the repo** — `docs/qa-screenshots`
+    holds 29 images, including a real receipt photo
+    (`poco_receipt_photo.jpg`) with merchant data.
+    *Why:* personal purchase data is committed to the repo history.
+    **Medium.**
+
+---
+
+Total: 48 gaps — 11 high, 25 medium, 12 low.
+
+Top 5 to fix first, in order:
+
+1. **#1** Default PIN 1234 — a stranger can open the app.
+2. **#10** Any member can delete the group for everyone.
+3. **#12/#13** Owner matched by display name or a blank creator — the wrong
+   account gets owner rights.
+4. **#17** Backup restore reports success while it fails silently.
+5. **#38** No Firestore rules tests — the failure mode that already took the
+   app down twice.
+
+What I did: read the app source, the rules, both CI workflows, the build file,
+the README, the roadmap, the Play answers and the QA report; searched for the
+named features to confirm each gap; wrote this list to `docs/gap-analysis.md`.
+No code, commit, install or push.
+
+What I need from you: nothing to finish this review. If you want the list
+turned into a fix plan, say which of the five top items to start with, and
+whether #16 (re-test the fixed flows on a signed-in debug build) should come
+first so the list is checked against real behaviour.

@@ -67,6 +67,48 @@ object PinSecurity {
         return stored != null && !stored.startsWith(PREFIX + "$")
     }
 
+    private val COMMON_WEAK_PINS = setOf(
+        "0000", "1111", "2222", "3333", "4444", "5555", "6666", "7777", "8888", "9999",
+        "1234", "4321", "0123", "9876", "6789", "1212", "2121", "1122", "1313",
+        "2580", "0852", "2468", "8642", "1004", "2000", "6969", "0420"
+    )
+
+    /**
+     * True when a 4-digit PIN is easy to guess: a common PIN, one repeated digit,
+     * or four digits in a row (1234, 6789, 3210). Anything that is not 4 digits
+     * is rejected elsewhere, so this returns false for it.
+     */
+    fun isWeakPin(pin: String): Boolean {
+        if (pin.length != 4 || pin.any { !it.isDigit() }) return false
+        if (pin in COMMON_WEAK_PINS) return true
+        val digits = pin.map { it - '0' }
+        if (digits.toSet().size == 1) return true
+        val ascending = digits.zipWithNext().all { (a, b) -> b == (a + 1) % 10 }
+        val descending = digits.zipWithNext().all { (a, b) -> b == (a + 9) % 10 }
+        return ascending || descending
+    }
+
+    /**
+     * Seconds to wait after [failedAttempts] wrong PIN entries. The first four
+     * tries are free, then the wait backs off from 30 s up to 5 minutes.
+     */
+    fun lockoutSeconds(failedAttempts: Int): Long = when {
+        failedAttempts < 5 -> 0L
+        failedAttempts == 5 -> 30L
+        failedAttempts == 6 -> 60L
+        failedAttempts == 7 -> 120L
+        failedAttempts == 8 -> 240L
+        else -> 300L
+    }
+
+    /** Message shown on the lock screen after a wrong PIN. */
+    fun lockoutMessage(failedAttempts: Int): String {
+        val seconds = lockoutSeconds(failedAttempts)
+        if (seconds <= 0L) return "Incorrect PIN"
+        return if (seconds < 60L) "Too many attempts. Try again in $seconds seconds."
+        else "Too many attempts. Try again in ${seconds / 60} minutes."
+    }
+
     /** Legacy unsalted SHA-256 hex digest — kept only for verifying/migrating old stored PINs. */
     fun legacyHash(pin: String): String {
         return try {

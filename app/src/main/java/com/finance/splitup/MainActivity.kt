@@ -1,6 +1,7 @@
 package com.finance.splitup
 
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
@@ -21,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
@@ -38,6 +40,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import com.finance.splitup.ui.navigation.*
 import com.finance.splitup.ui.screens.*
@@ -45,6 +48,10 @@ import com.finance.splitup.ui.theme.SplitUpTheme
 import com.finance.splitup.viewmodel.FinanceViewModel
 import com.finance.splitup.data.UiMessage
 import com.finance.splitup.ui.theme.SplitUpType
+
+/** Prefs keys for the lock-screen attempt counter (gap #2). */
+private const val KEY_PIN_ATTEMPTS = "security_pin_attempts"
+private const val KEY_PIN_LOCKOUT_UNTIL = "security_pin_lockout_until"
 
 class MainActivity : FragmentActivity() {
     private val currentIntentState = mutableStateOf<android.content.Intent?>(null)
@@ -55,6 +62,9 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Gap #4: keep balances and names out of screenshots and the Recents
+        // thumbnail.
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         currentIntentState.value = intent
         enableEdgeToEdge()
         setContent {
@@ -1268,6 +1278,7 @@ private fun isTopLevelTabTransition(from: Any, to: Any): Boolean {
 @Composable
 fun BiometricLockOverlay(onUnlocked: () -> Unit) {
     val context = LocalContext.current
+    val resetScope = rememberCoroutineScope()
     var isPinMode by remember { mutableStateOf(false) }
 
     fun promptBiometrics() {
@@ -1367,13 +1378,18 @@ fun BiometricLockOverlay(onUnlocked: () -> Unit) {
             Spacer(modifier = Modifier.height(32.dp))
             var pinInput by remember { mutableStateOf("") }
             var pinError by remember { mutableStateOf<String?>(null) }
-            var wrongAttempts by remember { mutableIntStateOf(0) }
-            var lockoutUntil by remember { mutableLongStateOf(0L) }
+            val prefs = com.finance.splitup.data.EncryptedPrefs.getPreferences(context, "splitup_prefs")
+            // Gap #2: attempts and the lockout window survive rotation and a
+            // restart, so the 5-try limit cannot be reset by relaunching.
+            var wrongAttempts by remember { mutableIntStateOf(prefs.getInt(KEY_PIN_ATTEMPTS, 0)) }
+            var lockoutUntil by remember { mutableLongStateOf(prefs.getLong(KEY_PIN_LOCKOUT_UNTIL, 0L)) }
             var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
             val isLockedOut = lockoutUntil > nowMs
-            val prefs = com.finance.splitup.data.EncryptedPrefs.getPreferences(context, "splitup_prefs")
-            val defaultHash = com.finance.splitup.data.PinSecurity.legacyHash("1234")
-            val savedPin = prefs.getString("security_pin_hash", null) ?: prefs.getString("security_pin", defaultHash) ?: defaultHash
+            var showResetDialog by remember { mutableStateOf(false) }
+            // Gap #1: there is no built-in PIN. When nothing is stored, only
+            // biometrics or the reset path can unlock.
+            val savedPin = prefs.getString("security_pin_hash", null)
+                ?: prefs.getString("security_pin", null)
 
             LaunchedEffect(lockoutUntil) {
                 if (lockoutUntil > 0L) {
@@ -1384,6 +1400,8 @@ fun BiometricLockOverlay(onUnlocked: () -> Unit) {
                     nowMs = System.currentTimeMillis()
                     lockoutUntil = 0L
                     wrongAttempts = 0
+                    prefs.edit().putInt(KEY_PIN_ATTEMPTS, 0)
+                        .putLong(KEY_PIN_LOCKOUT_UNTIL, 0L).apply()
                     pinError = null
                     pinInput = ""
                 }
@@ -1405,13 +1423,18 @@ fun BiometricLockOverlay(onUnlocked: () -> Unit) {
                                     }
                                 }
                                 wrongAttempts = 0
+                                prefs.edit().putInt(KEY_PIN_ATTEMPTS, 0)
+                                    .putLong(KEY_PIN_LOCKOUT_UNTIL, 0L).apply()
                                 onUnlocked()
                             } else if (it.length == 4) {
                                 wrongAttempts += 1
-                                if (wrongAttempts >= 5) {
-                                    lockoutUntil = System.currentTimeMillis() + 30_000L
+                                val wait = com.finance.splitup.data.PinSecurity.lockoutSeconds(wrongAttempts)
+                                prefs.edit().putInt(KEY_PIN_ATTEMPTS, wrongAttempts).apply()
+                                if (wait > 0L) {
+                                    lockoutUntil = System.currentTimeMillis() + wait * 1000L
                                     nowMs = System.currentTimeMillis()
-                                    pinError = "Too many attempts. Try again in 30 seconds."
+                                    prefs.edit().putLong(KEY_PIN_LOCKOUT_UNTIL, lockoutUntil).apply()
+                                    pinError = com.finance.splitup.data.PinSecurity.lockoutMessage(wrongAttempts)
                                 } else {
                                     pinError = "Incorrect PIN"
                                 }
@@ -1464,6 +1487,58 @@ fun BiometricLockOverlay(onUnlocked: () -> Unit) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Enter PIN Fallback", fontSize = 14.sp)
                 }
+            }
+
+            if (savedPin.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    "No app PIN is set on this phone. Unlock with biometrics, or set a PIN in Settings → Security after you unlock.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
+
+            // Gap #3: a forgotten PIN must not lock the owner out for good.
+            // This wipes the local copy only; cloud data comes back on sign-in.
+            Spacer(modifier = Modifier.height(20.dp))
+            TextButton(onClick = { showResetDialog = true }) {
+                Text("Forgot PIN? Reset app data", color = MaterialTheme.colorScheme.error)
+            }
+
+            if (showResetDialog) {
+                AlertDialog(
+                    onDismissRequest = { showResetDialog = false },
+                    title = { Text("Reset app data?") },
+                    text = {
+                        Text(
+                            "This removes the local copy of your data on this phone and signs you out. " +
+                                "Your cloud data is not deleted: sign in again to download it. " +
+                                "Unsynced changes on this phone are lost."
+                        )
+                    },
+                    confirmButton = {
+                        Button(onClick = {
+                            showResetDialog = false
+                            resetScope.launch {
+                                try {
+                                    com.finance.splitup.data.db.AppDatabase.getDatabase(context)
+                                        .financeDao().clearAllLocalData()
+                                } catch (_: Exception) { }
+                                try { prefs.edit().clear().apply() } catch (_: Exception) { }
+                                try {
+                                    com.finance.splitup.data.EncryptedPrefs
+                                        .getPreferences(context, "splitup_sync_prefs").edit().clear().apply()
+                                } catch (_: Exception) { }
+                                try { com.google.firebase.auth.FirebaseAuth.getInstance().signOut() } catch (_: Exception) { }
+                                onUnlocked()
+                            }
+                        }) { Text("Reset and sign out") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showResetDialog = false }) { Text("Cancel") }
+                    }
+                )
             }
         }
     }

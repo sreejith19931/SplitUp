@@ -452,7 +452,10 @@ fun OnboardingSetupScreen(
                             Button(
                                 onClick = {
                                     if (newPinInput.length == 4 && confirmPinInput.length == 4) {
-                                        if (newPinInput == confirmPinInput) {
+                                        if (com.finance.splitup.data.PinSecurity.isWeakPin(newPinInput)) {
+                                            // Gap #6: refuse a PIN that is guessed in seconds.
+                                            pinError = "That PIN is too easy to guess. Do not repeat one digit or use four digits in a row."
+                                        } else if (newPinInput == confirmPinInput) {
                                             val hashed = com.finance.splitup.data.PinSecurity.hash(newPinInput)
                                                 ?: com.finance.splitup.data.PinSecurity.legacyHash(newPinInput)
                                             val sp = com.finance.splitup.data.EncryptedPrefs.getPreferences(context, "splitup_prefs")

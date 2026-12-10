@@ -150,7 +150,13 @@ fun AddExpenseScreen(
                                 }
                             },
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            // #33: the selected entry type used the pale default
+                            // container; every other selected control is primary.
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
                         )
                     }
                 }
@@ -529,11 +535,13 @@ fun AddExpenseScreen(
                 if (subCategories.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Text("Sub-category", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                    LazyRow(
+                    // #34: wrap the chips instead of clipping them at the edge.
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        items(subCategories) { subCat ->
+                        subCategories.forEach { subCat ->
                             FilterChip(
                                 selected = selectedSubCategory == subCat,
                                 onClick = {
@@ -624,14 +632,18 @@ fun AddExpenseScreen(
                 }
             }
 
-            OutlinedTextField(
-                value = paidBy,
-                onValueChange = { paidBy = it },
-                label = { Text(if (isIncome) "Received By" else "Paid By") },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                singleLine = true
-            )
+            // #32: a personal expense is always paid by the user, so no field is
+            // needed. Income keeps its "Received By" field.
+            if (isIncome) {
+                OutlinedTextField(
+                    value = paidBy,
+                    onValueChange = { paidBy = it },
+                    label = { Text("Received By") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    singleLine = true
+                )
+            }
 
             // Scanned Receipt Line Items Editor
             if (!isIncome && (editableLineItems.isNotEmpty() || existingExpense?.receiptImagePath != null || viewModel.currentExtractedReceipt != null)) {
@@ -719,11 +731,13 @@ fun AddExpenseScreen(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Payment Method", style = SplitUpType.ItemTitleMedium)
-                LazyRow(
+                // #34: wrap the chips instead of clipping them at the edge.
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(com.finance.splitup.data.PaymentMethods.all) { method ->
+                    com.finance.splitup.data.PaymentMethods.all.forEach { method ->
                         FilterChip(
                             selected = selectedPaymentMethod == method,
                             onClick = { selectedPaymentMethod = method },

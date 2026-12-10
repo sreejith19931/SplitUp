@@ -66,6 +66,7 @@ fun AddGroupExpenseScreen(
     var splitMode by remember { mutableStateOf(existingExpense?.splitMode ?: "EQUAL") } // "EQUAL" or "CUSTOM"
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
+    var showSingleParticipantWarning by remember { mutableStateOf(false) }
     // QA #11: a tap inside the Amount box must move focus there.
     val amountFocusRequester = remember { FocusRequester() }
 
@@ -78,7 +79,10 @@ fun AddGroupExpenseScreen(
                 ?: group?.members
                 ?: emptyList()
             group?.allMembers?.forEach { member ->
-                this[member] = if (existingExpense != null) defaultMembers.contains(member) else (group.members.contains(member) || member == "You" || member.equals(currentUserName, ignoreCase = true))
+                // #29: a new shared expense starts split among everyone. The old
+                // default ticked only "You", so a "shared" amount silently
+                // became 100% the creator's debt.
+                this[member] = if (existingExpense != null) defaultMembers.contains(member) else true
             }
         }
     }
@@ -98,6 +102,56 @@ fun AddGroupExpenseScreen(
         mutableStateOf(editableLineItems.associate { it.id to formatInputNumber(it.price) })
     }
 
+    // #31: the save action lives in the Scaffold bottom bar so it is always on
+    // screen, above the keyboard.
+    val rawAmount = amount.parseAmount()
+    val finalDate = com.finance.splitup.data.DateUtils.normalizeExpenseDate(expenseDate)
+    val activeSplit = splitAmong.filter { it.value }.keys.toList()
+    val customSum = group?.allMembers?.filter { splitAmong[it] == true }?.sumOf { customAmounts[it]?.parseAmount() ?: 0.0 } ?: 0.0
+    val diffCent = rawAmount - customSum
+    val isSplitValid = if (splitMode == "EQUAL") {
+        activeSplit.isNotEmpty()
+    } else {
+        abs(diffCent) <= 0.02 && rawAmount > 0.0
+    }
+    val isFormValid = title.isNotBlank() && rawAmount > 0.0 && isSplitValid && !isSubmitting
+
+    // Single save funnel for both split modes and the add/edit cases.
+    fun saveExpense(activeSplit: List<String>, mode: String, memberSplits: Map<String, Double>) {
+        if (existingExpense != null) {
+            viewModel.updateGroupExpense(
+                groupId,
+                existingExpense.copy(
+                    title = title,
+                    amount = abs(rawAmount),
+                    paidBy = paidBy,
+                    date = finalDate,
+                    splitAmong = activeSplit,
+                    currency = selectedCurrency,
+                    splitMode = mode,
+                    memberSplits = memberSplits,
+                    category = selectedCategory,
+                    lineItems = editableLineItems
+                )
+            )
+        } else {
+            viewModel.addGroupExpense(
+                groupId = groupId,
+                title = title,
+                amount = abs(rawAmount),
+                paidBy = paidBy,
+                splitAmong = activeSplit,
+                date = finalDate,
+                currency = selectedCurrency,
+                splitMode = mode,
+                memberSplits = memberSplits,
+                category = selectedCategory,
+                lineItems = editableLineItems
+            )
+        }
+        onBack()
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -109,6 +163,88 @@ fun AddGroupExpenseScreen(
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
+        },
+        bottomBar = {
+            Surface(
+                color = MaterialTheme.colorScheme.background,
+                tonalElevation = 3.dp
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .imePadding()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (errorMessage != null) {
+                        Text(
+                            text = errorMessage!!,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Button(
+                        enabled = isFormValid,
+                        onClick = {
+                            if (title.isBlank()) {
+                                errorMessage = "Please enter a title."
+                            } else if (rawAmount <= 0.0) {
+                                errorMessage = "Please enter a valid amount greater than 0."
+                            } else if (splitMode == "EQUAL" && activeSplit.isEmpty()) {
+                                errorMessage = "Select at least one member to split among."
+                            } else if (splitMode == "EQUAL" && activeSplit.size == 1 && group != null) {
+                                // #29: never save a "shared" expense that lands on
+                                // one person without saying so first.
+                                if (!showSingleParticipantWarning) {
+                                    showSingleParticipantWarning = true
+                                    errorMessage = "Only one person is ticked, so this expense will not be shared. Tick another member, or tap Save again to keep it."
+                                } else {
+                                    isSubmitting = true
+                                    saveExpense(activeSplit, "EQUAL", emptyMap())
+                                }
+                            } else if (splitMode == "CUSTOM") {
+                                if (abs(diffCent) > 0.02) {
+                                    errorMessage = "Split total ($currencySymbol${String.format(Locale.US, "%.2f", customSum)}) must match total ($currencySymbol${String.format(Locale.US, "%.2f", rawAmount)})."
+                                } else {
+                                    isSubmitting = true
+                                    val initialSplitsMap = group?.allMembers?.filter { splitAmong[it] == true }?.associateWith { customAmounts[it]?.parseAmount() ?: 0.0 }?.toMutableMap() ?: mutableMapOf()
+                                    if (abs(diffCent) > 0.0001) {
+                                        // Round the remainder onto the payer, or onto
+                                        // the first split member when the payer isn't
+                                        // part of the split — otherwise the cent is
+                                        // silently lost and the saved split no longer
+                                        // sums to the expense amount.
+                                        val remainderKey = if (initialSplitsMap.containsKey(paidBy)) paidBy
+                                        else initialSplitsMap.keys.firstOrNull()
+                                        if (remainderKey != null) {
+                                            initialSplitsMap[remainderKey] = (initialSplitsMap[remainderKey] ?: 0.0) + diffCent
+                                        }
+                                    }
+                                    val memberSplitsMap = initialSplitsMap.toMap()
+                                    saveExpense(activeSplit, "CUSTOM", memberSplitsMap)
+                                }
+                            } else {
+                                isSubmitting = true
+                                saveExpense(activeSplit, "EQUAL", emptyMap())
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isFormValid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (isFormValid) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    ) {
+                        Icon(Icons.Rounded.Check, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(if (existingExpense != null) "Save Changes" else "Save Shared Expense", style = SplitUpType.CardTitle)
+                    }
+                }
+            }
         }
     ) { innerPadding ->
         Column(
@@ -116,7 +252,6 @@ fun AddGroupExpenseScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .imePadding()
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -255,6 +390,7 @@ fun AddGroupExpenseScreen(
                     onValueChange = {
                         amount = it.filter { c -> c.isDigit() || c == '.' }
                         errorMessage = null
+                        showSingleParticipantWarning = false
                     },
                     label = { Text("Amount ($currencySymbol)") },
                     modifier = Modifier
@@ -320,7 +456,7 @@ fun AddGroupExpenseScreen(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Expense Date", style = SplitUpType.SectionTitle)
+                // #30: no heading that repeats the field label.
                 DatePickerFieldToModal(
                     selectedDateText = com.finance.splitup.data.DateUtils.formatDisplayDate(expenseDate),
                     onDateSelected = { expenseDate = it },
@@ -387,6 +523,22 @@ fun AddGroupExpenseScreen(
 
             if (splitMode == "EQUAL") {
                 Text("Split Among Members", style = SplitUpType.SectionTitle)
+                val participantCount = group?.allMembers?.count { splitAmong[it] == true } ?: 0
+                if (group != null && participantCount == 1) {
+                    // #29: say out loud that a one-person "split" is not shared.
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Only one person is ticked, so this expense will not be shared. Tick another member to split it.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
                 group?.allMembers?.forEach { member ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -412,6 +564,8 @@ fun AddGroupExpenseScreen(
                                 checked = splitAmong[member] == true,
                                 onCheckedChange = { checked ->
                                     splitAmong[member] = checked
+                                    showSingleParticipantWarning = false
+                                    errorMessage = null
                                 }
                             )
                         }
@@ -580,15 +734,6 @@ fun AddGroupExpenseScreen(
                 }
             }
 
-            if (errorMessage != null) {
-                Text(
-                    text = errorMessage!!,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-
             // Scanned Receipt Line Items Editor
             if (editableLineItems.isNotEmpty() || existingExpense?.receiptImagePath != null) {
                 Card(
@@ -674,102 +819,6 @@ fun AddGroupExpenseScreen(
             }
 
             Spacer(modifier = Modifier.height(20.dp))
-
-            val rawAmount = amount.parseAmount()
-            val finalDate = com.finance.splitup.data.DateUtils.normalizeExpenseDate(expenseDate)
-            val activeSplit = splitAmong.filter { it.value }.keys.toList()
-            val customSum = group?.allMembers?.filter { splitAmong[it] == true }?.sumOf { customAmounts[it]?.parseAmount() ?: 0.0 } ?: 0.0
-            val diffCent = rawAmount - customSum
-            val isSplitValid = if (splitMode == "EQUAL") {
-                activeSplit.isNotEmpty()
-            } else {
-                abs(diffCent) <= 0.02 && rawAmount > 0.0
-            }
-            val isFormValid = title.isNotBlank() && rawAmount > 0.0 && isSplitValid && !isSubmitting
-
-            // Single save funnel for both split modes and the add/edit cases.
-            fun saveExpense(activeSplit: List<String>, mode: String, memberSplits: Map<String, Double>) {
-                if (existingExpense != null) {
-                    viewModel.updateGroupExpense(
-                        groupId,
-                        existingExpense.copy(
-                            title = title,
-                            amount = abs(rawAmount),
-                            paidBy = paidBy,
-                            date = finalDate,
-                            splitAmong = activeSplit,
-                            currency = selectedCurrency,
-                            splitMode = mode,
-                            memberSplits = memberSplits,
-                            category = selectedCategory,
-                            lineItems = editableLineItems
-                        )
-                    )
-                } else {
-                    viewModel.addGroupExpense(
-                        groupId = groupId,
-                        title = title,
-                        amount = abs(rawAmount),
-                        paidBy = paidBy,
-                        splitAmong = activeSplit,
-                        date = finalDate,
-                        currency = selectedCurrency,
-                        splitMode = mode,
-                        memberSplits = memberSplits,
-                        category = selectedCategory,
-                        lineItems = editableLineItems
-                    )
-                }
-                onBack()
-            }
-
-            Button(
-                enabled = isFormValid,
-                onClick = {
-                    if (title.isBlank()) {
-                        errorMessage = "Please enter a title."
-                    } else if (rawAmount <= 0.0) {
-                        errorMessage = "Please enter a valid amount greater than 0."
-                    } else if (splitMode == "EQUAL" && activeSplit.isEmpty()) {
-                        errorMessage = "Select at least one member to split among."
-                    } else if (splitMode == "CUSTOM") {
-                        if (abs(diffCent) > 0.02) {
-                            errorMessage = "Split total ($currencySymbol${String.format(Locale.US, "%.2f", customSum)}) must match total ($currencySymbol${String.format(Locale.US, "%.2f", rawAmount)})."
-                        } else {
-                            isSubmitting = true
-                            val initialSplitsMap = group?.allMembers?.filter { splitAmong[it] == true }?.associateWith { customAmounts[it]?.parseAmount() ?: 0.0 }?.toMutableMap() ?: mutableMapOf()
-                            if (abs(diffCent) > 0.0001) {
-                                // Round the remainder onto the payer, or onto
-                                // the first split member when the payer isn't
-                                // part of the split — otherwise the cent is
-                                // silently lost and the saved split no longer
-                                // sums to the expense amount.
-                                val remainderKey = if (initialSplitsMap.containsKey(paidBy)) paidBy
-                                else initialSplitsMap.keys.firstOrNull()
-                                if (remainderKey != null) {
-                                    initialSplitsMap[remainderKey] = (initialSplitsMap[remainderKey] ?: 0.0) + diffCent
-                                }
-                            }
-                            val memberSplitsMap = initialSplitsMap.toMap()
-                            saveExpense(activeSplit, "CUSTOM", memberSplitsMap)
-                        }
-                    } else {
-                        saveExpense(activeSplit, "EQUAL", emptyMap())
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isFormValid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = if (isFormValid) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            ) {
-                Icon(Icons.Rounded.Check, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(if (existingExpense != null) "Save Changes" else "Save Shared Expense", style = SplitUpType.CardTitle)
-            }
         }
     }
 }

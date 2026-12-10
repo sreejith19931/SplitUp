@@ -143,6 +143,9 @@ data class GroupEntity(
     val memberEmails: List<String> = emptyList(),
     val expenses: List<GroupExpense> = emptyList(),
     val createdBy: String = "",
+    // Gap #12/#13: the owner's account email, so ownership never depends on a
+    // display name. Empty on groups saved by older builds.
+    val ownerEmail: String = "",
     val updatedAt: Long = System.currentTimeMillis(),
     val emoji: String = "✈️",
     val colorHex: String = "#3B82F6",
@@ -151,10 +154,22 @@ data class GroupEntity(
     val deletedExpenseIds: List<String> = emptyList(),
     val isDirty: Boolean = true
 ) {
-    fun toDomain() = Group(id, name, type, members, pendingMembers, memberUids, memberEmails, expenses, createdBy, updatedAt, emoji, colorHex, isArchived, requireApproval, deletedExpenseIds)
+    fun toDomain() = Group(
+        id = id, name = name, type = type, members = members, pendingMembers = pendingMembers,
+        memberUids = memberUids, memberEmails = memberEmails, expenses = expenses,
+        createdBy = createdBy, ownerEmail = ownerEmail, updatedAt = updatedAt, emoji = emoji,
+        colorHex = colorHex, isArchived = isArchived, requireApproval = requireApproval,
+        deletedExpenseIds = deletedExpenseIds
+    )
     companion object {
         fun fromDomain(group: Group, isDirty: Boolean = true) = GroupEntity(
-            group.id, group.name, group.type, group.members, group.pendingMembers, group.memberUids, group.memberEmails, group.expenses, group.createdBy, group.updatedAt, group.emoji, group.colorHex, group.isArchived, group.requireApproval, group.deletedExpenseIds, isDirty
+            id = group.id, name = group.name, type = group.type, members = group.members,
+            pendingMembers = group.pendingMembers, memberUids = group.memberUids,
+            memberEmails = group.memberEmails, expenses = group.expenses,
+            createdBy = group.createdBy, ownerEmail = group.ownerEmail, updatedAt = group.updatedAt,
+            emoji = group.emoji, colorHex = group.colorHex, isArchived = group.isArchived,
+            requireApproval = group.requireApproval, deletedExpenseIds = group.deletedExpenseIds,
+            isDirty = isDirty
         )
     }
 }

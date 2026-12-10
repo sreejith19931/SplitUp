@@ -321,4 +321,54 @@ class GroupSafetyTest {
     fun `rename guard needs a signed-in email`() {
         assertFalse(shouldRenameGroupCreator("Sreejith", "Sreejith", listOf("sreejith@x.com"), null))
     }
+
+    // ---- Gap #12/#13: ownership is an account, not a display name ----
+
+    @Test
+    fun `owner email decides ownership when two members share a name`() {
+        val group = Group(
+            members = listOf("Sreejith", "Sreejith"),
+            memberEmails = listOf("a@x.com", "b@x.com"),
+            createdBy = "Sreejith",
+            ownerEmail = "a@x.com"
+        )
+        assertTrue(GroupOwnership.isOwner(group, "uidA", "A@x.com", "Sreejith"))
+        assertFalse(GroupOwnership.isOwner(group, "uidB", "b@x.com", "Sreejith"))
+    }
+
+    @Test
+    fun `owner email wins even when createdBy names someone else`() {
+        val group = Group(
+            members = listOf("Pooja", "Sreejith"),
+            createdBy = "Pooja",
+            ownerEmail = "sreejith@x.com"
+        )
+        assertTrue(GroupOwnership.isOwner(group, "u2", "sreejith@x.com", "Sreejith"))
+        assertFalse(GroupOwnership.isOwner(group, "u1", "pooja@x.com", "Pooja"))
+    }
+
+    @Test
+    fun `blank creator never owns the group`() {
+        val group = Group(members = listOf("Sreejith", "Pooja"), createdBy = "")
+        assertFalse(GroupOwnership.isOwner(group, "u1", "sreejith@x.com", "Sreejith"))
+        assertFalse(GroupOwnership.isOwner(group, null, null, null))
+    }
+
+    @Test
+    fun `legacy name value owns only while that name is unique`() {
+        val unique = Group(members = listOf("Sreejith", "Pooja"), createdBy = "Sreejith")
+        assertTrue(GroupOwnership.isOwner(unique, "u1", "sreejith@x.com", "Sreejith"))
+
+        val duplicate = Group(members = listOf("Sreejith", "Sreejith"), createdBy = "Sreejith")
+        assertFalse(GroupOwnership.isOwner(duplicate, "u1", "sreejith@x.com", "Sreejith"))
+        assertFalse(GroupOwnership.isOwner(duplicate, "u2", "other@x.com", "Sreejith"))
+    }
+
+    @Test
+    fun `uid and the local You marker still own older groups`() {
+        val byUid = Group(members = listOf("Pooja"), createdBy = "uid-123")
+        assertTrue(GroupOwnership.isOwner(byUid, "uid-123", "x@x.com", "Someone"))
+        val byYou = Group(members = listOf("You"), createdBy = "You")
+        assertTrue(GroupOwnership.isOwner(byYou, "u9", "x@x.com", "Someone"))
+    }
 }

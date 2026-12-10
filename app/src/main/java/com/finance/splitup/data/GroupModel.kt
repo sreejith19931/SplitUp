@@ -38,6 +38,10 @@ data class Group(
     val memberEmails: List<String> = emptyList(),
     val expenses: List<GroupExpense> = emptyList(),
     val createdBy: String = "",
+    // Gap #12/#13: the owner is identified by account, not by display name.
+    // Written on create and on migration of an older group. Older documents
+    // have no value here and fall back to [GroupOwnership].
+    val ownerEmail: String = "",
     val updatedAt: Long = System.currentTimeMillis(),
     val emoji: String = "✈️",
     val colorHex: String = "#3B82F6",
@@ -54,6 +58,39 @@ data class Group(
 ) {
     val allMembers: List<String>
         get() = (members + pendingMembers).distinct()
+}
+
+/**
+ * Decides who owns a group: who may delete it, approve requests and remove
+ * members.
+ *
+ * Gap #12/#13: ownership used to be a display-name match, so a second account
+ * with the same name could act as the owner, and an empty `createdBy` made every
+ * member an owner. The account email or uid now decides. A display name is only
+ * accepted for older groups when exactly one member has that name.
+ */
+object GroupOwnership {
+
+    fun isOwner(group: Group, uid: String?, email: String?, displayName: String?): Boolean {
+        val myEmail = email?.trim()?.lowercase().orEmpty()
+        val ownerEmail = group.ownerEmail.trim().lowercase()
+        if (ownerEmail.isNotBlank()) return myEmail.isNotBlank() && ownerEmail == myEmail
+
+        val createdBy = group.createdBy.trim()
+        if (createdBy.isBlank()) return false
+        if (createdBy.equals("You", ignoreCase = true)) return true
+
+        val myUid = uid?.trim().orEmpty()
+        if (myUid.isNotBlank() && createdBy.equals(myUid, ignoreCase = true)) return true
+        if (myEmail.isNotBlank() && createdBy.equals(myEmail, ignoreCase = true)) return true
+
+        // Legacy display-name value. Safe only while the name is unique in the
+        // group: with two "Sreejith" accounts neither one becomes the owner.
+        if (displayName.isNullOrBlank() || !createdBy.equals(displayName.trim(), ignoreCase = true)) return false
+        val sameName = group.members.count { it.equals(createdBy, ignoreCase = true) } +
+            group.pendingMembers.count { it.equals(createdBy, ignoreCase = true) }
+        return sameName <= 1
+    }
 }
 
 /**

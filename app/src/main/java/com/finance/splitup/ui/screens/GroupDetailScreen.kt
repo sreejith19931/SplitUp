@@ -141,6 +141,8 @@ fun GroupDetailContent(
     var showAddMemberDialog by remember { mutableStateOf(false) }
     var showEditGroupDialog by remember { mutableStateOf(false) }
     var showDeleteGroupConfirmDialog by remember { mutableStateOf(false) }
+    var showLeaveGroupConfirmDialog by remember { mutableStateOf(false) }
+    val isOwner = remember(group, selfName, selfEmail) { viewModel.isGroupOwner(group) }
     var editingGroupExpense by remember { mutableStateOf<com.finance.splitup.data.GroupExpense?>(null) }
     var memberToRemove by remember { mutableStateOf<Pair<String, String>?>(null) }
     var selectedSettlementForPayment by remember { mutableStateOf<Settlement?>(null) }
@@ -313,14 +315,27 @@ fun GroupDetailContent(
                                 )
                             }
 
-                            DropdownMenuItem(
-                                text = { Text("Delete Group", color = MaterialTheme.colorScheme.error) },
-                                onClick = {
-                                    showMenu = false
-                                    showDeleteGroupConfirmDialog = true
-                                },
-                                leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) }
-                            )
+                            if (!isOwner) {
+                                // Gap #11: a member leaves; the group stays for
+                                // the rest, and only the owner can delete it.
+                                DropdownMenuItem(
+                                    text = { Text("Leave Group", color = MaterialTheme.colorScheme.error) },
+                                    onClick = {
+                                        showMenu = false
+                                        showLeaveGroupConfirmDialog = true
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.ExitToApp, contentDescription = null, tint = MaterialTheme.colorScheme.error) }
+                                )
+                            } else {
+                                DropdownMenuItem(
+                                    text = { Text("Delete Group", color = MaterialTheme.colorScheme.error) },
+                                    onClick = {
+                                        showMenu = false
+                                        showDeleteGroupConfirmDialog = true
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) }
+                                )
+                            }
                         }
                     }
                 },
@@ -557,7 +572,8 @@ fun GroupDetailContent(
 
                             AssistChip(
                                 onClick = {
-                                    if (!isSelf) {
+                                    // Gap #11: only the owner can remove members.
+                                    if (!isSelf && isOwner) {
                                         memberToRemove = Pair(member, memberEmail)
                                     }
                                 },
@@ -565,7 +581,7 @@ fun GroupDetailContent(
                                 leadingIcon = {
                                     MemberAvatar(name = member, size = 24.dp)
                                 },
-                                trailingIcon = if (!isSelf) {
+                                trailingIcon = if (!isSelf && isOwner) {
                                     {
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
@@ -1344,6 +1360,28 @@ fun GroupDetailContent(
         SettlementCelebrationDialog(
             isSettlementPendingApproval = isSettlementPendingApproval,
             onDismiss = { showSettlementCelebration = false }
+        )
+    }
+
+    if (showLeaveGroupConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showLeaveGroupConfirmDialog = false },
+            title = { Text("Leave '${group.name}'?") },
+            text = {
+                Text(
+                    "You will stop seeing this group and its expenses. The group and your recorded debts stay with the other members."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showLeaveGroupConfirmDialog = false
+                    viewModel.leaveGroup(group.id)
+                    onBack?.invoke()
+                }) { Text("Leave Group", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLeaveGroupConfirmDialog = false }) { Text("Cancel") }
+            }
         )
     }
 

@@ -14,7 +14,7 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
    a PIN, or restores old prefs, can open the app with 1234.
    *Why:* the lock is the only thing between a stranger and all finance data.
    **High.**
-   **Fixed:** the built-in PIN is removed. When no PIN is stored, the lock
+   **Fixed (bc9b7f7):** the built-in PIN is removed. When no PIN is stored, the lock
    screen says so and only biometrics or the reset path unlock.
 
 2. **MainActivity.kt:1366–1370 (lock screen)** — `wrongAttempts` and
@@ -22,7 +22,7 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
    re-entering the lock screen, resets the 5-attempt counter and the 30 s lock.
    *Why:* the lockout is the only brute-force defence on a 4-digit PIN.
    **Medium.**
-   **Fixed:** attempts and the lockout time are saved in prefs and survive a
+   **Fixed (bc9b7f7):** attempts and the lockout time are saved in prefs and survive a
    restart; the wait backs off from 30 s to 5 minutes (`PinSecurity.lockoutSeconds`).
 
 3. **Lock screen — no recovery path** — a user who forgets the PIN has no
@@ -30,14 +30,14 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
    screen. The PIN can only be changed while unlocked.
    *Why:* the user is locked out of their own data with no way forward.
    **High.**
-   **Fixed:** the lock screen has "Forgot PIN? Reset app data". It wipes the
+   **Fixed (bc9b7f7):** the lock screen has "Forgot PIN? Reset app data". It wipes the
    local copy, clears the PIN and signs out; cloud data returns on sign-in.
 
 4. **Whole app — no `FLAG_SECURE`** — screenshots and the Recent Apps thumbnail
    show balances, names and amounts.
    *Why:* the lock stops a tap, not a screenshot or a peek at recents.
    **Medium.**
-   **Fixed:** `FLAG_SECURE` is set in `MainActivity.onCreate`.
+   **Fixed (bc9b7f7):** `FLAG_SECURE` is set in `MainActivity.onCreate`.
 
 5. **AndroidManifest.xml:15 — `android:allowBackup="true"`** — Android cloud
    backup can copy the Room database and the encrypted prefs. The prefs key is
@@ -51,7 +51,7 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
 6. **Lock — PIN policy** — the set-PIN dialog accepts `1234`, `0000` and
    repeated digits.
    *Why:* the user can pick a PIN that is guessed in seconds. **Low.**
-   **Fixed:** a repeated digit, four digits in a row, or a common PIN is refused
+   **Fixed (bc9b7f7):** a repeated digit, four digits in a row, or a common PIN is refused
    in Settings and in onboarding (`PinSecurity.isWeakPin`).
 
 7. **Lock — no device list or session revocation** — a signed-in phone stays
@@ -74,33 +74,49 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     tombstone. There is no owner check.
     *Why:* any member can delete the group for everyone, and the deletion
     notification says "deleted by its owner". **High.**
+   **Fixed (7c8a85d):** the menu now shows "Delete Group" only to the owner;
+   a member gets "Leave Group". A delete with an unreadable cloud copy no longer
+   tombstones the group, and a non-owner delete leaves instead of erasing.
 
 11. **Group membership — no leave and no remove** — there is no "Leave group"
     for a member and no "Remove member" for the owner (searches for
     `leaveGroup`, `removeMember` and `removePendingMember` find nothing).
     *Why:* a member can only delete the whole group (see 10), and an owner
     cannot remove the wrong person or a dead account. **High.**
+   **Fixed (7c8a85d):** removal existed but had no owner check; it is now
+   owner-only in the view model and hides the X for other members. A new
+   `leaveGroup` removes only your own membership, keeps the group for the rest,
+   and writes no tombstone.
 
 12. **Ownership by display name** — `CloudSyncManager.kt:1235`, `:1490–1495`
     and `FinanceViewModel.kt:2477` (`isGroupOwner`) treat `createdBy` as a
     match on uid, "You", display name or email local part.
     *Why:* with two accounts called "Sreejith" (the exact case from the QA run)
     the wrong account can be treated as owner and approve or delete. **High.**
+   **Fixed (7c8a85d):** a stored `ownerEmail` decides ownership, then uid or
+   the exact email. A display name is accepted only for older groups where that
+   name is unique. The group entity stores `ownerEmail` (Room v26).
 
 13. **`isGroupOwner` returns true for a blank `createdBy`** —
     `FinanceViewModel.kt:2479`.
     *Why:* every member of an old or partially written group gets owner rights.
     **High.**
+   **Fixed (7c8a85d):** `GroupOwnership.isOwner` returns false for a blank
+   creator (and for "You" only as the local marker it always was).
 
 14. **No ownership transfer** — when the creator leaves or deletes the
     account, `createdBy` still names them and approval requests go to an email
     that no longer answers.
     *Why:* the group becomes read-only for everyone (every change waits for an
     owner who never returns). **High.**
+   **Still open:** a transfer needs a picker in the group menu and a two-account
+   test on real phones before it can be called done.
 
 15. **No cancel of a pending invite** — an owner who invited the wrong person
     cannot withdraw it, and `pendingMembers` has no removal path.
     *Why:* the invitee can still join at any time. **Medium.**
+   **Not a gap — corrected:** tapping a pending chip removes the invite, and that
+   removal is now owner-only. The gap list missed the existing path.
 
 16. **`docs/qa-report-1.6.3.md` — unverified fixes** — invite-by-email,
     approvals, rename and the receipt scan were not re-tested after the fixes,

@@ -1584,6 +1584,12 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             return userAuth?.email ?: ""
         }
 
+    val currentUid: String
+        get() {
+            val userAuth = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
+            return userAuth?.uid ?: ""
+        }
+
     // Group Management
     fun addGroup(
         name: String,
@@ -1611,6 +1617,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             memberEmails = memberEmails,
             expenses = emptyList(),
             createdBy = selfName,
+            ownerEmail = selfEmail,
             requireApproval = requireApproval
         )
         viewModelScope.launch {
@@ -1771,6 +1778,23 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
 
     fun deleteGroup(groupId: String) {
         val group = groups.value.find { it.id == groupId }
+        // Gap #10: only the owner may delete the group for everyone. Everyone
+        // else leaves it, and no local tombstone is written — a tombstone for a
+        // group that still exists in the cloud is cleared on the next pull, so
+        // the group would come straight back.
+        if (group != null && !isGroupOwner(group)) {
+            leaveGroup(groupId)
+            return
+        }
+        if (group != null && group.ownerEmail.isBlank() && currentUserEmail.isNotBlank()) {
+            // Migrate a legacy group: stamp the owner account on the way out so
+            // the next check never needs the display name again.
+            val stamped = group.copy(
+                ownerEmail = currentUserEmail.lowercase(),
+                createdBy = currentUid.ifBlank { group.createdBy }
+            )
+            viewModelScope.launch { persistAndSyncGroup(groupId, stamped) }
+        }
         val groupName = group?.name ?: "Group"
         postSystemNotification(
             "🗑️ Group Deleted",
@@ -1787,6 +1811,28 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             }
         } else {
             _groupsFallback.update { current -> current.filter { it.id != groupId } }
+        }
+    }
+
+    /** Gap #11: a member can leave without deleting the group for the others. */
+    fun leaveGroup(groupId: String) {
+        val group = groups.value.find { it.id == groupId }
+            ?: _groupsFallback.value.find { it.id == groupId }
+        if (group != null && isGroupOwner(group)) {
+            com.finance.splitup.data.UiMessage.show("You own this group. Delete it instead.")
+            return
+        }
+        viewModelScope.launch {
+            try {
+                repository?.deleteGroup(groupId)
+                com.finance.splitup.data.CloudSyncManager.deleteGroupFromCloud(
+                    groupId, repository, getApplication()
+                )
+            } catch (e: Exception) {
+                android.util.Log.e("FinanceViewModel", "Leave group failed for $groupId", e)
+                com.finance.splitup.data.UiMessage.show("Could not leave the group. Try again when online.")
+            }
+            triggerImmediateSync()
         }
     }
 
@@ -1982,9 +2028,14 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
     fun removeGroupMember(groupId: String, memberName: String, memberEmail: String = "") {
         viewModelScope.launch {
             if (!verifyGroupActiveOrPurge(groupId)) return@launch
+            val group = groups.value.find { it.id == groupId } ?: repository?.getGroupById(groupId) ?: return@launch
+            // Gap #11: only the owner may remove other members.
+            if (!isGroupOwner(group)) {
+                com.finance.splitup.data.UiMessage.show("Only the group owner can remove members.")
+                return@launch
+            }
             val selfName = currentUserName
             if (memberName == "You" || memberName.equals(selfName, ignoreCase = true)) return@launch
-            val group = groups.value.find { it.id == groupId } ?: repository?.getGroupById(groupId) ?: return@launch
             
             val targetNameLower = memberName.lowercase().trim()
             val targetClean = targetNameLower.replace(" ", "").replace(".", "")
@@ -2476,10 +2527,14 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
 
 
     fun isGroupOwner(group: Group): Boolean {
-        val selfName = currentUserName
-        val selfEmail = currentUserEmail.lowercase()
-        if (group.createdBy.isBlank() || group.createdBy.equals("You", ignoreCase = true)) return true
-        return isUserMatch(group.createdBy, selfName, selfEmail)
+        // Gap #12/#13: account-based ownership, never a bare display-name match
+        // and never true for an empty creator.
+        return com.finance.splitup.data.GroupOwnership.isOwner(
+            group = group,
+            uid = currentUid,
+            email = currentUserEmail,
+            displayName = currentUserName
+        )
     }
 
     /** Resolve the group OWNER's real, queryable email. Returns null when no email

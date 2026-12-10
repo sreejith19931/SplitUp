@@ -1486,15 +1486,19 @@ object CloudSyncManager {
                     Log.w(TAG, "Cloud read before group delete failed for $groupId", e)
                 }
 
-                val isCreator = cloudGroup == null || run {
-                    val createdBy = cloudGroup?.createdBy.orEmpty()
-                    createdBy.isNotBlank() && (
-                        createdBy.equals(user.uid, ignoreCase = true) ||
-                        createdBy.equals("You", ignoreCase = true) ||
-                        (!user.displayName.isNullOrBlank() && createdBy.equals(user.displayName, ignoreCase = true)) ||
-                        (!user.email.isNullOrBlank() && createdBy.equals(user.email!!.substringBefore("@"), ignoreCase = true))
-                    )
+                // Gap #10/#12: an unreadable group document (offline) is not a
+                // licence to delete the group for everyone, and ownership is
+                // decided by account, not by display name.
+                if (cloudGroup == null) {
+                    Log.w(TAG, "Group $groupId could not be read — delete left to the next online sync")
+                    return@withTimeout
                 }
+                val isCreator = com.finance.splitup.data.GroupOwnership.isOwner(
+                    group = cloudGroup,
+                    uid = user.uid,
+                    email = user.email,
+                    displayName = user.displayName
+                )
 
                 val otherMembersLeft = cloudGroup != null &&
                     !hasNoOtherMembers(cloudGroup, user.uid, user.email, listOfNotNull(user.displayName))

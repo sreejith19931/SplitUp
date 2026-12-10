@@ -302,13 +302,21 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     anything. **Medium.**
    **Partly fixed:** the hard-coded Windows path is gone; the test
    writes to the app cache. The suite still does not run in CI.
-   **Run on the POCO (10 Dec):** 3 of the 3 `SplitUpUiTest` cases fail before
-   any app code runs with `IllegalStateException: Exception handler was not
-   found via a ServiceLoader` (kotlinx-coroutines-test 1.11 inside the Compose
-   test host). Both APKs contain the provider class and the
-   `META-INF/services` entry, so the look-up fails at runtime, not in our code.
-   `androidTestImplementation(kotlinx.coroutines.android)` is now declared; it
-   did not change the failure. This needs a separate fix.
+   **Fixed and green on the POCO (10 Dec):** all 3 `SplitUpUiTest` cases pass.
+   Three things were wrong:
+   1. `runTest` threw `IllegalStateException: Exception handler was not found via
+      a ServiceLoader` before the test body. `kotlinx-coroutines-core` is loaded
+      from the app APK, so its global handler list is built from the app APK
+      only and never holds the test collector (Kotlin/kotlinx.coroutines#4782).
+      The test artifact is now a `debugImplementation`, so the collector is in
+      the app APK's list; release is unchanged.
+   2. The tests looked for a lock overlay that `SplitUpApp` does not draw — the
+      lock lives in `MainActivity`. They now check the dashboard and the Groups
+      tab, and wait out the 1.2 s launch splash on the test clock.
+   3. The startup permission dialogs took the window from the test host. The
+      test grants notifications, camera and images in `@Before`.
+   A real tap on the bottom bar does not reach the app in the test host, so the
+   tab test runs the item's click action. The suite is still not in CI.
 
 41. **`release.yml` attaches unsigned artifacts** — when the signing secrets are
     absent, `bundleRelease`/`assembleRelease` build unsigned files and
@@ -377,24 +385,24 @@ Total: 48 gaps — 11 high, 25 medium, 12 low.
 
 ## Instrumented test run (10 Dec, POCO 25053PC47G)
 
-`./gradlew connectedDebugAndroidTest` with `ANDROID_SERIAL=304018ed`:
-**5 tests, 2 passed, 3 failed.**
+`./gradlew testDebugUnitTest connectedDebugAndroidTest` with
+`ANDROID_SERIAL=304018ed`: **unit tests 216, 0 failed; instrumented 5, 0 failed.**
 
-- Pass: `MigrationTest#migrate25To26KeepsGroupDataAndAddsOwnerEmail` (#46).
-- Pass: `ExampleInstrumentedTest#useAppContext` (after the assertion accepts
-  the `.debug` applicationId suffix).
-- Fail: `SplitUpUiTest#testNavigationTabs`, `#testAppLaunchAndDashboardNavigation`,
-  `#testRenderCircularNavyPlatinumLogoToPng` (#40) — all three stop in
-  `kotlinx.coroutines.test.TestScopeImpl.registerExceptionCollectorLocked` with
-  `IllegalStateException: Exception handler was not found via a ServiceLoader`.
-  No app code and no assertion runs. The error is unstable because it comes
-  from the ServiceLoader look-up in the test runtime. The tests install the
-  debug build (`com.finance.splitup.debug`); the release build is not touched.
+- `MigrationTest#migrate25To26KeepsGroupDataAndAddsOwnerEmail` (#46).
+- `ExampleInstrumentedTest#useAppContext`.
+- `SplitUpUiTest#testAppLaunchAndDashboardNavigation` (#40).
+- `SplitUpUiTest#testNavigationTabs` (#40).
+- `SplitUpUiTest#testRenderCircularNavyPlatinumLogoToPng` (#40).
+
+The instrumented run installs the debug build (`com.finance.splitup.debug`); the
+release build and the shared data are not touched. An earlier run on the same
+day had 3 failures in `SplitUpUiTest`; see #40 for the cause and the fix.
 
 ## Status after the fix work (10 Dec)
 
 - **Fixed: 25** (9 high, 8 medium, 7 low, 1 medium)
-- **Partly fixed: 1** (#40 — the path is fixed, the suite is still not in CI)
+- **#40 fixed on the POCO (10 Dec)** — the 3 UI tests pass; the suite is still
+  not in CI
 - **Added, not run: 1** (#38 — rules tests and a workflow; needs a CI run)
 - **Not a gap, corrected: 2** (#5, #15)
 - **Still open: 19** — 2 high, 12 medium, 5 low

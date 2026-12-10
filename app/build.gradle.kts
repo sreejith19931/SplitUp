@@ -186,6 +186,11 @@ dependencies {
     androidTestImplementation(libs.androidx.runner)
     // Gap #46: Room migration tests read the exported schemas from assets.
     androidTestImplementation(libs.androidx.room.testing)
+    // Gap #40: on the phone, kotlinx-coroutines-core is loaded from the app APK, so
+    // its ServiceLoader list never sees the test APK's exception collector and
+    // runTest throws "Exception handler was not found". Shipping the test artifact
+    // in the debug APK only puts the collector in that list. Release is unchanged.
+    debugImplementation(libs.kotlinx.coroutines.test)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
     "ksp"(libs.androidx.room.compiler)

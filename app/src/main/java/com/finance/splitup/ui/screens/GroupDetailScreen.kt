@@ -1338,10 +1338,13 @@ fun GroupDetailContent(
             group = group,
             viewModel = viewModel,
             onDismiss = { showAddMemberDialog = false },
-            onAddMember = { memberName, memberEmail, isPending ->
+            onAddMember = { memberName, memberEmail, isPending, needsInviteLink ->
                 viewModel.addGroupMember(group.id, memberName, memberEmail = memberEmail, isPending = isPending)
                 showAddMemberDialog = false
-                if (isPending) {
+                // Only a contact SplitUp does not know needs the WhatsApp link.
+                // A registered account accepts in the app, so the "is not on
+                // SplitUp yet" dialog would be false (QA two-phone, #16).
+                if (isPending && needsInviteLink) {
                     customMemberForWhatsAppInvite = memberName
                 }
             }

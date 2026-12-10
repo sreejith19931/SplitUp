@@ -78,7 +78,7 @@ fun MemberSearchAndAddDialog(
     group: Group,
     viewModel: FinanceViewModel,
     onDismiss: () -> Unit,
-    onAddMember: (String, String, Boolean) -> Unit
+    onAddMember: (String, String, Boolean, Boolean) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
     val context = LocalContext.current
@@ -163,7 +163,11 @@ fun MemberSearchAndAddDialog(
         // "not registered" WhatsApp dialog. The invitation is always pending: the
         // other account accepts it, so nobody is pulled into a shared group
         // without consent.
-        onAddMember(name, email, true)
+        //
+        // The 4th flag tells the caller whether the WhatsApp link is needed. It
+        // is not the same question as "pending": a registered account is also
+        // pending, but it accepts inside the app and needs no link.
+        onAddMember(name, email, true, !isRegistered)
         if (isRegistered) {
             UiMessage.show("Invitation sent to $name")
         }
@@ -241,7 +245,7 @@ fun MemberSearchAndAddDialog(
                                     .clickable {
                                         val name = searchQuery.trim()
                                         val email = if (name.contains("@")) name else "$name@splitup.app"
-                                        onAddMember(name, email, false)
+                                        onAddMember(name, email, false, false)
                                     },
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -260,7 +264,7 @@ fun MemberSearchAndAddDialog(
                                         onClick = {
                                             val name = searchQuery.trim()
                                             val email = if (name.contains("@")) name else "$name@splitup.app"
-                                            onAddMember(name, email, false)
+                                            onAddMember(name, email, false, false)
                                         },
                                         modifier = Modifier.height(36.dp),
                                         shape = RoundedCornerShape(8.dp)
@@ -282,7 +286,7 @@ fun MemberSearchAndAddDialog(
                                     .fillMaxWidth()
                                     .clickable {
                                         viewModel.addRecentFriend(contact.name, contact.email)
-                                        onAddMember(contact.name, contact.email, true)
+                                        onAddMember(contact.name, contact.email, true, !contact.isSplitUpMember)
                                     },
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
@@ -299,7 +303,7 @@ fun MemberSearchAndAddDialog(
                                     Button(
                                         onClick = {
                                             viewModel.addRecentFriend(contact.name, contact.email)
-                                            onAddMember(contact.name, contact.email, true)
+                                            onAddMember(contact.name, contact.email, true, !contact.isSplitUpMember)
                                         },
                                         modifier = Modifier.height(36.dp),
                                         shape = RoundedCornerShape(8.dp)
@@ -505,7 +509,7 @@ fun MemberSearchAndAddDialog(
                                     .clickable {
                                         if (!isCustomSelfOrExisting) {
                                             val customEmail = if (searchQuery.contains("@")) searchQuery.trim() else ""
-                                            onAddMember(searchQuery.trim(), customEmail, true)
+                                            onAddMember(searchQuery.trim(), customEmail, true, true)
                                         }
                                     },
                                 shape = RoundedCornerShape(12.dp),
@@ -526,7 +530,7 @@ fun MemberSearchAndAddDialog(
                                         Button(
                                             onClick = {
                                                 val customEmail = if (searchQuery.contains("@")) searchQuery.trim() else ""
-                                                onAddMember(searchQuery.trim(), customEmail, true)
+                                                onAddMember(searchQuery.trim(), customEmail, true, true)
                                             },
                                             modifier = Modifier.height(36.dp),
                                             shape = RoundedCornerShape(8.dp)

@@ -135,7 +135,6 @@ object GroupIdentity {
         if (rows.isEmpty()) return ""
         val emails = group.memberEmails.map { it.trim().lowercase() }
             .filter { it.contains('@') }.distinct()
-        if (emails.isEmpty()) return ""
 
         fun key(value: String) = value.lowercase().replace(" ", "").replace(".", "").replace("_", "").replace("-", "")
 
@@ -149,18 +148,26 @@ object GroupIdentity {
             used += email
         }
 
-        // 1. The creator row belongs to the owner account.
+        // 1. The creator row belongs to the owner account — anchored by
+        // ownerEmail even when memberEmails is empty (an invite-pending copy
+        // of a group often carries no member addresses at all).
         val owner = group.ownerEmail.trim().lowercase()
         val creator = group.createdBy.trim()
-        if (owner.isNotBlank() && owner in emails && creator.isNotBlank()) {
+        if (owner.contains('@') && creator.isNotBlank()) {
             val at = rows.indexOfFirst { it == creator }.takeIf { it >= 0 }
                 ?: rows.indices.filter { rows[it].equals(creator, ignoreCase = true) }
                     .takeIf { it.size == 1 }?.first()
-            if (at != null) assign(at, owner)
+            if (at != null && assigned[at].isBlank()) assign(at, owner)
         }
+        // Namesake guard: two rows whose texts normalise to the same key (the
+        // same name differing in case or spacing) cannot be told apart by the
+        // key — key-matching one of them would pair the WRONG address.
+        val rowKeyCounts = rows.groupingBy { key(it) }.eachCount()
+
         // 2. Rows whose name is exactly the address' user part.
         rows.indices.forEach { i ->
             if (assigned[i].isNotBlank()) return@forEach
+            if (rowKeyCounts[key(rows[i])] != 1) return@forEach
             val matches = emails.filter { it !in used && key(it.substringBefore('@')) == key(rows[i]) }
             if (matches.size == 1) assign(i, matches.first())
         }
@@ -168,19 +175,30 @@ object GroupIdentity {
         // Sivasubramanian" vs akshay@): a prefix counts when only one is left.
         rows.indices.forEach { i ->
             if (assigned[i].isNotBlank()) return@forEach
+            if (rowKeyCounts[key(rows[i])] != 1) return@forEach
             val partial = emails.filter { it !in used }.filter { email ->
                 val local = key(email.substringBefore('@'))
                 local.length >= 4 && (local.startsWith(key(rows[i])) || key(rows[i]).startsWith(local))
             }
             if (partial.size == 1) assign(i, partial.first())
         }
-        // 4. One row and one address left: the pair is forced.
+        // 4. Positional pairing for whatever is left. The stored format pairs
+        // members[i] with memberEmails[i], so equal leftovers pair by
+        // position; identical/namesake rows (same normalised text) consume
+        // the remaining addresses in order.
         val leftRows = rows.indices.filter { assigned[it].isBlank() }
         val leftEmails = emails.filter { it !in used }
-        if (leftRows.size == 1 && leftEmails.size == 1) assign(leftRows.first(), leftEmails.first())
+        if (leftRows.isNotEmpty() && leftEmails.isNotEmpty() &&
+            (leftRows.size == leftEmails.size || leftRows.all { key(rows[it]) == key(rows[leftRows.first()]) })
+        ) {
+            for (i in leftEmails.indices) assign(leftRows[i], leftEmails[i])
+        }
 
         if (index in rows.indices) return assigned[index]
-        val at = rows.indexOfFirst { it.equals(row, ignoreCase = true) }
+        // No index given: only an EXACT text match may borrow that row's
+        // address. A case-insensitive first match would hand a namesake row
+        // (same name, other account) the wrong address.
+        val at = rows.indexOfFirst { it == row }
         return if (at >= 0) assigned[at] else ""
     }
 
@@ -191,7 +209,15 @@ object GroupIdentity {
         val me = selfEmail.trim().lowercase()
         val paired = emailOf(group, row, index)
         if (paired.isNotBlank() && me.isNotBlank()) return paired == me
-        return row.equals(selfName.trim(), ignoreCase = true)
+        // Namesakes: two accounts can carry the same name differing only in
+        // capitalisation, and a loose match made BOTH rows resolve as the
+        // signed-in user (QA two-phone test, 10 Dec). When the group carries
+        // any account addresses, a row must match self's name EXACTLY to
+        // resolve as self; only addressless legacy groups keep the loose
+        // case-insensitive fallback.
+        val groupHasAddresses = group.memberEmails.any { it.contains('@') } || group.ownerEmail.contains('@')
+        return if (groupHasAddresses) row == selfName.trim()
+        else row.equals(selfName.trim(), ignoreCase = true)
     }
 }
 

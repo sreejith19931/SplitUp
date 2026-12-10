@@ -614,13 +614,30 @@ fun GroupDetailContent(
                             val isCreator = if (group.ownerEmail.isNotBlank() && memberEmail.isNotBlank()) {
                                 memberEmail == group.ownerEmail.trim().lowercase()
                             } else {
-                                group.createdBy.isNotBlank() &&
-                                    (member.equals(group.createdBy, ignoreCase = true) || (isSelf && group.createdBy == "You"))
+                                val groupHasAddresses = group.memberEmails.any { it.contains('@') } ||
+                                    group.ownerEmail.contains('@')
+                                group.createdBy.isNotBlank() && (
+                                    (if (groupHasAddresses) member == group.createdBy
+                                    else member.equals(group.createdBy, ignoreCase = true)) ||
+                                        (isSelf && group.createdBy == "You")
+                                    )
+                            }
+                            // A namesake (same name, different account) must not
+                            // disappear into self's label — disambiguate it with the
+                            // paired address so the owner can tell the rows apart.
+                            val namesakeNotSelf = !isSelf && selfName.isNotBlank() &&
+                                member.equals(selfName, ignoreCase = true) && !member.equals("You", ignoreCase = true)
+                            val namesakeHint = when {
+                                !namesakeNotSelf -> ""
+                                memberEmail.contains('@') -> memberEmail.substringBefore('@')
+                                else -> "different account"
                             }
                             val chipLabel = when {
                                 isSelf && isCreator -> "You (Creator)"
                                 isSelf -> if (member == "You") "You" else "$member (You)"
+                                isCreator && namesakeHint.isNotBlank() -> "$member (Creator · $namesakeHint)"
                                 isCreator -> "$member (Creator)"
+                                namesakeNotSelf -> if (namesakeHint.isNotBlank()) "$member · $namesakeHint" else member
                                 else -> member
                             }
 

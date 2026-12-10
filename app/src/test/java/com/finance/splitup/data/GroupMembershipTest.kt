@@ -144,4 +144,50 @@ class GroupMembershipTest {
         assertTrue(GroupIdentity.isMe(g, "Akshay Narayan Sivasubramanian", "Akshay", "akshay@example.com"))
         assertFalse(GroupIdentity.isMe(g, "Akshay Narayan Sivasubramanian", ownerName, ownerEmail))
     }
+
+    // --- GroupIdentity.isMe: the group-page row must know who "You" is ---
+
+    private val poco = group()  // members=[Sreejith Rajagopalan], memberEmails=[owner], ownerEmail=owner
+
+    @Test
+    fun namesakeRowIsNotSelfWhenTheGroupCarriesAddresses() {
+        // Row text differs from self's name only in capitalisation — the
+        // addressless fallback used to claim BOTH rows as self.
+        val self = GroupIdentity.isMe(poco, ownerName, guestName, guestEmail)
+        assertFalse("owner row of another account must not be self", self)
+        // The invited (pending) namesake row is the signed-in account itself.
+        assertTrue(GroupIdentity.isMe(poco, guestName, guestName, guestEmail))
+    }
+
+    @Test
+    fun pairedAddressDecidesEvenWhenTheNameEqualsSelf() {
+        // Same text as self's name, but the row is paired to another address.
+        val g = Group(
+            name = "g", members = listOf(ownerName, guestName),
+            memberEmails = listOf(ownerEmail, guestEmail), ownerEmail = ownerEmail
+        )
+        assertFalse(GroupIdentity.isMe(g, ownerName, guestName, guestEmail, index = 0))
+        assertTrue(GroupIdentity.isMe(g, guestName, guestName, guestEmail, index = 1))
+    }
+
+    @Test
+    fun addresslessLegacyGroupKeepsTheLooseNameMatch() {
+        val legacy = Group(name = "g", members = listOf("sreejith rajagopalan"))
+        assertTrue(GroupIdentity.isMe(legacy, "SREEJITH RAJAGOPALAN", "sreejith rajagopalan", ""))
+    }
+
+    @Test
+    fun creatorRowIsAnchoredByOwnerEmailEvenWithoutMemberEmails() {
+        // An invite-pending copy often carries no memberEmails; ownerEmail
+        // alone must still anchor the creator's row.
+        val g = Group(
+            name = "g", members = listOf(ownerName, guestName),
+            memberEmails = emptyList(), ownerEmail = ownerEmail, createdBy = ownerName
+        )
+        assertEquals(ownerEmail, GroupIdentity.emailOf(g, ownerName, 0))
+        assertEquals("", GroupIdentity.emailOf(g, guestName, 1))
+        // ...so the owner row is NOT self for the invited namesake viewer
+        assertFalse(GroupIdentity.isMe(g, ownerName, guestName, guestEmail, index = 0))
+        assertTrue(GroupIdentity.isMe(g, guestName, guestName, guestEmail, index = 1))
+    }
 }

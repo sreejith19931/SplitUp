@@ -73,6 +73,20 @@ import java.util.Locale
 import com.finance.splitup.data.UiMessage
 import com.finance.splitup.ui.theme.SplitUpType
 
+/** Finding #21: joined members and pending invitees are counted apart. */
+internal fun memberCountLabel(joined: Int, invited: Int): String = buildString {
+    append(if (joined == 1) "1 member" else "$joined members")
+    if (invited > 0) append(" • $invited invited")
+}
+
+/** Joins names the way a person says them: "You and Akshaya". */
+internal fun joinNameList(names: List<String>): String = when (names.size) {
+    0 -> ""
+    1 -> names.first()
+    2 -> "${names[0]} and ${names[1]}"
+    else -> names.dropLast(1).joinToString(", ") + " and " + names.last()
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupDetailScreen(
@@ -215,7 +229,12 @@ fun GroupDetailContent(
                             val creatorText = com.finance.splitup.data.GroupOwnership
                                 .creatorLabel(group, viewModel.currentUserEmail, viewModel.currentUserName, viewModel.currentUid)
                                 ?.let { "Created by $it" }
-                            val subtitleText = listOfNotNull("${group.members.size}", creatorText, group.type).joinToString(" • ")
+                            val subtitleText = listOfNotNull(
+                                "${group.members.size}",
+                                if (group.pendingMembers.isNotEmpty()) "${group.pendingMembers.size} invited" else null,
+                                creatorText,
+                                group.type
+                            ).joinToString(" • ")
                             Text(subtitleText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -244,16 +263,27 @@ fun GroupDetailContent(
                                 },
                                 leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) }
                             )
+                            // #22: paying someone other than the next matched
+                            // debtor is a secondary action, not a second button.
                             DropdownMenuItem(
-                                text = { Text("QR Invite") },
+                                text = { Text("Pay someone else") },
                                 onClick = {
                                     showMenu = false
-                                    showQrDialog = true
+                                    val first = group.allMembers.firstOrNull() ?: "You"
+                                    val second = group.allMembers.getOrNull(1) ?: first
+                                    selectedSettlementForPayment = Settlement(from = first, to = second, amount = 0.0)
                                 },
-                                leadingIcon = { Icon(Icons.Rounded.QrCodeScanner, contentDescription = null) }
+                                leadingIcon = { Icon(Icons.Rounded.Payment, contentDescription = null) }
+                            )
+                            // #28: invite actions grouped under one label.
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            DropdownMenuItem(
+                                text = { Text("Invite", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                onClick = {},
+                                enabled = false
                             )
                             DropdownMenuItem(
-                                text = { Text("Share") },
+                                text = { Text("Share invite link") },
                                 onClick = {
                                     showMenu = false
                                     val inviteText = "Join my SplitUp group '${group.name}'! Invite link: https://splitupfin.vercel.app/invite?groupId=${group.id}"
@@ -264,6 +294,20 @@ fun GroupDetailContent(
                                     context.startActivity(Intent.createChooser(intent, "Share Group Invite"))
                                 },
                                 leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Show QR code") },
+                                onClick = {
+                                    showMenu = false
+                                    showQrDialog = true
+                                },
+                                leadingIcon = { Icon(Icons.Rounded.QrCodeScanner, contentDescription = null) }
+                            )
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            DropdownMenuItem(
+                                text = { Text("Export", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                onClick = {},
+                                enabled = false
                             )
                             DropdownMenuItem(
                                 text = { Text("Export CSV") },
@@ -364,7 +408,8 @@ fun GroupDetailContent(
                 .padding(innerPadding)
                 .padding(horizontal = 12.dp, vertical = 2.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
-            contentPadding = PaddingValues(bottom = 32.dp)
+            // #25: keep the last row clear of the floating add button.
+            contentPadding = PaddingValues(bottom = 80.dp)
         ) {
             if (isPendingUser) {
                 item {
@@ -474,7 +519,6 @@ fun GroupDetailContent(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("Member Balances Breakdown", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                            Text("Net Status", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
                         netBalances.forEach { (member, bal) ->
@@ -529,13 +573,17 @@ fun GroupDetailContent(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
+                    // #21: pending invitees have their own chips, so count
+                    // them apart from the members who joined.
+                    val joinedMembers = group.members.size
+                    val invitedMembers = group.pendingMembers.size
                     Row(
                         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 36.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Members (${group.members.size})",
+                            text = memberCountLabel(joinedMembers, invitedMembers),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             fontSize = 18.sp,
@@ -659,25 +707,15 @@ fun GroupDetailContent(
             }
 
             if (selectedGroupTab == 0) {
-                item {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text("Who Owes Whom?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.alpha(blinkAlpha.value))
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-
-                if (settlements.isEmpty()) {
+                // #23: when everyone is square the hero card at the top
+                // already says so, so this section does not repeat it.
+                if (settlements.isNotEmpty()) {
                     item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = EmeraldSuccess.copy(alpha = 0.15f))
-                        ) {
-                            Box(modifier = Modifier.padding(24.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                Text("✨ All Members Are Fully Settled Up! 🎉", style = SplitUpType.RowTitle, color = EmeraldSuccess)
-                            }
-                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text("Who Owes Whom?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.alpha(blinkAlpha.value))
+                        Spacer(modifier = Modifier.height(8.dp))
                     }
-                } else {
+
                     item {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -687,26 +725,13 @@ fun GroupDetailContent(
                                 onClick = {
                                     selectedSettlementForPayment = settlements.firstOrNull()
                                 },
-                                modifier = Modifier.weight(1f).height(44.dp),
+                                modifier = Modifier.fillMaxWidth().height(44.dp),
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                             ) {
                                 Icon(Icons.Rounded.Handshake, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Settle Up", style = SplitUpType.BadgeLabel)
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    val first = group.allMembers.firstOrNull() ?: "You"
-                                    val second = group.allMembers.getOrNull(1) ?: first
-                                    selectedSettlementForPayment = Settlement(from = first, to = second, amount = 0.0)
-                                },
-                                modifier = Modifier.weight(1f).height(44.dp),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Icon(Icons.Rounded.Payment, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Pay Member", style = SplitUpType.BadgeLabel)
+                                Text("Settle up", style = SplitUpType.BadgeLabel)
                             }
                         }
                     }
@@ -811,7 +836,7 @@ fun GroupDetailContent(
                                     ) {
                                         Icon(Icons.Rounded.Payment, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Settle Up Now", style = SplitUpType.BadgeLabel)
+                                        Text("Settle up", style = SplitUpType.BadgeLabel)
                                     }
                                 } else if (isOwedToMe) {
                                     Surface(
@@ -919,7 +944,7 @@ fun GroupDetailContent(
                             modifier = Modifier.fillMaxWidth().padding(32.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("No shared expenses yet. Tap + or Scan Receipt to add one!", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("No shared expenses yet. Tap + to add the first expense.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 } else {
@@ -1020,9 +1045,23 @@ fun GroupDetailContent(
                                                 }
                                                 Spacer(modifier = Modifier.height(2.dp))
                                                 val formattedPaidBy = formatNameToFirstAndLastInitial(expense.paidBy, selfName)
-                                                val formattedSplit = expense.splitAmong.map { formatNameToFirstAndLastInitial(it, selfName) }.joinToString(", ")
+                                                // #68: one participant means the payer
+                                                // covers the whole amount; say that
+                                                // instead of a bare "Split: You".
+                                                val splitMembers = if (isCustomSplit && expense.memberSplits.isNotEmpty()) {
+                                                    expense.memberSplits.keys.toList()
+                                                } else {
+                                                    expense.splitAmong
+                                                }
+                                                val splitLabel = when {
+                                                    splitMembers.isEmpty() -> null
+                                                    splitMembers.size == 1 -> "Not split"
+                                                    else -> "Split: " + joinNameList(
+                                                        splitMembers.map { formatNameToFirstAndLastInitial(it, selfName) }.distinct()
+                                                    )
+                                                }
                                                 Text(
-                                                    text = "Paid by $formattedPaidBy • Split: $formattedSplit",
+                                                    text = listOfNotNull("Paid by $formattedPaidBy", splitLabel).joinToString(" • "),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     maxLines = 2,

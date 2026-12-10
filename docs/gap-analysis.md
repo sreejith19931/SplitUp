@@ -133,14 +133,14 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     immediately after the call, before the work runs.
     *Why:* a broken backup file reports success and the user trusts a restore
     that did not happen. **High.**
-   **Fixed (this commit):** the import reports its real result, and a file that
+   **Fixed:** the import reports its real result, and a file that
    is not a backup says so instead of claiming success.
 
 18. **`importBackupJson` — no merge rules** — groups, expenses and incomes are
     inserted straight into Room with their old ids, `updatedAt` and `isDirty`.
     *Why:* a restore can resurrect a group deleted in the cloud, overwrite newer
     rows,     or mark old rows dirty and push them to every device. **High.**
-   **Fixed (this commit):** a row is only written when it is not older than the
+   **Fixed:** a row is only written when it is not older than the
    local copy, and a group this phone deleted is skipped. The message counts what
    was restored and what was skipped.
 
@@ -149,13 +149,13 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     payment handles, notification settings and the lock settings are not in it.
     *Why:* a "full backup" is not full; a restore on a new phone loses those.
     **Medium.**
-   **Fixed (this commit):** investments are now in the backup file, on export and
+   **Fixed:** investments are now in the backup file, on export and
    on restore. Payment handles and lock settings stay device-local by design.
 
 20. **CSV import is one-way** — `CsvExportImporter` parses expenses only; group
     exports, investments and budgets can be exported but not re-imported.
     *Why:* a CSV round trip loses the group a user exported. **Medium.**
-   **Fixed (this commit):** an investments CSV imports again, and the file picker
+   **Fixed:** an investments CSV imports again, and the file picker
    picks the right parser from the header.
 
 21. **Sync conflicts are silent** — the merge is last-write-wins on
@@ -172,7 +172,7 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     Offline banner, but stale data looks the same as fresh data.
     *Why:* the user cannot tell whether a change reached the other phone, and
     cannot force a retry. **Medium.**
-   **Fixed (this commit):** Data & Backups shows "Last sync: <date, time>" or
+   **Fixed:** Data & Backups shows "Last sync: <date, time>" or
    "Never synced on this phone", next to the existing "Sync Now" button.
 
 24. **Full sweep capped at one per 6 hours** (`CloudSyncManager.kt:832`) — an
@@ -184,20 +184,20 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     (`FinanceViewModel.kt:997`).
     *Why:* the tombstone collection only grows; sync cost and start time grow
     with it. **Low.**
-   **Fixed (this commit):** the app deletes its own tombstones after 90 days.
+   **Fixed:** the app deletes its own tombstones after 90 days.
 
 26. **Membership changes are not in the activity feed** — joins, leaves,
     removals and deletions are absent from `activityLogs`.
     *Why:* when someone disappears from a group, nobody can see who or when.
     **Low.**
-   **Fixed (this commit):** joining and removal were already logged; leaving now
+   **Fixed:** joining and removal were already logged; leaving now
    writes a `MEMBER_LEFT` entry too.
 
 27. **Receipt currency detection is narrow** — `ReceiptProcessor.kt:298, 340`
     recognises `€ $ £ ₹` and EUR/USD/GBP/INR only.
     *Why:* a CHF, SEK, AED or CAD receipt is stored as EUR, and the group
     balance is then wrong. **Medium.**
-   **Fixed (this commit):** `detectCurrency` covers every currency the app offers
+   **Fixed:** `detectCurrency` covers every currency the app offers
    (CHF, CAD, AUD, SGD, AED, CNY, JPY and more), with tests.
 
 28. **Receipt line heuristics** — discounts, deposits, quantity columns,
@@ -231,7 +231,7 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     for approval actions (`ApprovalActionWorker`); there is no scheduled data
     sync worker.
     *Why:* the docs describe behaviour the app does not have. **Medium.**
-   **Fixed (this commit):** the README now says the queue is for approval actions
+   **Fixed:** the README now says the queue is for approval actions
    and data sync runs in the app session.
 
 33. **No attachments or notes with photos on expenses** (roadmap Phase 3).
@@ -258,7 +258,7 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     (Phase 0) promises a rules test suite and a CI check that the repo rules
     equal the deployed rules; neither exists.
     *Why:* a rules regression took the app down twice already. **High.**
-   **Added (this commit), not run:** six rules tests in `firestore-tests/` and a
+   **Added, not run:** six rules tests in `firestore-tests/` and a
    workflow that runs them on the emulator. I could not execute them here (no
    Node/emulator), so the first CI run is the real check.
 
@@ -266,7 +266,7 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     `assembleDebug`, no instrumented tests, no dependency or secret scan.
     *Why:* a compile break outside the unit-test source set, or a lint
     violation, reaches main. **Medium.**
-   **Fixed (this commit):** CI now runs `lintDebug` and `assembleDebug` before the
+   **Fixed:** CI now runs `lintDebug` and `assembleDebug` before the
    unit tests.
 
 40. **Instrumented tests are stale** — `SplitUpUiTest` writes to a fixed
@@ -274,7 +274,7 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     and a lock state), and the suite is not in CI.
     *Why:* the only UI test cannot run on another machine and does not gate
     anything. **Medium.**
-   **Partly fixed (this commit):** the hard-coded Windows path is gone; the test
+   **Partly fixed:** the hard-coded Windows path is gone; the test
    writes to the app cache. The suite still does not run in CI.
 
 41. **`release.yml` attaches unsigned artifacts** — when the signing secrets are
@@ -282,26 +282,26 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     `action-gh-release` attaches them.
     *Why:* a release page can offer an APK that no phone will install.
     **High.**
-   **Fixed (this commit):** the workflow fails when the signing secret is missing
+   **Fixed:** the workflow fails when the signing secret is missing
    and verifies the APK signature before the release step.
 
 42. **Debug and release APKs share one file name** — `build.gradle.kts:106`
     sets `SplitUp v<version>.apk` for every variant, so the debug build is
     `SplitUp v1.6.3-alpha.apk` too.
     *Why:* it is easy to install or upload the wrong file. **Low.**
-   **Fixed (this commit):** the debug APK is named `…-debug.apk`.
+   **Fixed:** the debug APK is named `…-debug.apk`.
 
 43. **No release checklist** — version bump, changelog, README sync, Play
     notes, install check and tag live in separate files and in memory.
     *Why:* steps are skipped; the Play notes file already lags behind.
     **Low.**
-   **Fixed (this commit):** `docs/release-checklist.md`.
+   **Fixed:** `docs/release-checklist.md`.
 
 44. **`docs/play-console-submissions.md` is stale** — it says versionCode 21,
     the build is at 24, and it lists a targetSdk that differs from
     `build.gradle.kts` (37).
     *Why:* copy-paste answers for Play review can be wrong. **Low.**
-   **Fixed (this commit):** corrected to versionCode 24 / 1.6.3-alpha, with a note
+   **Fixed:** corrected to versionCode 24 / 1.6.3-alpha, with a note
    to update the numbers each time.
 
 45. **No tests for the cloud paths** — `FinanceViewModel` sync, approval,
@@ -320,7 +320,7 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     device QA.
     *Why:* every future change re-derives the sync rules and repeats the
     Saturday Plan class of bug. **Low.**
-   **Fixed (this commit):** `docs/architecture.md` records the layers, ownership
+   **Fixed:** `docs/architecture.md` records the layers, ownership
    rules, sync rules and lock rules.
 
 48. **Test data and QA screenshots are in the repo** — `docs/qa-screenshots`
@@ -328,13 +328,26 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     (`poco_receipt_photo.jpg`) with merchant data.
     *Why:* personal purchase data is committed to the repo history.
     **Medium.**
-   **Fixed (this commit):** the receipt photo is removed from the tree. The file
+   **Fixed:** the receipt photo is removed from the tree. The file
    stays in older commits, so treat the repo as public. The other screenshots
    stay; they show test data only.
 
 ---
 
 Total: 48 gaps — 11 high, 25 medium, 12 low.
+
+## Status after the fix work (10 Dec)
+
+- **Fixed: 25** (9 high, 8 medium, 7 low, 1 medium)
+- **Partly fixed: 1** (#40 — the path is fixed, the suite is still not in CI)
+- **Added, not run: 1** (#38 — rules tests and a workflow; needs a CI run)
+- **Not a gap, corrected: 2** (#5, #15)
+- **Still open: 19** — 2 high, 12 medium, 5 low
+
+Commits: `bc9b7f7` (lock, #1 #2 #3 #4 #6), `ba77915` (groups, #10 #11 #12 #13),
+`9adc301` (backup, #17 #18 #19 #20), `a981033` (receipt currency, #27),
+`d30c7b0` (release, CI and docs, #25 #26 #32 #38 #39 #40 #41 #42 #43 #44 #47 #48),
+`1081cb3` (last sync time, #23).
 
 Top 5 to fix first, in order:
 

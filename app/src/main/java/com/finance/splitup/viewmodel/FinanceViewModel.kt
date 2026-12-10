@@ -1835,11 +1835,10 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         }
         if (group != null && group.ownerEmail.isBlank() && currentUserEmail.isNotBlank()) {
             // Migrate a legacy group: stamp the owner account on the way out so
-            // the next check never needs the display name again.
-            val stamped = group.copy(
-                ownerEmail = currentUserEmail.lowercase(),
-                createdBy = currentUid.ifBlank { group.createdBy }
-            )
+            // the next check never needs the display name again. `createdBy`
+            // keeps its display name — writing the uid here made the group
+            // header show a raw Firebase id.
+            val stamped = group.copy(ownerEmail = currentUserEmail.lowercase())
             viewModelScope.launch { persistAndSyncGroup(groupId, stamped) }
         }
         val groupName = group?.name ?: "Group"

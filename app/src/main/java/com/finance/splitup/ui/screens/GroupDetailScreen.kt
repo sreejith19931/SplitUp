@@ -209,10 +209,11 @@ fun GroupDetailContent(
                         Text(group.name, style = SplitUpType.ScreenSubtitle)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Icon(Icons.Rounded.Person, contentDescription = "Members", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            val selfName = viewModel.currentUserName
-                            val creatorText = if (group.createdBy.isNotBlank()) {
-                                if (group.createdBy.equals(selfName, ignoreCase = true) || group.createdBy == "You") "Created by You" else "Created by ${group.createdBy}"
-                            } else null
+                            // Never print a raw Firebase id here: an older build
+                            // stamped one into createdBy.
+                            val creatorText = com.finance.splitup.data.GroupOwnership
+                                .creatorLabel(group, viewModel.currentUserEmail, viewModel.currentUserName)
+                                ?.let { "Created by $it" }
                             val subtitleText = listOfNotNull("${group.members.size}", creatorText, group.type).joinToString(" • ")
                             Text(subtitleText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }

@@ -91,7 +91,38 @@ object GroupOwnership {
             group.pendingMembers.count { it.equals(createdBy, ignoreCase = true) }
         return sameName <= 1
     }
+
+    /**
+     * The word to show after "Created by", or null when nothing readable is
+     * stored. Never returns a Firebase user id: an older build stamped the uid
+     * into `createdBy`, and the header printed it to the user.
+     *
+     * Order: my account -> "You"; a real display name -> that name; the member
+     * row that holds the owner email -> that name; the owner email's first part.
+     */
+    fun creatorLabel(group: Group, email: String?, displayName: String?): String? {
+        val me = email?.trim()?.lowercase().orEmpty()
+        val ownerEmail = group.ownerEmail.trim().lowercase()
+        if (ownerEmail.isNotBlank() && me.isNotBlank() && ownerEmail == me) return "You"
+
+        val createdBy = group.createdBy.trim()
+        if (createdBy.equals("You", ignoreCase = true)) return "You"
+        if (!displayName.isNullOrBlank() && createdBy.equals(displayName.trim(), ignoreCase = true)) return "You"
+        if (createdBy.isNotBlank() && !looksLikeUserId(createdBy)) return createdBy
+
+        if (ownerEmail.isNotBlank()) {
+            val index = group.memberEmails.indexOfFirst { it.trim().equals(ownerEmail, ignoreCase = true) }
+            val memberName = if (index >= 0) group.members.getOrNull(index) else null
+            if (!memberName.isNullOrBlank() && !looksLikeUserId(memberName)) return memberName
+            return ownerEmail.substringBefore("@")
+        }
+        return null
+    }
 }
+
+/** Firebase user ids are 20 or more characters, with no space and no "@". */
+fun looksLikeUserId(value: String): Boolean =
+    value.length >= 20 && !value.contains('@') && value.none { it.isWhitespace() }
 
 /**
  * Takes the id from the Firestore document path.

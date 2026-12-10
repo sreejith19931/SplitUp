@@ -48,6 +48,9 @@ fun DataManagementScreen(
     } catch (_: Exception) {
         null
     }
+    val authState by authViewModel.authState.collectAsState()
+    // Finding 59: a guest has no cloud copy, so do not warn about sync.
+    val isGuest = currentUser == null || authState is com.finance.splitup.viewmodel.AuthState.LocalDemo
     val firebaseEmail = currentUser?.email
     val userEmail = if (firebaseEmail.isNullOrBlank()) "user@splitupfin.vercel.app" else firebaseEmail
 
@@ -143,6 +146,7 @@ fun DataManagementScreen(
                             Icon(Icons.Rounded.CloudSync, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Text(text = "Cloud Sync Status", style = SplitUpType.RowTitle, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
+                        if (!isGuest) {
                         OutlinedButton(
                             onClick = {
                                 isSyncingNow = true
@@ -180,11 +184,20 @@ fun DataManagementScreen(
                                 Text("Sync Now", style = SplitUpType.Caption, maxLines = 1)
                             }
                         }
+                        }
                     }
                     Text(
-                        text = if (hasUnsyncedChanges) "⚠️ Unsynced changes pending" else "✨ All changes synced to cloud",
+                        text = when {
+                            isGuest -> "Saved on this phone. Sign in to sync."
+                            hasUnsyncedChanges -> "⚠️ Unsynced changes pending"
+                            else -> "✨ All changes synced to cloud"
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (hasUnsyncedChanges) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        color = when {
+                            isGuest -> MaterialTheme.colorScheme.onSurfaceVariant
+                            hasUnsyncedChanges -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.primary
+                        },
                         fontSize = 12.sp
                     )
                     // Gap #23: stale data must not look the same as fresh data.
@@ -196,6 +209,7 @@ fun DataManagementScreen(
                     // Gap #24: say when the copy on this phone is old.
                     val lastSyncAge = if (lastSync > 0L) System.currentTimeMillis() - lastSync else 0L
                     val isStale = lastSyncAge > 24L * 60L * 60L * 1000L
+                    if (!isGuest) {
                     Text(
                         text = when {
                             lastSync <= 0L -> "Never synced on this phone"
@@ -212,6 +226,7 @@ fun DataManagementScreen(
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp
                     )
+                    }
                 }
             }
             // Data Exports & Backup Card
@@ -345,45 +360,54 @@ fun DataManagementScreen(
                         )
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        // Backup JSON
-                        OutlinedButton(
-                            onClick = {
-                                try {
-                                    val json = viewModel.exportBackupJson()
-                                    val file = File(context.cacheDir, "splitup_backup_${System.currentTimeMillis()}.json")
-                                    file.writeText(json)
-                                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                                    val intent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "application/json"
-                                        putExtra(Intent.EXTRA_STREAM, uri)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    context.startActivity(Intent.createChooser(intent, "Share Database Backup"))
-                                } catch (e: Exception) {
-                                    UiMessage.show("Backup export failed: ${e.localizedMessage}")
+                    // Finding 60: plain names, a one-line description each, and
+                    // opposite icons (download for backup, upload for restore).
+                    OutlinedButton(
+                        onClick = {
+                            try {
+                                val json = viewModel.exportBackupJson()
+                                val file = File(context.cacheDir, "splitup_backup_${System.currentTimeMillis()}.json")
+                                file.writeText(json)
+                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "application/json"
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
-                            },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Rounded.Backup, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Backup JSON", style = SplitUpType.BodySmallAlt)
+                                context.startActivity(Intent.createChooser(intent, "Share Database Backup"))
+                            } catch (e: Exception) {
+                                UiMessage.show("Backup export failed: ${e.localizedMessage}")
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
+                            Text("Backup file", style = SplitUpType.BodySmallAlt)
+                            Text(
+                                "Save all data to one file",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
+                    }
 
-                        // Restore JSON
-                        OutlinedButton(
-                            onClick = { restoreJsonLauncher.launch(arrayOf("application/json", "*/*")) },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Restore JSON", style = SplitUpType.BodySmallAlt)
+                    OutlinedButton(
+                        onClick = { restoreJsonLauncher.launch(arrayOf("application/json", "*/*")) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
+                            Text("Restore from file", style = SplitUpType.BodySmallAlt)
+                            Text(
+                                "Load data from a backup file",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -487,6 +511,11 @@ fun DataManagementScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("This will permanently delete all your personal expenses, groups, and settlements. This action cannot be undone.")
+                    Text(
+                        "Tip: use Backup file first if you want a copy.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     if (isCheckingUnsynced) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     } else if (hasUnsyncedChanges) {
@@ -513,9 +542,9 @@ fun DataManagementScreen(
                             showClearDataDialog = false
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)
                 ) {
-                    Text("Clear Data", fontWeight = FontWeight.Bold)
+                    Text("Delete all data", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {

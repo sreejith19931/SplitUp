@@ -30,7 +30,8 @@ import com.finance.splitup.ui.theme.SplitUpType
 @Composable
 fun SecuritySettingsScreen(
     viewModel: FinanceViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    isGuest: Boolean = false
 ) {
     val context = LocalContext.current
     val activity = context as? android.app.Activity
@@ -46,6 +47,19 @@ fun SecuritySettingsScreen(
     var pendingBiometricEnable by remember { mutableStateOf(false) }
     var pinOnlyEnable by remember { mutableStateOf(false) }
     var showNotificationDisclosure by remember { mutableStateOf(false) }
+    var showNotificationHelp by remember { mutableStateOf(false) }
+    // Finding 58: the button says "Set PIN" until a PIN actually exists.
+    var hasStoredPin by remember {
+        mutableStateOf(
+            try {
+                com.finance.splitup.data.EncryptedPrefs
+                    .getPreferences(context, "splitup_prefs")
+                    .getString("security_pin_hash", null) != null
+            } catch (_: Exception) {
+                false
+            }
+        )
+    }
     var showSignOutDevicesDialog by remember { mutableStateOf(false) }
     var detectionMode by remember {
         mutableStateOf(PaymentNotificationListenerService.getDetectionMode(context))
@@ -181,16 +195,30 @@ fun SecuritySettingsScreen(
                     }
 
                     if (!viewModel.isBiometricLockEnabled) {
-                        TextButton(
-                            onClick = {
-                                pendingBiometricEnable = true
-                                pinOnlyEnable = true
-                                newPinInput = ""
-                                showPinDialog = true
-                            },
-                            contentPadding = PaddingValues(0.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Enable with PIN only", fontSize = 12.sp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Use PIN only", style = SplitUpType.ItemTitleMedium)
+                                Text(
+                                    "Lock with a 4-digit PIN, without a fingerprint",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = false,
+                                onCheckedChange = { enabled ->
+                                    if (enabled) {
+                                        pendingBiometricEnable = true
+                                        pinOnlyEnable = true
+                                        newPinInput = ""
+                                        showPinDialog = true
+                                    }
+                                }
+                            )
                         }
                     }
 
@@ -224,10 +252,16 @@ fun SecuritySettingsScreen(
                             Text("Fallback PIN for unlocking", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         OutlinedButton(
-                            onClick = { pendingBiometricEnable = false; newPinInput = ""; showPinDialog = true },
+                            onClick = {
+                                // A first PIN also arms the lock, as the old link did.
+                                pendingBiometricEnable = !hasStoredPin
+                                pinOnlyEnable = !hasStoredPin
+                                newPinInput = ""
+                                showPinDialog = true
+                            },
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text("Change PIN")
+                            Text(if (hasStoredPin) "Change PIN" else "Set PIN")
                         }
                     }
                 }
@@ -256,10 +290,16 @@ fun SecuritySettingsScreen(
                     HorizontalDivider()
 
                     Text(
-                        text = "Prominent Disclosure: SplitUp's Payment Auto-Detector reads system notification alerts strictly locally on your device to automatically detect monetary transactions from bank and wallet apps. Notification content is processed entirely in memory, is never stored on external servers, and is never transmitted off your device.\n\nNote for Android 13+: If Notification Access is greyed out in settings, open Phone Settings > Apps > SplitUp, tap the three dots menu at the top right, select 'Allow restricted settings', and then grant access.",
+                        text = "SplitUp reads bank and wallet notifications on this phone to spot payments. Nothing leaves your device.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
                     )
+                    TextButton(
+                        onClick = { showNotificationHelp = true },
+                        contentPadding = PaddingValues(0.dp)
+                    ) {
+                        Text("How to enable", fontSize = 12.sp)
+                    }
 
                     Button(
                         onClick = {
@@ -276,6 +316,9 @@ fun SecuritySettingsScreen(
 
                     HorizontalDivider()
 
+                    // Finding #50: a guest never signed in, so there are no other
+                    // devices to sign out.
+                    if (!isGuest) {
                     // Gap #7: cut a lost or old phone off from the account.
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Other devices", style = SplitUpType.ItemTitleMedium)
@@ -291,6 +334,7 @@ fun SecuritySettingsScreen(
                         ) {
                             Text("Sign out other devices")
                         }
+                    }
                     }
 
                     HorizontalDivider()
@@ -331,6 +375,25 @@ fun SecuritySettingsScreen(
                 }
             }
         }
+    }
+
+    if (showNotificationHelp) {
+        AlertDialog(
+            onDismissRequest = { showNotificationHelp = false },
+            title = { Text("How to enable notification access", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Open Phone Settings > Apps > SplitUp. Tap the three dots at the top right and choose 'Allow restricted settings'.")
+                    Text("Then open Settings > Notifications > Notification access and switch SplitUp on. Android 13 and later hide this setting until you allow it.")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showNotificationHelp = false }) { Text("Got it") }
+            }
+        )
     }
 
     if (showNotificationDisclosure) {
@@ -403,6 +466,7 @@ fun SecuritySettingsScreen(
                                 val prefs = com.finance.splitup.data.EncryptedPrefs.getPreferences(context, "splitup_prefs")
                                 prefs.edit().putString("security_pin_hash", hashed).apply()
                                 
+                                hasStoredPin = true
                                 if (pendingBiometricEnable) {
                                     viewModel.toggleBiometricLock(true)
                                     pendingBiometricEnable = false

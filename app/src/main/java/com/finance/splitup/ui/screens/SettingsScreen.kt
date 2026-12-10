@@ -40,7 +40,8 @@ fun SettingsScreen(
     onNavigateToAbout: () -> Unit = {},
     onNavigateToSecurity: () -> Unit = {},
     onNavigateToDataManagement: () -> Unit = {},
-    onNavigateToDashboard: () -> Unit = {}
+    onNavigateToDashboard: () -> Unit = {},
+    onSignIn: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val authState by authViewModel.authState.collectAsState()
@@ -51,11 +52,16 @@ fun SettingsScreen(
     }
     val isGuest = currentUser == null || authState is com.finance.splitup.viewmodel.AuthState.LocalDemo
     val firebaseEmail = currentUser?.email
-    val userEmail = if (isGuest || firebaseEmail.isNullOrBlank()) "user@splitupfin.vercel.app" else firebaseEmail
-    val userName = if (isGuest && currentUser?.displayName.isNullOrBlank()) "Guest User" else (currentUser?.displayName ?: userEmail.substringBefore("@"))
+    val userEmail = if (isGuest || firebaseEmail.isNullOrBlank()) "" else firebaseEmail
+    val userName = if (isGuest) {
+        "Guest"
+    } else {
+        currentUser?.displayName?.takeIf { it.isNotBlank() } ?: firebaseEmail?.substringBefore("@").orEmpty().ifBlank { "User" }
+    }
     val userInitials = remember(userName) { getInitials(userName) }
 
     var showSignOutDialog by remember { mutableStateOf(false) }
+    var showExitGuestDialog by remember { mutableStateOf(false) }
     var showProfileQrDialog by remember { mutableStateOf(false) }
     var hasUnsyncedChanges by remember { mutableStateOf(false) }
     var isCheckingUnsynced by remember { mutableStateOf(false) }
@@ -123,13 +129,35 @@ fun SettingsScreen(
                             }
                             Spacer(modifier = Modifier.width(16.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(text = userName, style = SplitUpType.SectionTitle, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                Text(text = userEmail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                                Text(text = userName, style = SplitUpType.SectionTitle, color = MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                Text(
+                                    text = if (isGuest) "Data stays on this phone" else userEmail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
                                 Spacer(modifier = Modifier.height(10.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                if (isGuest) {
                                     Button(
+                                        onClick = onSignIn,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Login, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Text(text = "Sign in", style = SplitUpType.ChipLabel, maxLines = 1)
+                                        }
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                    if (!isGuest) Button(
                                         onClick = onNavigateToEditProfile,
-                                        enabled = !isGuest,
+                                        enabled = true,
                                         modifier = Modifier.weight(1f),
                                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
                                         shape = RoundedCornerShape(10.dp)
@@ -142,7 +170,7 @@ fun SettingsScreen(
                                             Text(text = "Edit Profile", style = SplitUpType.Caption, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                         }
                                     }
-                                    Button(
+                                    if (!isGuest) Button(
                                         onClick = { showProfileQrDialog = true },
                                         modifier = Modifier.weight(1f),
                                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
@@ -233,8 +261,14 @@ fun SettingsScreen(
                             // Live Exchange Rates Sync Info & Refresh Button
                             val lastUpdated by com.finance.splitup.data.CurrencyApiService.lastUpdatedTime.collectAsState()
                             val formattedTime = remember(lastUpdated) {
-                                val sdf = java.text.SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.getDefault())
-                                sdf.format(java.util.Date(lastUpdated))
+                                val date = java.util.Date(lastUpdated)
+                                val now = java.util.Calendar.getInstance()
+                                val then = java.util.Calendar.getInstance().apply { time = date }
+                                val sameDay = now.get(java.util.Calendar.YEAR) == then.get(java.util.Calendar.YEAR) &&
+                                    now.get(java.util.Calendar.DAY_OF_YEAR) == then.get(java.util.Calendar.DAY_OF_YEAR)
+                                val time = java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(date)
+                                if (sameDay) "Today, $time"
+                                else java.text.SimpleDateFormat("d MMM, HH:mm", Locale.getDefault()).format(date)
                             }
                             var isRefreshingRates by remember { mutableStateOf(false) }
 
@@ -288,17 +322,12 @@ fun SettingsScreen(
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                             ) {
                                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("Common Exchange Rates (Base: 1 EUR)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                                    val ratesList = listOf(
-                                        "USD" to Currencies.liveUsdRate,
-                                        "GBP" to Currencies.liveGbpRate,
-                                        "INR" to Currencies.liveInrRate,
-                                        "CAD" to Currencies.liveCadRate,
-                                        "AUD" to Currencies.liveAudRate,
-                                        "JPY" to Currencies.liveJpyRate,
-                                        "CHF" to Currencies.liveChfRate,
-                                        "SGD" to Currencies.liveSgdRate
-                                    )
+                                    val baseCurrency = viewModel.defaultCurrency
+                                    val baseCode = baseCurrency.substringBefore(" ").ifBlank { "EUR" }
+                                    Text("Common Exchange Rates (Base: 1 $baseCode)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                    val ratesList = listOf("USD", "GBP", "INR", "CAD", "AUD", "JPY", "CHF", "SGD")
+                                        .filter { it != baseCode }
+                                        .map { code -> code to Currencies.convert(1.0, baseCurrency, code) }
                                     FlowRow(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -467,7 +496,7 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Rounded.Storage, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 Column {
-                                    Text("Data Management, Reports & Backups", style = SplitUpType.RowTitle)
+                                    Text("Data & Backups", style = SplitUpType.RowTitle)
                                     Text("PDF/CSV exports, JSON backups & danger zone", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
@@ -503,16 +532,16 @@ fun SettingsScreen(
                 }
 
                 item {
-                    // Sign Out Button
+                    // Sign out, or leave guest mode without deleting local data
                     OutlinedButton(
-                        onClick = { showSignOutDialog = true },
+                        onClick = { if (isGuest) showExitGuestDialog = true else showSignOutDialog = true },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.ExitToApp, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Sign Out", fontWeight = FontWeight.Bold)
+                        Text(if (isGuest) "Exit guest mode" else "Sign Out", fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -542,7 +571,30 @@ fun SettingsScreen(
 
 
 
-            if (showSignOutDialog) {
+            if (showExitGuestDialog) {
+                AlertDialog(
+                    onDismissRequest = { showExitGuestDialog = false },
+                    title = { Text("Exit guest mode?", fontWeight = FontWeight.Bold) },
+                    text = { Text("You will return to the sign-in screen. Your data stays on this phone.") },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                showExitGuestDialog = false
+                                onSignIn()
+                            }
+                        ) {
+                            Text("Exit guest mode")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showExitGuestDialog = false }) {
+                            Text("Cancel")
+                        }
+                    }
+                )
+            }
+
+            if (!isGuest && showSignOutDialog) {
                 AlertDialog(
                     onDismissRequest = { showSignOutDialog = false },
                     title = { Text("Sign Out", fontWeight = FontWeight.Bold) },

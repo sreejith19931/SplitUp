@@ -258,4 +258,20 @@ class ReceiptProcessorTest {
         assertTrue(extracted.lineItems.all { item -> item.name.count { it.isLetter() } >= 2 })
         assertTrue(extracted.lineItems.size <= 6)
     }
+
+    @Test
+    fun `receipt currency covers the offered list, not only four`() {
+        assertEquals(Currencies.CHF, detectCurrency("Total 25.00 CHF\nMigros"))
+        assertEquals(Currencies.CAD, detectCurrency("TOTAL 12.00 CA$\nToronto"))
+        assertEquals(Currencies.AUD, detectCurrency("Total A$ 9.50"))
+        assertEquals(Currencies.SGD, detectCurrency("Total S$ 8.00"))
+        assertEquals(Currencies.AED, detectCurrency("Total 45.00 AED"))
+        assertEquals(Currencies.CNY, detectCurrency("Total 88.00 CNY"))
+        assertEquals(Currencies.JPY, detectCurrency("Total 1200 JPY"))
+        assertEquals(Currencies.INR, detectCurrency("Total ₹450"))
+        assertEquals(Currencies.GBP, detectCurrency("Total £12.40"))
+        assertEquals(Currencies.USD, detectCurrency("Total $12.40"))
+        assertEquals(Currencies.EUR, detectCurrency("Total 12,40 €"))
+        assertEquals(Currencies.EUR, detectCurrency("Total 12.40"))
+    }
 }

@@ -188,12 +188,18 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     recognises `€ $ £ ₹` and EUR/USD/GBP/INR only.
     *Why:* a CHF, SEK, AED or CAD receipt is stored as EUR, and the group
     balance is then wrong. **Medium.**
+   **Fixed (this commit):** `detectCurrency` covers every currency the app offers
+   (CHF, CAD, AUD, SGD, AED, CNY, JPY and more), with tests.
 
 28. **Receipt line heuristics** — discounts, deposits, quantity columns,
     two-column layouts and non-German/English receipts still drop or merge
     lines; #24 and #25 fixed only the cases on the one test receipt.
     *Why:* the scanned total can be lower than the receipt and the user may not
     see which line is missing. **Medium.**
+   **Partly wrong — corrected:** discount, tax and payment lines are already
+   detected and discounts are applied as negative lines. The open part is real
+   receipts in layouts nobody has tried; it needs more scanned samples.
+   **Still open.**
 
 29. **No receipt image is kept with the expense** — the scan result is text
     only; `imagePath` exists in a preview composable but is not stored on the

@@ -337,19 +337,9 @@ object ReceiptProcessor {
             )
         }
 
-        var detectedCurrency = Currencies.EUR
+        val detectedCurrency = detectCurrency(text)
         val fullTextUpper = text.uppercase()
         val words = fullTextUpper.split(Regex("""\s+"""))
-
-        if (fullTextUpper.contains("$") || words.contains("USD") || words.contains("DOLLAR") || words.contains("DOLLARS")) {
-            detectedCurrency = Currencies.USD
-        } else if (fullTextUpper.contains("£") || words.contains("GBP") || words.contains("POUND") || words.contains("POUNDS")) {
-            detectedCurrency = Currencies.GBP
-        } else if (fullTextUpper.contains("₹") || words.contains("INR") || words.contains("RUPEE") || words.contains("RUPEES") || words.contains("RS.") || Regex("""\bRS\b""").containsMatchIn(fullTextUpper)) {
-            detectedCurrency = Currencies.INR
-        } else if (fullTextUpper.contains("€") || words.contains("EUR") || words.contains("EURO") || words.contains("EUROS")) {
-            detectedCurrency = Currencies.EUR
-        }
 
         val subtotalKeywords = setOf("SUBTOTAL", "SUB TOTAL", "SUB-TOTAL", "ZWISCHENSUMME", "SOUS-TOTAL", "PARZIALE", "NET", "NETTO")
         val totalKeywords = setOf("TOTAL", "BALANCE", "AMOUNT DUE", "GRAND TOTAL", "SUMME", "GESAMT", "ENDBETRAG", "PAYABLE", "MONTANT", "TOTALE", "IMPORTO", "PAGO", "TOTAAL")
@@ -698,5 +688,32 @@ object ReceiptProcessor {
             currency = detectedCurrency,
             confidenceScore = confidence
         )
+    }
+}
+
+/**
+ * Gap #27: the currency of a scanned receipt. Covers every currency the app
+ * offers instead of only EUR/USD/GBP/INR, so a CHF or CAD receipt is no longer
+ * stored as EUR. A bare ¥ is read as JPY; an explicit CNY/RMB wins.
+ */
+internal fun detectCurrency(text: String): String {
+    val upper = text.uppercase()
+    val words = upper.split(Regex("""\s+"""))
+    fun hasAny(vararg values: String) = values.any { words.contains(it) }
+
+    return when {
+        upper.contains("CHF") || hasAny("FRANKEN", "SCHWEIZERFRANKEN") -> Currencies.CHF
+        hasAny("CAD") || upper.contains("CA$") -> Currencies.CAD
+        hasAny("AUD") || upper.contains("A$") -> Currencies.AUD
+        hasAny("SGD") || upper.contains("S$") -> Currencies.SGD
+        hasAny("AED", "DIRHAM", "DIRHAMS") -> Currencies.AED
+        hasAny("CNY", "RMB", "YUAN") -> Currencies.CNY
+        hasAny("JPY", "YEN") || upper.contains("¥") -> Currencies.JPY
+        upper.contains("₹") || hasAny("INR", "RUPEE", "RUPEES", "RS.") ||
+            Regex("""\bRS\b""").containsMatchIn(upper) -> Currencies.INR
+        upper.contains("£") || hasAny("GBP", "POUND", "POUNDS") -> Currencies.GBP
+        hasAny("USD", "DOLLAR", "DOLLARS") || upper.contains("$") -> Currencies.USD
+        upper.contains("€") || hasAny("EUR", "EURO", "EUROS") -> Currencies.EUR
+        else -> Currencies.EUR
     }
 }

@@ -1520,6 +1520,35 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         }
     }
 
+    /** Gap #20: investments exported to CSV can be imported again. */
+    fun importInvestmentsFromCsv(
+        investments: List<com.finance.splitup.data.db.InvestmentEntity>,
+        onDone: (imported: Int) -> Unit
+    ) {
+        if (investments.isEmpty()) {
+            onDone(0)
+            return
+        }
+        if (repository != null) {
+            viewModelScope.launch {
+                var imported = 0
+                for (investment in investments) {
+                    try {
+                        repository.insertInvestment(investment)
+                        imported++
+                    } catch (e: Exception) {
+                        android.util.Log.e("FinanceViewModel", "Investment CSV row failed", e)
+                    }
+                }
+                triggerImmediateSync()
+                onDone(imported)
+            }
+        } else {
+            _investmentsFallback.update { current -> investments.asReversed() + current }
+            onDone(investments.size)
+        }
+    }
+
     fun deleteExpense(id: String) {
         if (repository != null) {
             viewModelScope.launch {
@@ -2487,42 +2516,113 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             budgets = budgets.value,
             groups = groups.value,
             incomes = incomes.value,
-            recurringExpenses = recurringExpenses.value
+            recurringExpenses = recurringExpenses.value,
+            investments = investments.value
         )
         return Json.encodeToString(payload)
     }
 
-    fun importBackupJson(jsonStr: String) {
-        try {
-            val payload = Json.decodeFromString<BackupPayload>(jsonStr)
-            viewModelScope.launch {
+    /**
+     * Gap #17/#18/#19: reports the real result, never overwrites a newer local
+     * row, never restores a group this phone deleted, and carries investments.
+     */
+    fun importBackupJson(jsonStr: String, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        val payload = try {
+            Json.decodeFromString<BackupPayload>(jsonStr)
+        } catch (e: Exception) {
+            onResult(false, "That file is not a SplitUp backup.")
+            return
+        }
+        viewModelScope.launch {
+            try {
+                var restored = 0
+                var skipped = 0
                 if (repository != null) {
                     for (exp in payload.expenses) {
+                        val existing = repository.getExpenseById(exp.id)
+                        if (existing != null && existing.updatedAt > exp.updatedAt) {
+                            skipped++
+                            continue
+                        }
                         repository.insertExpense(exp)
+                        restored++
                     }
                     for ((cat, limit) in payload.budgets.entries) {
                         repository.upsertBudget(cat, limit)
+                        restored++
                     }
                     for (grp in payload.groups) {
+                        if (com.finance.splitup.data.CloudSyncManager
+                                .isGroupLocallyTombstoned(getApplication(), grp.id)
+                        ) {
+                            skipped++
+                            continue
+                        }
+                        val existing = repository.getGroupById(grp.id)
+                        if (existing != null && existing.updatedAt > grp.updatedAt) {
+                            skipped++
+                            continue
+                        }
                         repository.insertGroup(grp)
+                        restored++
                     }
                     for (inc in payload.incomes) {
+                        val existing = repository.getIncomeById(inc.id)
+                        if (existing != null && existing.updatedAt > inc.updatedAt) {
+                            skipped++
+                            continue
+                        }
                         repository.insertIncome(inc)
+                        restored++
                     }
                     for (rec in payload.recurringExpenses) {
                         repository.upsertRecurringExpense(rec)
+                        restored++
+                    }
+                    for (inv in payload.investments) {
+                        repository.insertInvestment(inv)
+                        restored++
                     }
                 } else {
-                    _expensesFallback.value = payload.expenses
-                    _budgetsFallback.value = payload.budgets
-                    _groupsFallback.value = payload.groups
-                    _incomesFallback.value = payload.incomes
-                    _recurringExpensesFallback.value = payload.recurringExpenses
+                    _expensesFallback.value = mergeById(_expensesFallback.value, payload.expenses, { it.id }, { it.updatedAt })
+                    _budgetsFallback.value = _budgetsFallback.value + payload.budgets
+                    _groupsFallback.value = mergeById(_groupsFallback.value, payload.groups, { it.id }, { it.updatedAt })
+                    _incomesFallback.value = mergeById(_incomesFallback.value, payload.incomes, { it.id }, { it.updatedAt })
+                    _recurringExpensesFallback.value = mergeById(
+                        _recurringExpensesFallback.value, payload.recurringExpenses,
+                        { it.id }, { it.updatedAt }
+                    )
+                    _investmentsFallback.value = mergeById(
+                        _investmentsFallback.value, payload.investments, { it.id }, { it.updatedAt }
+                    )
+                    restored = payload.expenses.size + payload.groups.size + payload.incomes.size +
+                        payload.investments.size + payload.recurringExpenses.size + payload.budgets.size
                 }
+                val message = buildString {
+                    append("Restored $restored item(s)")
+                    if (skipped > 0) append(" · skipped $skipped newer local copies")
+                }
+                android.util.Log.i("FinanceViewModel", "Backup import: $message")
+                onResult(true, message)
+            } catch (e: Exception) {
+                android.util.Log.e("FinanceViewModel", "Backup import failed", e)
+                onResult(false, "Restore failed: ${e.localizedMessage ?: "unknown error"}")
             }
-        } catch (_: Exception) {
-            // Handle import gracefully
         }
+    }
+
+    private fun <T> mergeById(
+        local: List<T>,
+        incoming: List<T>,
+        id: (T) -> String,
+        updatedAt: (T) -> Long
+    ): List<T> {
+        val byId = local.associateBy(id).toMutableMap()
+        for (row in incoming) {
+            val current = byId[id(row)]
+            if (current == null || updatedAt(row) >= updatedAt(current)) byId[id(row)] = row
+        }
+        return byId.values.toList()
     }
 
 
@@ -2689,5 +2789,6 @@ data class BackupPayload(
     val budgets: Map<String, Double> = emptyMap(),
     val groups: List<Group> = emptyList(),
     val incomes: List<com.finance.splitup.data.db.IncomeEntity> = emptyList(),
-    val recurringExpenses: List<com.finance.splitup.data.db.RecurringExpenseEntity> = emptyList()
+    val recurringExpenses: List<com.finance.splitup.data.db.RecurringExpenseEntity> = emptyList(),
+    val investments: List<com.finance.splitup.data.db.InvestmentEntity> = emptyList()
 )

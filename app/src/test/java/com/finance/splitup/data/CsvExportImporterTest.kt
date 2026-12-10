@@ -7,6 +7,26 @@ import org.junit.Test
 class CsvExportImporterTest {
 
     @Test
+    fun `investment export is parsed again and an expense file is not`() {
+        val investmentCsv = """
+            ID,AssetTitle,Amount,AssetCategory,BrokerOrPlatform,Currency,Date,Description
+            inv-1,ETF World,250.00,Stocks & Equities,Trade Republic,EUR,2026-12-01,Monthly buy
+        """.trimIndent()
+        val rows = CsvExportImporter.parseInvestmentsFromCsv(investmentCsv)
+        assertEquals(1, rows.size)
+        assertEquals("ETF World", rows[0].title)
+        assertEquals(250.0, rows[0].amount, 0.001)
+        assertEquals("Trade Republic", rows[0].brokerOrPlatform)
+
+        val expenseCsv = """
+            ID,Title,Amount,Category,Date,PaidBy,Currency
+            e-1,Coffee,3.50,Food & Dining,Today,You,EUR
+        """.trimIndent()
+        assertTrue(CsvExportImporter.parseInvestmentsFromCsv(expenseCsv).isEmpty())
+    }
+
+
+    @Test
     fun `negative amounts and Income rows import as income`() {
         val csv = """
             ID,Title,Amount,Category,Date,PaidBy,Currency,PaymentMethod,Description

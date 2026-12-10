@@ -155,6 +155,51 @@ object CsvExportImporter {
         return parsedExpenses
     }
 
+    /**
+     * Gap #20: parses an investments CSV (the header written by
+     * [exportInvestmentsToCsv]). Returns an empty list for any other file, so the
+     * caller can fall back to the expense parser.
+     */
+    fun parseInvestmentsFromCsv(csvText: String): List<com.finance.splitup.data.db.InvestmentEntity> {
+        val rows = splitCsvRows(csvText)
+        if (rows.size <= 1) return emptyList()
+        val header = parseCsvLine(rows[0]).map { it.trim().lowercase(Locale.US) }
+        val columns = header.withIndex().associate { (i, name) -> name to i }
+        if (!columns.containsKey("assettitle")) return emptyList()
+
+        fun col(name: String, fallback: Int): Int = columns[name] ?: fallback
+        val titleIdx = col("assettitle", 1)
+        val amountIdx = col("amount", 2)
+        val categoryIdx = col("assetcategory", 3)
+        val brokerIdx = col("brokerorplatform", 4)
+        val currencyIdx = col("currency", 5)
+        val dateIdx = col("date", 6)
+        val descIdx = col("description", 7)
+
+        val parsed = mutableListOf<com.finance.splitup.data.db.InvestmentEntity>()
+        for (i in 1 until rows.size) {
+            val tokens = parseCsvLine(rows[i])
+            if (tokens.size <= amountIdx) continue
+            fun cell(index: Int): String = tokens.getOrNull(index) ?: ""
+            val title = cell(titleIdx)
+            val amount = PaymentNotificationListenerService.parseMonetaryAmount(cell(amountIdx).trim()) ?: continue
+            if (title.isBlank() || amount <= 0.0) continue
+            parsed.add(
+                com.finance.splitup.data.db.InvestmentEntity(
+                    title = title,
+                    amount = amount,
+                    category = cell(categoryIdx).ifBlank { "Stocks & Equities" },
+                    brokerOrPlatform = cell(brokerIdx),
+                    currency = cell(currencyIdx).ifBlank { Currencies.EUR },
+                    date = cell(dateIdx).ifBlank { "Today" },
+                    description = cell(descIdx),
+                    isDirty = true
+                )
+            )
+        }
+        return parsed
+    }
+
     /** Splits raw CSV text into logical rows, joining physical lines that sit
      *  inside a quoted field — quoted descriptions with embedded newlines used
      *  to split into bogus rows. An unterminated trailing quote flushes at EOF. */

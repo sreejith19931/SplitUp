@@ -80,8 +80,14 @@ fun DataManagementScreen(
                     val inputStream = context.contentResolver.openInputStream(uri)
                     val jsonStr = inputStream?.bufferedReader()?.readText()
                     if (!jsonStr.isNullOrBlank()) {
-                        viewModel.importBackupJson(jsonStr)
-                        UiMessage.show("Backup restored successfully!")
+                        // Gap #17: the message comes from the import result, not
+                        // from the tap. A broken or partial file now says so.
+                        viewModel.importBackupJson(jsonStr) { ok, message ->
+                            isRestoringJson = false
+                            UiMessage.show(if (ok) "$message ✅" else message)
+                        }
+                    } else {
+                        UiMessage.show("That backup file is empty.")
                     }
                 } catch (e: Exception) {
                     UiMessage.show("Restore failed: ${e.localizedMessage}")
@@ -272,12 +278,20 @@ fun DataManagementScreen(
                                 if (text.isNullOrBlank()) {
                                     UiMessage.show("Could not read the selected file")
                                 } else {
-                                    val parsed = CsvExportImporter.parseExpensesFromCsv(text)
-                                    if (parsed.isEmpty()) {
-                                        UiMessage.show("No expense rows found in that file")
+                                    // Gap #20: an investments export round-trips too.
+                                    val parsedInvestments = CsvExportImporter.parseInvestmentsFromCsv(text)
+                                    if (parsedInvestments.isNotEmpty()) {
+                                        viewModel.importInvestmentsFromCsv(parsedInvestments) { imported ->
+                                            UiMessage.show("Imported $imported investment(s) from CSV ✅")
+                                        }
                                     } else {
-                                        viewModel.importExpensesFromCsv(parsed) { imported ->
-                                            UiMessage.show("Imported $imported expense(s) from CSV ✅")
+                                        val parsed = CsvExportImporter.parseExpensesFromCsv(text)
+                                        if (parsed.isEmpty()) {
+                                            UiMessage.show("No expense or investment rows found in that file")
+                                        } else {
+                                            viewModel.importExpensesFromCsv(parsed) { imported ->
+                                                UiMessage.show("Imported $imported expense(s) from CSV ✅")
+                                            }
                                         }
                                     }
                                 }

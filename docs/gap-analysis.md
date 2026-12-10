@@ -74,7 +74,7 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     tombstone. There is no owner check.
     *Why:* any member can delete the group for everyone, and the deletion
     notification says "deleted by its owner". **High.**
-   **Fixed (7c8a85d):** the menu now shows "Delete Group" only to the owner;
+   **Fixed (ba77915):** the menu now shows "Delete Group" only to the owner;
    a member gets "Leave Group". A delete with an unreadable cloud copy no longer
    tombstones the group, and a non-owner delete leaves instead of erasing.
 
@@ -83,7 +83,7 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     `leaveGroup`, `removeMember` and `removePendingMember` find nothing).
     *Why:* a member can only delete the whole group (see 10), and an owner
     cannot remove the wrong person or a dead account. **High.**
-   **Fixed (7c8a85d):** removal existed but had no owner check; it is now
+   **Fixed (ba77915):** removal existed but had no owner check; it is now
    owner-only in the view model and hides the X for other members. A new
    `leaveGroup` removes only your own membership, keeps the group for the rest,
    and writes no tombstone.
@@ -93,7 +93,7 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     match on uid, "You", display name or email local part.
     *Why:* with two accounts called "Sreejith" (the exact case from the QA run)
     the wrong account can be treated as owner and approve or delete. **High.**
-   **Fixed (7c8a85d):** a stored `ownerEmail` decides ownership, then uid or
+   **Fixed (ba77915):** a stored `ownerEmail` decides ownership, then uid or
    the exact email. A display name is accepted only for older groups where that
    name is unique. The group entity stores `ownerEmail` (Room v26).
 
@@ -101,7 +101,7 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     `FinanceViewModel.kt:2479`.
     *Why:* every member of an old or partially written group gets owner rights.
     **High.**
-   **Fixed (7c8a85d):** `GroupOwnership.isOwner` returns false for a blank
+   **Fixed (ba77915):** `GroupOwnership.isOwner` returns false for a blank
    creator (and for "You" only as the local marker it always was).
 
 14. **No ownership transfer** — when the creator leaves or deletes the
@@ -129,21 +129,30 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     immediately after the call, before the work runs.
     *Why:* a broken backup file reports success and the user trusts a restore
     that did not happen. **High.**
+   **Fixed (this commit):** the import reports its real result, and a file that
+   is not a backup says so instead of claiming success.
 
 18. **`importBackupJson` — no merge rules** — groups, expenses and incomes are
     inserted straight into Room with their old ids, `updatedAt` and `isDirty`.
     *Why:* a restore can resurrect a group deleted in the cloud, overwrite newer
-    rows, or mark old rows dirty and push them to every device. **High.**
+    rows,     or mark old rows dirty and push them to every device. **High.**
+   **Fixed (this commit):** a row is only written when it is not older than the
+   local copy, and a group this phone deleted is skipped. The message counts what
+   was restored and what was skipped.
 
 19. **Backup payload is partial** — `BackupPayload` has expenses, budgets,
     groups, incomes and recurring expenses only. Investments, subscriptions,
     payment handles, notification settings and the lock settings are not in it.
     *Why:* a "full backup" is not full; a restore on a new phone loses those.
     **Medium.**
+   **Fixed (this commit):** investments are now in the backup file, on export and
+   on restore. Payment handles and lock settings stay device-local by design.
 
 20. **CSV import is one-way** — `CsvExportImporter` parses expenses only; group
     exports, investments and budgets can be exported but not re-imported.
     *Why:* a CSV round trip loses the group a user exported. **Medium.**
+   **Fixed (this commit):** an investments CSV imports again, and the file picker
+   picks the right parser from the header.
 
 21. **Sync conflicts are silent** — the merge is last-write-wins on
     `updatedAt` with no conflict surface.

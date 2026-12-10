@@ -2036,12 +2036,20 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             val selfEmail = currentUserEmail.lowercase()
             val resolvedName = if (memberName == "You") selfName else memberName
 
-            // Prevent adding oneself or duplicate existing members
-            val isSelf = isUserMatch(resolvedName, selfName, selfEmail) || (memberEmail.isNotBlank() && memberEmail.lowercase() == selfEmail)
+            // Prevent adding oneself or duplicate existing members. A known
+            // email decides on its own: two accounts can share a display name,
+            // and the name check used to treat the other account as "self" and
+            // drop the invite without a word (QA two-phone, 10 Dec).
+            val isSelf = com.finance.splitup.data.GroupMembership.isSelf(
+                resolvedName, memberEmail, selfName, selfEmail
+            ) { isUserMatch(it, selfName, selfEmail) }
 
-            val isAlreadyMember = group.members.any { isMemberMatch(it, resolvedName, memberEmail) } ||
-                    group.pendingMembers.any { isMemberMatch(it, resolvedName, memberEmail) } ||
-                    (memberEmail.isNotBlank() && group.memberEmails.map { it.lowercase() }.contains(memberEmail.lowercase()))
+            val isAlreadyMember = com.finance.splitup.data.GroupMembership.isAlreadyIn(
+                group, resolvedName, memberEmail
+            ) { n ->
+                group.members.any { isMemberMatch(it, n, memberEmail) } ||
+                        group.pendingMembers.any { isMemberMatch(it, n, memberEmail) }
+            }
 
             if (isSelf || isAlreadyMember) {
                 return@launch

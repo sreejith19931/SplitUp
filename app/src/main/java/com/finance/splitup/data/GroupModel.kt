@@ -80,6 +80,48 @@ data class Group(
 }
 
 /**
+ * Decides whether an invite target is the signed-in account, or is already in
+ * the group.
+ *
+ * A known email decides on its own. Display names are not unique: two people
+ * can have the same name, and a name match used to make the second account
+ * look like the first one, so its invite was dropped without a message
+ * (QA two-phone test, 10 Dec). The name check stays only for entries that
+ * carry no address at all.
+ */
+object GroupMembership {
+
+    fun isSelf(
+        name: String,
+        email: String,
+        selfName: String,
+        selfEmail: String,
+        nameMatches: (String) -> Boolean = { it.equals(selfName.trim(), ignoreCase = true) }
+    ): Boolean {
+        val e = email.trim().lowercase()
+        if (e.isNotBlank()) return e == selfEmail.trim().lowercase()
+        return nameMatches(name.trim())
+    }
+
+    fun isAlreadyIn(
+        group: Group,
+        name: String,
+        email: String,
+        nameMatches: (String) -> Boolean = { n ->
+            group.members.any { it.trim().equals(n, ignoreCase = true) } ||
+                group.pendingMembers.any { it.trim().equals(n, ignoreCase = true) }
+        }
+    ): Boolean {
+        val e = email.trim().lowercase()
+        if (e.isNotBlank()) {
+            return group.memberEmails.any { it.trim().lowercase() == e } ||
+                group.members.any { it.trim().lowercase() == e }
+        }
+        return nameMatches(name.trim())
+    }
+}
+
+/**
  * Decides who owns a group: who may delete it, approve requests and remove
  * members.
  *

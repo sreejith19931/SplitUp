@@ -1606,7 +1606,30 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
 
     fun refreshData() {
         budgetWarningMessage = null
+        adoptMissingGroupOwners()
         triggerCloudSync()
+    }
+
+    /**
+     * Re-stamps the owner on a group that lost it. An older client rewrites the
+     * whole group document and does not know `ownerEmail`; without it the
+     * creator became a plain member and lost every owner control (two-phone
+     * test, 10 Dec). Only a group whose stored creator is this exact account is
+     * adopted, so a namesake cannot take over.
+     */
+    fun adoptMissingGroupOwners() {
+        val repo = repository ?: return
+        val uid = currentUid
+        val email = currentUserEmail
+        val name = currentUserName
+        if (email.isBlank() && uid.isBlank()) return
+        viewModelScope.launch {
+            val groupsNow = repo.getAllGroups().firstOrNull() ?: return@launch
+            groupsNow.forEach { g ->
+                val adopted = com.finance.splitup.data.GroupOwnership.adoptMissingOwner(g, uid, email, name)
+                if (adopted != g) persistAndSyncGroup(g.id, adopted)
+            }
+        }
     }
 
     fun updateBudget(category: String, newLimit: Double) {

@@ -76,6 +76,20 @@ data class Group(
             members.any { it.trim().equals(p.trim(), ignoreCase = true) }
         }
 
+    /**
+     * Keeps the owner fields a cloud copy lost. An older client does not know
+     * `ownerEmail` and rewrites the whole document without it, which made the
+     * creator a plain member: the menu lost "Delete Group" and every owner
+     * control with it (two-phone test, 10 Dec).
+     */
+    fun keepingKnownOwner(local: Group?): Group {
+        if (local == null) return this
+        return copy(
+            createdBy = createdBy.ifBlank { local.createdBy },
+            ownerEmail = ownerEmail.ifBlank { local.ownerEmail }
+        )
+    }
+
     /** Drops every member, invite, uid and email that [removedMemberKeys] names. */
     fun prunedRemovedMembers(): Group {
         val keys = removedMemberKeys.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
@@ -113,11 +127,15 @@ object GroupIdentity {
 
         val owner = group.ownerEmail.trim().lowercase()
         val creator = group.createdBy.trim()
-        // The creator row keeps the exact text stored on create, so it is the
-        // only tie-breaker left when two rows differ in case alone.
-        if (me.isNotBlank() && owner.isNotBlank() && creator.isNotBlank()) {
-            if (owner == me) return row.equals(creator)
-            if (row.equals(creator)) return false
+        if (me.isNotBlank() && owner.isNotBlank()) {
+            if (creator.isNotBlank()) {
+                // The creator row keeps the exact text stored on create.
+                return if (owner == me) row.equals(creator)
+                else !row.equals(creator) && row.equals(selfName.trim(), ignoreCase = true)
+            }
+            // No creator row to compare: the stored capitalisation is the only
+            // signal left between two namesakes.
+            return row.equals(selfName.trim())
         }
         return row.equals(selfName.trim(), ignoreCase = true)
     }
@@ -175,6 +193,24 @@ object GroupMembership {
  * accepted for older groups when exactly one member has that name.
  */
 object GroupOwnership {
+
+    /**
+     * Stamps the owner account on a group that lost it, when the stored creator
+     * is this account and its email is in the group. The display name must
+     * match exactly: a namesake must not adopt someone else's group.
+     */
+    fun adoptMissingOwner(group: Group, uid: String?, email: String?, displayName: String?): Group {
+        if (group.ownerEmail.isNotBlank()) return group
+        val me = email?.trim()?.lowercase().orEmpty()
+        if (me.isBlank()) return group
+        val creator = group.createdBy.trim()
+        if (creator.isBlank()) return group
+        val mine = (!displayName.isNullOrBlank() && creator == displayName.trim()) ||
+            (!uid.isNullOrBlank() && creator == uid.trim())
+        if (!mine) return group
+        if (!group.memberEmails.any { it.trim().equals(me, ignoreCase = true) }) return group
+        return group.copy(ownerEmail = me)
+    }
 
     fun isOwner(group: Group, uid: String?, email: String?, displayName: String?): Boolean {
         val myEmail = email?.trim()?.lowercase().orEmpty()

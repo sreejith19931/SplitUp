@@ -82,6 +82,15 @@ class GroupMembershipTest {
     }
 
     @Test
+    fun aGroupWithNoCreatorRowStillPicksOneRowPerAccount() {
+        val g = sharedGroup().copy(createdBy = "")
+        assertTrue(GroupIdentity.isMe(g, ownerName, ownerName, ownerEmail))
+        assertFalse(GroupIdentity.isMe(g, guestName, ownerName, ownerEmail))
+        assertFalse(GroupIdentity.isMe(g, ownerName, guestName, guestEmail))
+        assertTrue(GroupIdentity.isMe(g, guestName, guestName, guestEmail))
+    }
+
+    @Test
     fun aNamesakeNeverReadsAsTheCreator() {
         val g = sharedGroup()
         assertEquals(

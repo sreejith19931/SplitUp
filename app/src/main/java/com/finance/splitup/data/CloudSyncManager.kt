@@ -528,7 +528,10 @@ object CloudSyncManager {
                         if (existingLocal != null && existingLocal.updatedAt >= rawGrp.updatedAt) {
                             continue
                         }
-                        val grp = fetchGroupExpensesFromSubcollection(db, rawGrp)
+                        val owned = GroupOwnership.adoptMissingOwner(
+                            rawGrp.keepingKnownOwner(existingLocal), uid, email, userName
+                        )
+                        val grp = fetchGroupExpensesFromSubcollection(db, owned)
                         // A removal made on this device must survive a pull too:
                         // carry the local tombstones over and drop the members
                         // they name, even when the cloud copy is newer.
@@ -557,7 +560,10 @@ object CloudSyncManager {
                             if (existingLocal != null && existingLocal.updatedAt >= rawGrp.updatedAt) {
                                 continue
                             }
-                            val grp = fetchGroupExpensesFromSubcollection(db, rawGrp)
+                            val owned = GroupOwnership.adoptMissingOwner(
+                                rawGrp.keepingKnownOwner(existingLocal), uid, email, userName
+                            )
+                            val grp = fetchGroupExpensesFromSubcollection(db, owned)
                             repository.insertGroupClean(grp)
                         }
                     } catch (e: Exception) {
@@ -579,7 +585,11 @@ object CloudSyncManager {
                                 if (existingLocal != null && existingLocal.updatedAt >= rawGrp.updatedAt) {
                                     continue
                                 }
-                                val grpWithSubcoll = fetchGroupExpensesFromSubcollection(db, rawGrp)
+                                val ownedRaw = GroupOwnership.adoptMissingOwner(
+                                    rawGrp.keepingKnownOwner(existingLocal), uid, email, userName
+                                )
+                                val grpWithSubcoll = fetchGroupExpensesFromSubcollection(db, ownedRaw)
+                                val ownerStamped = ownedRaw.ownerEmail != rawGrp.ownerEmail
                                 val updatedUids = if (grpWithSubcoll.memberUids.contains(uid)) grpWithSubcoll.memberUids else grpWithSubcoll.memberUids + uid
                                 
                                 var membersList = grpWithSubcoll.members
@@ -595,7 +605,7 @@ object CloudSyncManager {
                                     membersList, grpWithSubcoll.pendingMembers, userName, email
                                 )
 
-                                if (updatedUids != grpWithSubcoll.memberUids || updatedMembers != grpWithSubcoll.members || updatedPending != grpWithSubcoll.pendingMembers) {
+                                if (updatedUids != grpWithSubcoll.memberUids || updatedMembers != grpWithSubcoll.members || updatedPending != grpWithSubcoll.pendingMembers || ownerStamped) {
                                     // Field-level update, not a full-doc set: the
                                     // joining member's copy may be stale, and a
                                     // full overwrite could clobber concurrent
@@ -611,6 +621,9 @@ object CloudSyncManager {
                                     }
                                     if (updatedPending != grpWithSubcoll.pendingMembers) {
                                         updates["pendingMembers"] = updatedPending
+                                    }
+                                    if (ownerStamped) {
+                                        updates["ownerEmail"] = grpWithSubcoll.ownerEmail
                                     }
                                     db.collection("groups").document(grpWithSubcoll.id).update(updates).await()
                                     repository.insertGroupClean(grpWithSubcoll.copy(memberUids = updatedUids, members = updatedMembers, pendingMembers = updatedPending))

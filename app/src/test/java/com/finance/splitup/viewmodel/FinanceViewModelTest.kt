@@ -718,6 +718,67 @@ class FinanceViewModelTest {
     }
 
     @Test
+    fun undoOfDeletedExpenseRestoresTheSameRow() {
+        val viewModel = FinanceViewModel()
+        viewModel.addGroup("Undo Group", "Trip", listOf("Alice"))
+        val group = viewModel.groups.value.first { it.name == "Undo Group" }
+        viewModel.addGroupExpense(group.id, "Cinema", 20.0, "You", listOf("You", "Alice"), "Today")
+        val expense = viewModel.groups.value.first { it.id == group.id }.expenses.first { it.title == "Cinema" }
+
+        viewModel.deleteGroupExpense(group.id, expense.id)
+        val afterDelete = viewModel.groups.value.first { it.id == group.id }
+        assertTrue(afterDelete.expenses.none { it.id == expense.id })
+        assertTrue(afterDelete.deletedExpenseIds.contains(expense.id))
+
+        val deleteLog = com.finance.splitup.data.db.ActivityLogEntity(
+            groupId = group.id,
+            actionType = "EXPENSE_DELETED",
+            description = "Deleted expense 'Cinema'",
+            referenceId = expense.id,
+            payloadJson = kotlinx.serialization.json.Json.encodeToString(
+                com.finance.splitup.data.GroupExpense.serializer(), expense
+            )
+        )
+        viewModel.undoActivityLog(deleteLog)
+
+        val restoredGroup = viewModel.groups.value.first { it.id == group.id }
+        val restored = restoredGroup.expenses.firstOrNull { it.title == "Cinema" }
+        assertNotNull(restored)
+        assertEquals(20.0, restored!!.amount, 0.01)
+        // A new id on purpose: the old id stays tombstoned in the cloud, so a
+        // row that reused it would be erased by the next sync.
+        assertNotEquals(expense.id, restored.id)
+        assertTrue(restoredGroup.deletedExpenseIds.contains(expense.id))
+        assertEquals(1, restoredGroup.expenses.count { it.title == "Cinema" })
+    }
+
+    @Test
+    fun withdrawMyRequestClearsMyOwnPendingRequest() {
+        val viewModel = FinanceViewModel()
+        viewModel.addGroup("Withdraw Group", "Trip", listOf("Alice"))
+        val group = viewModel.groups.value.first { it.name == "Withdraw Group" }
+        val req = com.finance.splitup.data.db.GroupApprovalRequestEntity(
+            id = "req_mine",
+            groupId = group.id,
+            groupName = group.name,
+            targetId = "t1",
+            requestType = "SETTLEMENT_RECORD",
+            requestedBy = viewModel.currentUserName,
+            requestedByEmail = viewModel.currentUserEmail,
+            ownerName = "Alice",
+            ownerEmail = "alice@example.com",
+            payloadJson = "{}",
+            status = "PENDING"
+        )
+        viewModel._pendingApprovalRequestsFallback.value = listOf(req)
+        assertTrue(viewModel.myPendingApprovalRequests.value.any { it.id == req.id })
+
+        viewModel.withdrawMyRequest(req)
+
+        assertFalse(viewModel.myPendingApprovalRequests.value.any { it.id == req.id })
+    }
+
+    @Test
     fun testDeclineExpenseEditRequestRemovesFromPendingList() {
         val viewModel = FinanceViewModel()
         viewModel.sendSampleApprovalRequest(null, "EXPENSE_EDIT")

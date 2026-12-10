@@ -590,13 +590,21 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         }
     }
 
-    fun logActivity(groupId: String, actorName: String, actionType: String, description: String, referenceId: String = "") {
+    fun logActivity(
+        groupId: String,
+        actorName: String,
+        actionType: String,
+        description: String,
+        referenceId: String = "",
+        payloadJson: String = ""
+    ) {
         val log = com.finance.splitup.data.db.ActivityLogEntity(
             groupId = groupId,
             actorName = actorName,
             actionType = actionType,
             description = description,
-            referenceId = referenceId
+            referenceId = referenceId,
+            payloadJson = payloadJson
         )
         if (repository != null) {
             viewModelScope.launch {
@@ -2387,7 +2395,21 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                     deletedExpenseIds = (group.deletedExpenseIds + expenseId).distinct(),
                     updatedAt = System.currentTimeMillis()
                 )
-                logActivity(groupId, "You", "EXPENSE_DELETED", "Deleted expense '${deletedExpense.title}'")
+                // Keep the whole row in the feed entry, so the delete can be
+                // undone exactly (same id, same splits), not just announced.
+                val deletedPayload = try {
+                    kotlinx.serialization.json.Json.encodeToString(GroupExpense.serializer(), deletedExpense)
+                } catch (_: Exception) {
+                    ""
+                }
+                logActivity(
+                    groupId = groupId,
+                    actorName = "You",
+                    actionType = "EXPENSE_DELETED",
+                    description = "Deleted expense '${deletedExpense.title}'",
+                    referenceId = expenseId,
+                    payloadJson = deletedPayload
+                )
                 // The change is applied without approval — any pending request
                 // for this expense is now obsolete.
                 withdrawApprovalRequests(group, expenseId)
@@ -2754,9 +2776,12 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                         }
                     }
                     "GROUP_EXPENSE_DELETED", "EXPENSE_DELETED" -> {
+                        // Restore the SAME row (same id) and drop the
+                        // tombstone. A fresh id left the tombstone in place,
+                        // so the cloud merge kept the expense dead.
                         if (log.payloadJson.isNotBlank() && log.groupId.isNotBlank()) {
                             val deletedExp = kotlinx.serialization.json.Json.decodeFromString(GroupExpense.serializer(), log.payloadJson)
-                            addGroupExpense(log.groupId, deletedExp.title, deletedExp.amount, deletedExp.paidBy, deletedExp.splitAmong, deletedExp.date, deletedExp.currency, deletedExp.splitMode, deletedExp.memberSplits, deletedExp.category, null, deletedExp.lineItems)
+                            restoreGroupExpense(log.groupId, deletedExp)
                         }
                     }
                     "GROUP_EXPENSE_UPDATED", "EXPENSE_UPDATED" -> {
@@ -2778,6 +2803,35 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             } catch (e: Exception) {
                 android.util.Log.w("FinanceViewModel", "Activity-log undo failed", e)
             }
+        }
+    }
+
+    /** Puts a deleted group expense back with all its fields. It gets a NEW
+     *  id on purpose: every push unions this device's deletion tombstones
+     *  with the shared document's, so the old id stays dead in the cloud and
+     *  a row reusing it was erased on the next sync. */
+    fun restoreGroupExpense(groupId: String, expense: GroupExpense) {
+        viewModelScope.launch {
+            val group = groups.value.find { it.id == groupId }
+                ?: repository?.getGroupById(groupId)
+                ?: return@launch
+            val restored = expense.copy(
+                id = java.util.UUID.randomUUID().toString(),
+                updatedAt = System.currentTimeMillis()
+            )
+            val updatedGroup = group.copy(
+                expenses = listOf(restored) + group.expenses,
+                updatedAt = System.currentTimeMillis()
+            )
+            persistAndSyncGroup(groupId, updatedGroup)
+            logActivity(
+                groupId = groupId,
+                actorName = "You",
+                actionType = "EXPENSE_ADDED",
+                description = "Restored expense '${restored.title}'",
+                referenceId = restored.id
+            )
+            com.finance.splitup.data.UiMessage.show("'${restored.title}' is back in the group.")
         }
     }
 

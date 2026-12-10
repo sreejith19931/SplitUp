@@ -65,6 +65,7 @@ import com.finance.splitup.viewmodel.FinanceViewModel
 import com.finance.splitup.viewmodel.approveGroupRequest
 import com.finance.splitup.viewmodel.rejectGroupRequest
 import com.finance.splitup.viewmodel.recordSettlementPayment
+import com.finance.splitup.viewmodel.withdrawMyRequest
 import com.finance.splitup.viewmodel.refreshGroupApprovalRequests
 import com.finance.splitup.viewmodel.withdrawApprovalRequests
 import com.finance.splitup.viewmodel.sendSampleApprovalRequest
@@ -876,26 +877,42 @@ fun GroupDetailContent(
                                 containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f)
                             )
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text("⏳", fontSize = 16.sp)
-                                Text(
-                                    text = if (myGroupPendingReqs.size == 1)
-                                        "Your ${when (myGroupPendingReqs.first().requestType) {
-                                            "EXPENSE_EDIT" -> "edited expense"
-                                            "EXPENSE_DELETE" -> "delete request"
-                                            "SETTLEMENT_RECORD" -> "recorded settlement"
-                                            else -> "change"
-                                        }} is awaiting approval from ${if (myGroupPendingReqs.first().ownerName.isBlank()) "the group owner" else myGroupPendingReqs.first().ownerName}."
-                                    else
-                                        "${myGroupPendingReqs.size} of your changes are awaiting approval.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer
-                                )
+                                myGroupPendingReqs.forEach { pendingReq ->
+                                    val what = when (pendingReq.requestType) {
+                                        "EXPENSE_EDIT" -> "edited expense"
+                                        "EXPENSE_DELETE" -> "delete request"
+                                        "SETTLEMENT_RECORD" -> "recorded settlement"
+                                        else -> "change"
+                                    }
+                                    val approver = if (pendingReq.ownerName.isBlank()) "the group owner" else pendingReq.ownerName
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text("⏳", fontSize = 16.sp)
+                                        Text(
+                                            text = "Your $what is awaiting approval from $approver.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        // A request sent by mistake must be
+                                        // cancellable by the sender.
+                                        OutlinedButton(
+                                            onClick = { viewModel.withdrawMyRequest(pendingReq) },
+                                            modifier = Modifier.height(30.dp),
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                                        ) {
+                                            Text("Withdraw", style = SplitUpType.ChipLabel)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1217,17 +1234,30 @@ fun GroupDetailContent(
                                     Text(text = log.description, style = SplitUpType.ItemTitleMedium)
                                     Text(text = "By ${log.actorName} • $timeFormatted", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
 
-                                    val canUndo = !log.isUndone && (log.payloadJson.isNotBlank() || (log.actionType == "EXPENSE_ADDED" && log.referenceId.isNotBlank() && group.expenses.any { it.id == log.referenceId }))
+                                    // A delete stays undoable only while the
+                                    // expense is still missing — once it is
+                                    // back, the button would do nothing.
+                                    val deletedAlreadyRestored = (log.actionType == "EXPENSE_DELETED" || log.actionType == "GROUP_EXPENSE_DELETED") &&
+                                            log.referenceId.isNotBlank() && group.expenses.any { it.id == log.referenceId }
+                                    val canUndo = !log.isUndone && !deletedAlreadyRestored && (
+                                            log.payloadJson.isNotBlank() ||
+                                                    (log.actionType == "EXPENSE_ADDED" && log.referenceId.isNotBlank() &&
+                                                            group.expenses.any { it.id == log.referenceId })
+                                            )
                                     if (canUndo) {
                                         Spacer(modifier = Modifier.height(6.dp))
                                         OutlinedButton(
                                             onClick = {
                                                 if (log.actionType == "EXPENSE_ADDED" && log.referenceId.isNotBlank() && log.payloadJson.isBlank()) {
                                                     viewModel.deleteGroupExpense(group.id, log.referenceId)
+                                                    UiMessage.show("Action undone!")
                                                 } else {
                                                     viewModel.undoActivityLog(log)
+                                                    // The restore prints its own name.
+                                                    if (log.actionType != "EXPENSE_DELETED" && log.actionType != "GROUP_EXPENSE_DELETED") {
+                                                        UiMessage.show("Action undone!")
+                                                    }
                                                 }
-                                                UiMessage.show("Action undone!")
                                             },
                                             modifier = Modifier.height(30.dp),
                                             shape = RoundedCornerShape(8.dp),

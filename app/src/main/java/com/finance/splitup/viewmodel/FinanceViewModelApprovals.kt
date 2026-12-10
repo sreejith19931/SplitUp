@@ -28,6 +28,44 @@ fun FinanceViewModel.withdrawApprovalRequests(group: Group, targetId: String, re
     }
 }
 
+/** Withdraws ONE of my own pending requests. The sender cancels the request,
+ *  so the approver no longer sees it and nothing is applied. Without this,
+ *  a request sent by mistake could only be cleared by the other person. */
+fun FinanceViewModel.withdrawMyRequest(request: com.finance.splitup.data.db.GroupApprovalRequestEntity) {
+    viewModelScope.launch {
+        if (request.status != "PENDING") return@launch
+        if (repository != null) {
+            repository.updateApprovalRequestStatus(request.id, "WITHDRAWN")
+        }
+        _pendingApprovalRequestsFallback.update { current -> current.filter { it.id != request.id } }
+        com.finance.splitup.data.CloudSyncApprovals.updateApprovalRequestStatusInCloud(request.id, "WITHDRAWN")
+        val group = groups.value.find { it.id == request.groupId }
+        if (group != null) {
+            val what = when (request.requestType) {
+                "EXPENSE_EDIT" -> "expense edit"
+                "EXPENSE_DELETE" -> "expense delete"
+                "SETTLEMENT_RECORD" -> "settlement"
+                else -> "change"
+            }
+            logActivity(
+                groupId = group.id,
+                actorName = currentUserName,
+                actionType = "REQUEST_WITHDRAWN",
+                description = "Withdrew their $what request",
+                referenceId = request.id
+            )
+            com.finance.splitup.data.CloudSyncApprovals.sendGroupActivityNotification(
+                group = group,
+                title = "Request Withdrawn ↩️ • ${group.name}",
+                body = "${request.requestedBy} withdrew their $what request in '${group.name}'.",
+                targetEmail = request.ownerEmail.ifBlank { null },
+                targetName = request.ownerName
+            )
+        }
+        com.finance.splitup.data.UiMessage.show("Request withdrawn. Nothing was changed.")
+    }
+}
+
 internal suspend fun FinanceViewModel.withdrawPendingRequests(
     group: Group,
     targetId: String,

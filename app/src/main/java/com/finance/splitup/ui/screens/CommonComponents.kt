@@ -571,13 +571,14 @@ fun WhatsAppInviteDialog(
     val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
     val inviteUrl = "https://splitupfin.vercel.app/invite?groupId=$groupId"
     val inviteMessage = "Hey $memberName! I added you to our SplitUp group '$groupName'. Join here: $inviteUrl"
+    // Finding #63: the link appears once, in one clear line.
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Send WhatsApp Invite", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Since '$memberName' is a custom member or not registered on SplitUp, send them an invite link via WhatsApp!")
+                Text("$memberName is not on SplitUp yet. Send them this link.")
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
@@ -591,14 +592,15 @@ fun WhatsAppInviteDialog(
                 ) {
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = inviteMessage,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Text(
-                            text = "🔗 Click to copy invite link: $inviteUrl",
+                            text = inviteUrl,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Tap to copy",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }

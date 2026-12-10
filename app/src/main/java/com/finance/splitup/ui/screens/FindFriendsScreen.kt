@@ -30,7 +30,8 @@ import com.finance.splitup.ui.theme.SplitUpType
 @Composable
 fun FindFriendsScreen(
     viewModel: FinanceViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onSignIn: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val contactPermissionState = rememberPermissionState(permission = android.Manifest.permission.READ_CONTACTS)
@@ -114,18 +115,26 @@ fun FindFriendsScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 ) {
-                    Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text(
-                            "You're browsing as a Guest. Sign in from Settings to see which of your friends are already on SplitUp — guest mode stays fully on this device.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Rounded.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text(
+                                "You're browsing as a guest. Sign in to see which of your friends are on SplitUp. Guest data stays on this phone.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                        Button(
+                            onClick = onSignIn,
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
+                        ) {
+                            Text("Sign in")
+                        }
                     }
                 }
             }
 
-            if (!contactPermissionState.status.isGranted) {
+            if (!contactPermissionState.status.isGranted && isSignedInForSearch) {
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
@@ -134,10 +143,10 @@ fun FindFriendsScreen(
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Rounded.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Text("Contacts Prominent Disclosure", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text("Why SplitUp needs your contacts", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                         }
                         Text(
-                            "SplitUp accesses your contact list strictly locally on your device to discover which of your friends are already registered on SplitUp and allow adding them to shared expense groups. Your contacts are processed in memory and are never uploaded, stored remotely, or sold to 3rd party servers.",
+                            "SplitUp reads your contacts on this phone only, to find friends who already use SplitUp. Your contacts are never uploaded, stored on a server or sold.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                         )
@@ -145,7 +154,7 @@ fun FindFriendsScreen(
                             onClick = { contactPermissionState.launchPermissionRequest() },
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                         ) {
-                            Text("I Understand & Grant Permission")
+                            Text("Allow contacts")
                         }
                     }
                 }
@@ -267,7 +276,11 @@ fun FindFriendsScreen(
                         com.finance.splitup.ui.components.EmptyStateComponent(
                             icon = Icons.Rounded.PersonSearch,
                             title = "No Contacts Found",
-                            description = if (searchQuery.isNotBlank()) "No contacts match '$searchQuery'." else "No contacts loaded. Make sure contacts permission is granted."
+                            description = when {
+                                !isSignedInForSearch -> "Sign in to find your friends on SplitUp."
+                                searchQuery.isNotBlank() -> "No contacts match '$searchQuery'."
+                                else -> "No contacts loaded. Make sure contacts permission is granted."
+                            }
                         )
                     }
                 }

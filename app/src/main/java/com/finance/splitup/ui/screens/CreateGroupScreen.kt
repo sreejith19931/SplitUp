@@ -21,8 +21,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.Intent
 import com.finance.splitup.data.AppContact
 import com.finance.splitup.data.SampleContacts
+import com.finance.splitup.data.UiMessage
 import com.finance.splitup.viewmodel.FinanceViewModel
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
@@ -46,7 +48,11 @@ fun CreateGroupScreen(
     var selectedMemberEmails by remember { mutableStateOf(emptyList<String>()) }
     var requireApproval by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var memberForWhatsAppInvite by remember { mutableStateOf<String?>(null) }
+    // Names selected for this group that are not on SplitUp yet. The invite
+    // dialog is shown only after the group exists, so it always carries the
+    // real group id.
+    var inviteNames by remember { mutableStateOf(emptyList<String>()) }
+    var createdGroupId by remember { mutableStateOf<String?>(null) }
 
     val context = LocalContext.current
     val contactPermissionState = rememberPermissionState(permission = android.Manifest.permission.READ_CONTACTS)
@@ -124,6 +130,21 @@ fun CreateGroupScreen(
         creatorNames.contains(memberSearchQuery.trim().lowercase()) ||
         (memberSearchQuery.contains("@") && memberSearchQuery.trim().lowercase() == selfEmail)
     )
+
+    fun addMember(name: String, email: String, registered: Boolean) {
+        val trimmed = name.trim()
+        if (trimmed.isBlank() || selectedMembers.contains(trimmed)) return
+        selectedMembers = selectedMembers + trimmed
+        if (email.contains("@") && !selectedMemberEmails.contains(email)) {
+            selectedMemberEmails = selectedMemberEmails + email
+        }
+        if (!registered) inviteNames = inviteNames + trimmed
+    }
+
+    fun removeMember(name: String) {
+        selectedMembers = selectedMembers.filter { it != name }
+        inviteNames = inviteNames.filter { it != name }
+    }
 
     Scaffold(
         topBar = {
@@ -213,10 +234,7 @@ fun CreateGroupScreen(
                 selectedMembers.forEach { member ->
                     FilterChip(
                         selected = true,
-                        onClick = {
-                            selectedMembers = selectedMembers.filter { it != member }
-                            // Optionally remove email if needed
-                        },
+                        onClick = { removeMember(member) },
                         label = { Text(member) },
                         trailingIcon = {
                             Icon(Icons.Rounded.Close, contentDescription = "Remove", modifier = Modifier.size(16.dp))
@@ -291,16 +309,9 @@ fun CreateGroupScreen(
                             .fillMaxWidth()
                             .clickable {
                                 if (!isAlreadyAdded) {
-                                    selectedMembers = selectedMembers + contact.name
-                                    if (contact.email.contains("@")) {
-                                        selectedMemberEmails = selectedMemberEmails + contact.email
-                                    }
-                                    if (!contact.isSplitUpMember) {
-                                        memberForWhatsAppInvite = contact.name
-                                    }
+                                    addMember(contact.name, contact.email, contact.isSplitUpMember)
                                 } else if (!isCreator) {
-                                    selectedMembers = selectedMembers.filter { it != contact.name }
-                                    selectedMemberEmails = selectedMemberEmails.filter { it != contact.email }
+                                    removeMember(contact.name)
                                 }
                                 memberSearchQuery = ""
                             },
@@ -370,16 +381,9 @@ fun CreateGroupScreen(
                             }
                             IconButton(onClick = {
                                 if (!isAlreadyAdded) {
-                                    selectedMembers = selectedMembers + contact.name
-                                    if (contact.email.contains("@")) {
-                                        selectedMemberEmails = selectedMemberEmails + contact.email
-                                    }
-                                    if (!contact.isSplitUpMember) {
-                                        memberForWhatsAppInvite = contact.name
-                                    }
+                                    addMember(contact.name, contact.email, contact.isSplitUpMember)
                                 } else if (!isCreator) {
-                                    selectedMembers = selectedMembers.filter { it != contact.name }
-                                    selectedMemberEmails = selectedMemberEmails.filter { it != contact.email }
+                                    removeMember(contact.name)
                                 }
                                 memberSearchQuery = ""
                             }) {
@@ -404,13 +408,7 @@ fun CreateGroupScreen(
                             .clickable {
                                 if (!isCustomSelfOrExisting) {
                                     val custom = memberSearchQuery.trim()
-                                    if (!selectedMembers.contains(custom)) {
-                                        selectedMembers = selectedMembers + custom
-                                        if (custom.contains("@")) {
-                                            selectedMemberEmails = selectedMemberEmails + custom
-                                        }
-                                        memberForWhatsAppInvite = custom
-                                    }
+                                    addMember(custom, if (custom.contains("@")) custom else "", false)
                                 }
                                 memberSearchQuery = ""
                             },
@@ -426,18 +424,12 @@ fun CreateGroupScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Add '${memberSearchQuery.trim()}'", style = SplitUpType.ItemTitle, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                Text(if (isCustomSelfOrExisting) "You (Creator) or member already in group" else "Custom member • Generates WhatsApp invite link", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                                Text(if (isCustomSelfOrExisting) "You (Creator) or member already in group" else "Custom member • Invite after you create the group", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
                             }
                             if (!isCustomSelfOrExisting) {
                                 IconButton(onClick = {
                                     val custom = memberSearchQuery.trim()
-                                    if (!selectedMembers.contains(custom)) {
-                                        selectedMembers = selectedMembers + custom
-                                        if (custom.contains("@")) {
-                                            selectedMemberEmails = selectedMemberEmails + custom
-                                        }
-                                        memberForWhatsAppInvite = custom
-                                    }
+                                    addMember(custom, if (custom.contains("@")) custom else "", false)
                                     memberSearchQuery = ""
                                 }) {
                                     Icon(Icons.Rounded.Add, contentDescription = "Add Custom")
@@ -448,12 +440,16 @@ fun CreateGroupScreen(
                 }
             }
 
-            if (memberForWhatsAppInvite != null) {
-                WhatsAppInviteDialog(
-                    memberName = memberForWhatsAppInvite!!,
+            val createdId = createdGroupId
+            if (createdId != null) {
+                GroupCreatedInviteDialog(
+                    memberNames = inviteNames,
                     groupName = groupName.ifBlank { "New Group" },
-                    groupId = "new_group",
-                    onDismiss = { memberForWhatsAppInvite = null }
+                    groupId = createdId,
+                    onDone = {
+                        createdGroupId = null
+                        onGroupCreated(createdId)
+                    }
                 )
             }
 
@@ -510,7 +506,11 @@ fun CreateGroupScreen(
                             colorHex = selectedColorHex,
                             requireApproval = requireApproval
                         )
-                        onGroupCreated(newGroupId)
+                        if (inviteNames.isNotEmpty()) {
+                            createdGroupId = newGroupId
+                        } else {
+                            onGroupCreated(newGroupId)
+                        }
                     }
                 },
                 modifier = Modifier
@@ -524,4 +524,86 @@ fun CreateGroupScreen(
             }
         }
     }
+}
+
+/**
+ * Invite sheet shown only after the group is saved, so the link always holds
+ * the real group id. The message and the link are each shown once (#62, #63).
+ */
+@Composable
+private fun GroupCreatedInviteDialog(
+    memberNames: List<String>,
+    groupName: String,
+    groupId: String,
+    onDone: () -> Unit
+) {
+    val context = LocalContext.current
+    val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
+    val names = memberNames.distinct()
+    val inviteUrl = "https://splitupfin.vercel.app/invite?groupId=$groupId"
+    val greeting = names.firstOrNull()?.let { "Hey $it" } ?: "Hey"
+    val inviteMessage = "$greeting! I added you to our SplitUp group '$groupName'. Join here: $inviteUrl"
+    val who = when (names.size) {
+        0 -> "They"
+        1 -> names.first()
+        2 -> "${names[0]} and ${names[1]}"
+        else -> "${names.dropLast(1).joinToString(", ")} and ${names.last()}"
+    }
+    val intro = if (names.size <= 1) {
+        "$who is not on SplitUp yet. Send them this link."
+    } else {
+        "$who are not on SplitUp yet. Send them this link."
+    }
+
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("Group created", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(intro, style = MaterialTheme.typography.bodyMedium)
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(inviteUrl))
+                            UiMessage.show("Invite link copied")
+                        }
+                ) {
+                    Text(
+                        text = inviteUrl,
+                        modifier = Modifier.padding(10.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, inviteMessage)
+                }
+                try {
+                    context.startActivity(Intent.createChooser(intent, "Send invite"))
+                } catch (_: Exception) {
+                    UiMessage.show("Could not open share sheet")
+                }
+                onDone()
+            }) {
+                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Share invite")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDone) { Text("Done") }
+        }
+    )
 }

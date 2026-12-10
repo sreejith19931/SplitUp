@@ -41,7 +41,7 @@
 - **Personal & Group Finance**: Manage both personal expenses and collaborative group funds in one place.
 - **Receipt Processing & OCR**: Scan receipts using ML Kit OCR to automatically extract expense details and allocate items among friends.
 - **Multi-Currency Support**: Real-time live exchange rates via Frankfurter API & fallback providers for international travel and multi-currency groups.
-- **Cloud Sync & Offline Support**: Seamless real-time synchronization with **Firebase Firestore** with robust offline caching via **Room Database** and WorkManager background sync.
+- **Cloud Sync & Offline Support**: Seamless real-time synchronization with **Firebase Firestore** with offline caching via **Room Database** and a WorkManager queue for approval actions. Data sync runs in the foreground app session, not on a scheduled worker.
 - **Security & Biometrics**: Secure your financial data with biometric authentication (Fingerprint / Face unlock) and encrypted preferences.
 - **Export & Reports**: Export your data to CSV or generate detailed PDF expense reports.
 - **Modern Material 3 UI**: Polished adaptive UI supporting light and dark themes with edge-to-edge support and smooth animations.

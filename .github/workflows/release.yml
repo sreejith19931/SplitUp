@@ -63,9 +63,23 @@ jobs:
             echo "KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}" >> $GITHUB_ENV
           fi
 
+      - name: Refuse to publish an unsigned build
+        run: |
+          # Gap #41: without the signing secrets the Gradle build still succeeds
+          # and produces unsigned files. Never attach those to a release.
+          if [ -z "${{ secrets.SIGNING_KEY_BASE64 }}" ]; then
+            echo "::error::SIGNING_KEY_BASE64 is missing; refusing to publish an unsigned release"
+            exit 1
+          fi
+
       - name: Build Signed Release APK & AAB
         run: |
           ./gradlew assembleRelease bundleRelease --no-daemon
+
+      - name: Verify the APK signature
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs app/build/outputs/apk/release/*.apk
 
       - name: Create GitHub Release & Attach Artifacts
         uses: softprops/action-gh-release@v2

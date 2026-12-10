@@ -991,8 +991,19 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                         val snap2 = lastSnapshot2
                         val context = getApplication<Application>()
 
+                        // Gap #25: the tombstone list only grows. Remove our own
+                        // tombstones after 90 days; the rules allow only the
+                        // deleter to remove a tombstone.
+                        val staleTombstoneCutoff = System.currentTimeMillis() - 90L * 24L * 60L * 60L * 1000L
                         val deletedGroupIds = try {
-                            db.collection("deleted_groups").get().await().documents.map { it.id }.toSet()
+                            val tombstoneDocs = db.collection("deleted_groups").get().await().documents
+                            tombstoneDocs.forEach { doc ->
+                                val deletedAt = doc.getLong("deletedAt") ?: 0L
+                                if (deletedAt in 1..staleTombstoneCutoff) {
+                                    try { doc.reference.delete() } catch (_: Exception) { }
+                                }
+                            }
+                            tombstoneDocs.map { it.id }.toSet()
                         } catch (_: Exception) { emptySet() }
 
                         val activeIds = mutableSetOf<String>()
@@ -1857,6 +1868,8 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                 com.finance.splitup.data.CloudSyncManager.deleteGroupFromCloud(
                     groupId, repository, getApplication()
                 )
+                // Gap #26: membership changes belong in the group's activity feed.
+                logActivity(groupId, currentUserName, "MEMBER_LEFT", "${currentUserName} left the group")
             } catch (e: Exception) {
                 android.util.Log.e("FinanceViewModel", "Leave group failed for $groupId", e)
                 com.finance.splitup.data.UiMessage.show("Could not leave the group. Try again when online.")

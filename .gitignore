@@ -22,3 +22,6 @@ keystore.properties
 
 # Agent working notes / scratch artifacts
 .artifacts/
+
+# Firestore rules test dependencies
+firestore-tests/node_modules/

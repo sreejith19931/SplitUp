@@ -178,11 +178,14 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     (`FinanceViewModel.kt:997`).
     *Why:* the tombstone collection only grows; sync cost and start time grow
     with it. **Low.**
+   **Fixed (this commit):** the app deletes its own tombstones after 90 days.
 
 26. **Membership changes are not in the activity feed** — joins, leaves,
     removals and deletions are absent from `activityLogs`.
     *Why:* when someone disappears from a group, nobody can see who or when.
     **Low.**
+   **Fixed (this commit):** joining and removal were already logged; leaving now
+   writes a `MEMBER_LEFT` entry too.
 
 27. **Receipt currency detection is narrow** — `ReceiptProcessor.kt:298, 340`
     recognises `€ $ £ ₹` and EUR/USD/GBP/INR only.
@@ -222,6 +225,8 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     for approval actions (`ApprovalActionWorker`); there is no scheduled data
     sync worker.
     *Why:* the docs describe behaviour the app does not have. **Medium.**
+   **Fixed (this commit):** the README now says the queue is for approval actions
+   and data sync runs in the app session.
 
 33. **No attachments or notes with photos on expenses** (roadmap Phase 3).
     *Why:* receipts and screenshots of payments cannot be attached to an
@@ -247,38 +252,51 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     (Phase 0) promises a rules test suite and a CI check that the repo rules
     equal the deployed rules; neither exists.
     *Why:* a rules regression took the app down twice already. **High.**
+   **Added (this commit), not run:** six rules tests in `firestore-tests/` and a
+   workflow that runs them on the emulator. I could not execute them here (no
+   Node/emulator), so the first CI run is the real check.
 
 39. **CI runs unit tests only** (`.github/workflows/ci.yml`) — no lint, no
     `assembleDebug`, no instrumented tests, no dependency or secret scan.
     *Why:* a compile break outside the unit-test source set, or a lint
     violation, reaches main. **Medium.**
+   **Fixed (this commit):** CI now runs `lintDebug` and `assembleDebug` before the
+   unit tests.
 
 40. **Instrumented tests are stale** — `SplitUpUiTest` writes to a fixed
     `C:/Users/Sreejith/…` path, launches the real `SplitUpApp` (needs Firebase
     and a lock state), and the suite is not in CI.
     *Why:* the only UI test cannot run on another machine and does not gate
     anything. **Medium.**
+   **Partly fixed (this commit):** the hard-coded Windows path is gone; the test
+   writes to the app cache. The suite still does not run in CI.
 
 41. **`release.yml` attaches unsigned artifacts** — when the signing secrets are
     absent, `bundleRelease`/`assembleRelease` build unsigned files and
     `action-gh-release` attaches them.
     *Why:* a release page can offer an APK that no phone will install.
     **High.**
+   **Fixed (this commit):** the workflow fails when the signing secret is missing
+   and verifies the APK signature before the release step.
 
 42. **Debug and release APKs share one file name** — `build.gradle.kts:106`
     sets `SplitUp v<version>.apk` for every variant, so the debug build is
     `SplitUp v1.6.3-alpha.apk` too.
     *Why:* it is easy to install or upload the wrong file. **Low.**
+   **Fixed (this commit):** the debug APK is named `…-debug.apk`.
 
 43. **No release checklist** — version bump, changelog, README sync, Play
     notes, install check and tag live in separate files and in memory.
     *Why:* steps are skipped; the Play notes file already lags behind.
     **Low.**
+   **Fixed (this commit):** `docs/release-checklist.md`.
 
 44. **`docs/play-console-submissions.md` is stale** — it says versionCode 21,
     the build is at 24, and it lists a targetSdk that differs from
     `build.gradle.kts` (37).
     *Why:* copy-paste answers for Play review can be wrong. **Low.**
+   **Fixed (this commit):** corrected to versionCode 24 / 1.6.3-alpha, with a note
+   to update the numbers each time.
 
 45. **No tests for the cloud paths** — `FinanceViewModel` sync, approval,
     notification and deep-link paths have no tests; `GroupSafetyTest` covers the
@@ -296,12 +314,17 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     device QA.
     *Why:* every future change re-derives the sync rules and repeats the
     Saturday Plan class of bug. **Low.**
+   **Fixed (this commit):** `docs/architecture.md` records the layers, ownership
+   rules, sync rules and lock rules.
 
 48. **Test data and QA screenshots are in the repo** — `docs/qa-screenshots`
     holds 29 images, including a real receipt photo
     (`poco_receipt_photo.jpg`) with merchant data.
     *Why:* personal purchase data is committed to the repo history.
     **Medium.**
+   **Fixed (this commit):** the receipt photo is removed from the tree. The file
+   stays in older commits, so treat the repo as public. The other screenshots
+   stay; they show test data only.
 
 ---
 

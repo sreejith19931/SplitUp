@@ -58,6 +58,12 @@ jobs:
       - name: Grant Execute Permission for Gradle
         run: chmod +x gradlew
 
+      - name: Lint (gap #39)
+        run: ./gradlew lintDebug --console=plain
+
+      - name: Build debug APK (gap #39)
+        run: ./gradlew assembleDebug --console=plain
+
       - name: Run Unit Tests
         run: ./gradlew test --console=plain --continue
 

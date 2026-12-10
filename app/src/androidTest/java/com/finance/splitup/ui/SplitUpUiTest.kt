@@ -57,7 +57,12 @@ class SplitUpUiTest {
         }
 
         val bitmap = composeTestRule.onRoot().captureToImage().asAndroidBitmap()
-        val scratchDir = java.io.File("C:/Users/Sreejith/AppData/Local/Google/AndroidStudio2026.2.1/projects/splitup.80c49d07/.artifacts/972cdb61-6614-473d-b1a5-fba1f6fd704a/scratch")
+        // Gap #40: a developer-machine path made this test fail everywhere else.
+        val scratchDir = java.io.File(
+            androidx.test.platform.app.InstrumentationRegistry
+                .getInstrumentation().targetContext.cacheDir,
+            "ui-test"
+        )
         if (!scratchDir.exists()) scratchDir.mkdirs()
         val file = java.io.File(scratchDir, "SplitUpCircularLogo.png")
         val out = java.io.FileOutputStream(file)

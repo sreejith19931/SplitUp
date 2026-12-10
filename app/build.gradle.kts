@@ -103,7 +103,9 @@ ksp {
 androidComponents {
     onVariants { variant ->
         variant.outputs.forEach { output ->
-            output.outputFileName.set("SplitUp v${android.defaultConfig.versionName}.apk")
+            // Gap #42: the debug and release files used the same name.
+            val suffix = if (variant.buildType == "debug") "-debug" else ""
+            output.outputFileName.set("SplitUp v${android.defaultConfig.versionName}$suffix.apk")
         }
     }
 }

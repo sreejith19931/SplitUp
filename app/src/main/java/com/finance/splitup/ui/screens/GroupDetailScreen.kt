@@ -607,8 +607,8 @@ fun GroupDetailContent(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         group.members.forEachIndexed { index, member ->
-                            val isSelf = com.finance.splitup.data.GroupIdentity.isMe(group, member, selfName, selfEmail)
-                            val memberEmail = com.finance.splitup.data.GroupIdentity.emailOf(group, member)
+                            val isSelf = com.finance.splitup.data.GroupIdentity.isMe(group, member, selfName, selfEmail, index)
+                            val memberEmail = com.finance.splitup.data.GroupIdentity.emailOf(group, member, index)
                             // The creator is the owner ACCOUNT, not the first row whose
                             // name looks like the creator's (two namesakes, 10 Dec).
                             val isCreator = if (group.ownerEmail.isNotBlank() && memberEmail.isNotBlank()) {
@@ -653,7 +653,7 @@ fun GroupDetailContent(
                             )
                         }
                         group.invitedMembers.forEachIndexed { index, member ->
-                            val pendingEmail = com.finance.splitup.data.GroupIdentity.emailOf(group, member)
+                            val pendingEmail = com.finance.splitup.data.GroupIdentity.emailOf(group, member, group.members.size + index)
 
                             AssistChip(
                                 onClick = {

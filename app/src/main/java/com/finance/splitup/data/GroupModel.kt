@@ -122,11 +122,13 @@ object GroupIdentity {
      * time. Without it, two namesakes could not be told apart at all, so the
      * owner could not remove the other account and both rows read "You".
      */
-    fun emailOf(group: Group, member: String): String {
+    fun emailOf(group: Group, member: String, index: Int = -1): String {
         val row = member.trim()
         if (row.isEmpty()) return ""
         if (row.contains('@')) return row.lowercase()
-        val rows = group.allMembers.map { it.trim() }.filter { it.isNotEmpty() }
+        // members first, then invites, without de-duplication: the index must
+        // line up with the row the screen drew, even when two rows are equal.
+        val rows = (group.members + group.invitedMembers).map { it.trim() }.filter { it.isNotEmpty() }
         if (rows.isEmpty()) return ""
         val emails = group.memberEmails.map { it.trim().lowercase() }
             .filter { it.contains('@') }.distinct()
@@ -134,58 +136,57 @@ object GroupIdentity {
 
         fun key(value: String) = value.lowercase().replace(" ", "").replace(".", "").replace("_", "").replace("-", "")
 
+        // Position based: two rows can hold the very same text, so a map keyed by
+        // the name would hand both rows one address.
         val used = mutableSetOf<String>()
-        val assigned = mutableMapOf<String, String>()
+        val assigned = MutableList(rows.size) { "" }
+
+        fun assign(at: Int, email: String) {
+            assigned[at] = email
+            used += email
+        }
 
         // 1. The creator row belongs to the owner account.
         val owner = group.ownerEmail.trim().lowercase()
         val creator = group.createdBy.trim()
         if (owner.isNotBlank() && owner in emails && creator.isNotBlank()) {
-            val exact = rows.filter { it == creator }
-            val creatorRow = exact.firstOrNull()
-                ?: rows.filter { it.equals(creator, ignoreCase = true) }.takeIf { it.size == 1 }?.first()
-            if (creatorRow != null) {
-                assigned[creatorRow] = owner
-                used += owner
-            }
+            val at = rows.indexOfFirst { it == creator }.takeIf { it >= 0 }
+                ?: rows.indices.filter { rows[it].equals(creator, ignoreCase = true) }
+                    .takeIf { it.size == 1 }?.first()
+            if (at != null) assign(at, owner)
         }
         // 2. Rows whose name is exactly the address' user part.
-        for (r in rows) {
-            if (r in assigned) continue
-            val matches = emails.filter { it !in used && key(it.substringBefore('@')) == key(r) }
-            if (matches.size == 1) {
-                assigned[r] = matches.first()
-                used += matches.first()
-            }
+        rows.indices.forEach { i ->
+            if (assigned[i].isNotBlank()) return@forEach
+            val matches = emails.filter { it !in used && key(it.substringBefore('@')) == key(rows[i]) }
+            if (matches.size == 1) assign(i, matches.first())
         }
         // 3. A display name longer than its address ("Akshay Narayan
         // Sivasubramanian" vs akshay@): a prefix counts when only one is left.
-        for (r in rows) {
-            if (r in assigned) continue
+        rows.indices.forEach { i ->
+            if (assigned[i].isNotBlank()) return@forEach
             val partial = emails.filter { it !in used }.filter { email ->
                 val local = key(email.substringBefore('@'))
-                local.length >= 4 && (local.startsWith(key(r)) || key(r).startsWith(local))
+                local.length >= 4 && (local.startsWith(key(rows[i])) || key(rows[i]).startsWith(local))
             }
-            if (partial.size == 1) {
-                assigned[r] = partial.first()
-                used += partial.first()
-            }
+            if (partial.size == 1) assign(i, partial.first())
         }
         // 4. One row and one address left: the pair is forced.
-        val leftRows = rows.filter { it !in assigned }
+        val leftRows = rows.indices.filter { assigned[it].isBlank() }
         val leftEmails = emails.filter { it !in used }
-        if (leftRows.size == 1 && leftEmails.size == 1) {
-            assigned[leftRows.first()] = leftEmails.first()
-        }
-        return assigned[row] ?: ""
+        if (leftRows.size == 1 && leftEmails.size == 1) assign(leftRows.first(), leftEmails.first())
+
+        if (index in rows.indices) return assigned[index]
+        val at = rows.indexOfFirst { it.equals(row, ignoreCase = true) }
+        return if (at >= 0) assigned[at] else ""
     }
 
-    fun isMe(group: Group, member: String, selfName: String, selfEmail: String): Boolean {
+    fun isMe(group: Group, member: String, selfName: String, selfEmail: String, index: Int = -1): Boolean {
         val row = member.trim()
         if (row.isEmpty()) return false
         if (row.equals("You", ignoreCase = true)) return true
         val me = selfEmail.trim().lowercase()
-        val paired = emailOf(group, row)
+        val paired = emailOf(group, row, index)
         if (paired.isNotBlank() && me.isNotBlank()) return paired == me
         return row.equals(selfName.trim(), ignoreCase = true)
     }

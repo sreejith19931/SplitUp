@@ -70,15 +70,15 @@ class GroupMembershipTest {
     @Test
     fun onlyTheOwnersRowIsYouForTheOwner() {
         val g = sharedGroup()
-        assertTrue(GroupIdentity.isMe(g, ownerName, ownerName, ownerEmail))
-        assertFalse(GroupIdentity.isMe(g, guestName, ownerName, ownerEmail))
+        assertTrue(GroupIdentity.isMe(g, ownerName, ownerName, ownerEmail, 0))
+        assertFalse(GroupIdentity.isMe(g, guestName, ownerName, ownerEmail, 1))
     }
 
     @Test
     fun onlyTheOwnRowIsYouForTheNamesake() {
         val g = sharedGroup()
-        assertFalse(GroupIdentity.isMe(g, ownerName, guestName, guestEmail))
-        assertTrue(GroupIdentity.isMe(g, guestName, guestName, guestEmail))
+        assertFalse(GroupIdentity.isMe(g, ownerName, guestName, guestEmail, 0))
+        assertTrue(GroupIdentity.isMe(g, guestName, guestName, guestEmail, 1))
     }
 
     @Test
@@ -86,8 +86,8 @@ class GroupMembershipTest {
         // Which row is which cannot be known without a creator row, but the two
         // rows must never share one address.
         val g = sharedGroup().copy(createdBy = "")
-        val first = GroupIdentity.emailOf(g, ownerName)
-        val second = GroupIdentity.emailOf(g, guestName)
+        val first = GroupIdentity.emailOf(g, ownerName, 0)
+        val second = GroupIdentity.emailOf(g, guestName, 1)
         assertTrue(first.isNotBlank())
         assertTrue(second.isNotBlank())
         assertFalse(first == second)
@@ -109,12 +109,21 @@ class GroupMembershipTest {
     @Test
     fun eachNamesakeRowGetsItsOwnAddress() {
         val g = sharedGroup()
-        assertEquals(ownerEmail, GroupIdentity.emailOf(g, ownerName))
-        assertEquals(guestEmail, GroupIdentity.emailOf(g, guestName))
+        assertEquals(ownerEmail, GroupIdentity.emailOf(g, ownerName, 0))
+        assertEquals(guestEmail, GroupIdentity.emailOf(g, guestName, 1))
         // Reversed email order must not swap them.
         val reversed = g.copy(memberEmails = listOf(guestEmail, ownerEmail))
-        assertEquals(ownerEmail, GroupIdentity.emailOf(reversed, ownerName))
-        assertEquals(guestEmail, GroupIdentity.emailOf(reversed, guestName))
+        assertEquals(ownerEmail, GroupIdentity.emailOf(reversed, ownerName, 0))
+        assertEquals(guestEmail, GroupIdentity.emailOf(reversed, guestName, 1))
+    }
+
+    @Test
+    fun twoIdenticalRowsStillGetTwoAddresses() {
+        val g = sharedGroup().copy(members = listOf(ownerName, ownerName))
+        assertEquals(ownerEmail, GroupIdentity.emailOf(g, ownerName, 0))
+        assertEquals(guestEmail, GroupIdentity.emailOf(g, ownerName, 1))
+        assertTrue(GroupIdentity.isMe(g, ownerName, ownerName, ownerEmail, 0))
+        assertFalse(GroupIdentity.isMe(g, ownerName, ownerName, ownerEmail, 1))
     }
 
     @Test

@@ -125,21 +125,23 @@ fun DashboardScreen(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { _ -> }
-
-    LaunchedEffect(Unit) {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            if (androidx.core.content.ContextCompat.checkSelfPermission(
+    var notificationsGranted by remember {
+        mutableStateOf(
+            android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU ||
+                androidx.core.content.ContextCompat.checkSelfPermission(
                     context,
                     android.Manifest.permission.POST_NOTIFICATIONS
-                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
-            ) {
-                permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        )
     }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted -> notificationsGranted = granted }
+
+    // Finding #8: never block the first launch with the system permission
+    // sheet. Show a short, theme-following reason once there is data to alert
+    // about, and ask for the permission only when the user chooses to.
+    var notificationRationaleDismissed by rememberSaveable { mutableStateOf(false) }
 
     var isRefreshing by remember { mutableStateOf(false) }
     var isFabExpanded by remember { mutableStateOf(false) }
@@ -193,20 +195,26 @@ fun DashboardScreen(
         try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
     }
     val userEmail = currentUser?.email
-    val userName = currentUser?.displayName?.ifBlank { null } ?: userEmail?.substringBefore("@")?.replaceFirstChar { it.uppercase() } ?: "Friend"
+    val accountName = currentUser?.displayName?.ifBlank { null }
+        ?: userEmail?.substringBefore("@")?.replaceFirstChar { it.uppercase() }
     // Greetings address the signed-in user by first name (viewer-local only —
     // this is the one surface where seeing your own name is intended).
-    val greetingName = userName.substringBefore(" ")
-    val greetings = remember(userName) {
-        listOf(
-            "Welcome back, $greetingName! 👋",
-            "Hi $greetingName ✨",
-            "Great to see you, $greetingName! 🚀",
-            "Good day, $greetingName! ☀️",
-            "Hello again, $greetingName 👋"
-        )
+    // Finding #14: a stranger is never called "Friend".
+    val greetings = remember(accountName) {
+        val greetingName = accountName?.substringBefore(" ")
+        if (greetingName.isNullOrBlank()) {
+            listOf("Welcome to SplitUp! 👋")
+        } else {
+            listOf(
+                "Welcome back, $greetingName! 👋",
+                "Hi $greetingName ✨",
+                "Great to see you, $greetingName! 🚀",
+                "Good day, $greetingName! ☀️",
+                "Hello again, $greetingName 👋"
+            )
+        }
     }
-    val selectedGreeting = remember(userName) { greetings.random() }
+    val selectedGreeting = remember(accountName) { greetings.random() }
 
     var displayedGreeting by remember { mutableStateOf("") }
     LaunchedEffect(selectedGreeting) {
@@ -231,17 +239,20 @@ fun DashboardScreen(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 SplitUpLogo(size = 24.dp, style = LogoStyle.REFINED_CARD_SPLITUP)
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                                ) {
-                                    Text(
-                                        text = "ALPHA",
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
+                                // Finding #13: the alpha badge belongs in test builds only.
+                                if (com.finance.splitup.BuildConfig.DEBUG) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                                    ) {
+                                        Text(
+                                            text = "ALPHA",
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
                                 }
                                 if (!isOnline) {
                                     Surface(
@@ -304,38 +315,102 @@ fun DashboardScreen(
                     val filtered = if (selectedDashboardCategory == "All") expenses else expenses.filter { it.category.equals(selectedDashboardCategory, ignoreCase = true) }
                     filtered.take(3)
                 }
+                // Finding #12: an empty analytics card is a tall blank slab.
+                val selectedRangeForAnalytics by viewModel.selectedDashboardDateRange.collectAsState()
+                val rangeFilteredExpenses = remember(expenses, selectedRangeForAnalytics) {
+                    expenses.filter { com.finance.splitup.data.DateUtils.matchesDateRange(it.date, it.updatedAt, selectedRangeForAnalytics) }
+                }
 
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp)
+                    // Finding #12: keep the last rows clear of the floating action button.
+                    contentPadding = PaddingValues(bottom = 96.dp)
                 ) {
                     if (syncStatus == com.finance.splitup.data.SyncStatus.ERROR || currentUser == null) {
+                        item {
+                                            // Finding #13: a neutral banner, not a green status pill.
+                                            Surface(
+                                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = MaterialTheme.colorScheme.surfaceVariant
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Icon(
+                                                        Icons.Rounded.CloudOff,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(18.dp),
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                    Text(
+                                                        text = "Offline Mode — Local data is saved securely",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                        }
+                    }
+
+                    // Finding #8: the reason comes after the first real event,
+                    // not in front of an empty screen.
+                    if (!notificationsGranted && !notificationRationaleDismissed &&
+                        (expenses.isNotEmpty() || groups.isNotEmpty())
+                    ) {
                         item {
                             Surface(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                                 shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.tertiaryContainer
+                                color = MaterialTheme.colorScheme.surfaceVariant
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Icon(
-                                        Icons.Rounded.CloudOff,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                        tint = MaterialTheme.colorScheme.onTertiaryContainer
-                                    )
-                                    Text(
-                                        text = "Offline Mode — Local data is saved securely",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.NotificationsActive,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = "Turn on alerts for group activity and budget limits.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Button(
+                                            onClick = {
+                                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                                    permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                                } else {
+                                                    notificationRationaleDismissed = true
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                                        ) { Text("Turn on", maxLines = 1) }
+                                        TextButton(
+                                            onClick = { notificationRationaleDismissed = true },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                        ) { Text("Not now", maxLines = 1) }
+                                    }
                                 }
                             }
                         }
@@ -505,7 +580,7 @@ fun DashboardScreen(
                                                 } else {
                                                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                                         Text(text = "Owed: +$currencySymbol${String.format(Locale.US, "%.2f", dashboardData.netGroupOwed)}", style = SplitUpType.RowTitle, color = EmeraldSuccess)
-                                                        Text(text = "Owe: ${if (dashboardData.netGroupOwes > 0.001) "-" else ""}$currencySymbol${String.format(Locale.US, "%.2f", dashboardData.netGroupOwes)}", style = SplitUpType.RowTitle, color = CrimsonDanger)
+                                                        Text(text = "Owe $currencySymbol${String.format(Locale.US, "%.2f", dashboardData.netGroupOwes)}", style = SplitUpType.RowTitle, color = CrimsonDanger)
                                                     }
                                                 }
                                             }
@@ -748,22 +823,20 @@ fun DashboardScreen(
                 }
             }
 
-            item {
-                // Mirror the hero card: the analytics donut follows the selected
-                // date-range chips instead of summing all-time spend against
-                // monthly budget limits.
-                val selectedRangeForAnalytics by viewModel.selectedDashboardDateRange.collectAsState()
-                val rangeFilteredExpenses = remember(expenses, selectedRangeForAnalytics) {
-                    expenses.filter { com.finance.splitup.data.DateUtils.matchesDateRange(it.date, it.updatedAt, selectedRangeForAnalytics) }
+            // Mirror the hero card: the analytics donut follows the selected
+            // date-range chips instead of summing all-time spend against
+            // monthly budget limits. Hidden when the range has no data (#12).
+            if (rangeFilteredExpenses.any { it.category != ExpenseCategories.INCOME }) {
+                item {
+                    BudgetAndCategoryAnalyticsCard(
+                        expenses = rangeFilteredExpenses,
+                        budgets = budgets,
+                        defaultCurrency = viewModel.defaultCurrency,
+                        onCategoryClick = { category ->
+                            selectedDashboardCategory = if (selectedDashboardCategory == category) "All" else category
+                        }
+                    )
                 }
-                BudgetAndCategoryAnalyticsCard(
-                    expenses = rangeFilteredExpenses,
-                    budgets = budgets,
-                    defaultCurrency = viewModel.defaultCurrency,
-                    onCategoryClick = { category ->
-                        selectedDashboardCategory = if (selectedDashboardCategory == category) "All" else category
-                    }
-                )
             }
 
             item {

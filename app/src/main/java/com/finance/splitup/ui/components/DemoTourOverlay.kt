@@ -247,29 +247,11 @@ fun DemoTourOverlay(
             val targetBounds = TourManager.getBounds(step.highlightArea)
 
             Box(modifier = Modifier.fillMaxSize()) {
-                // 2. Dynamic Badge Indicator Label centered above measured target
-                var badgeWidthPx by remember { mutableIntStateOf(0) }
-                if (targetBounds != null) {
-                    with(density) {
-                        val badgeTopPx = (targetBounds.top - 42.dp.toPx()).coerceAtLeast(16.dp.toPx())
-                        val screenWidthPx = LocalConfiguration.current.screenWidthDp.dp.toPx()
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = primaryColor,
-                            modifier = Modifier
-                                .onSizeChanged { badgeWidthPx = it.width }
-                                .offset {
-                                    val x = (targetBounds.center.x - badgeWidthPx / 2f)
-                                        .coerceIn(16.dp.toPx(), (screenWidthPx - badgeWidthPx - 16.dp.toPx()).coerceAtLeast(16.dp.toPx()))
-                                    IntOffset(x.roundToInt(), badgeTopPx.roundToInt())
-                                }
-                        ) {
-                            Text(text = step.badgeLabel, color = MaterialTheme.colorScheme.onPrimary, style = SplitUpType.ChipLabel, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
-                        }
-                    }
-                }
+                // Finding #10: the old floating badge sat on top of the dashboard
+                // filter chips. The tooltip card below already names the step, so
+                // the label lives there and never covers another control.
 
-                // 3. Persistent Tour Tooltip Card
+                // 2. Persistent Tour Tooltip Card
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

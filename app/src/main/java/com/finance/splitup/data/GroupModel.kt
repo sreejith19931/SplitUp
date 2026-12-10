@@ -114,29 +114,79 @@ data class Group(
  */
 object GroupIdentity {
 
+    /**
+     * Pairs every member row with its email by giving each row a DISTINCT
+     * address. [GroupMemberEmails.of] answers "which address fits this name"
+     * and gives up when two rows share a name; this one first gives the owner
+     * email to the creator row, then hands the remaining addresses out one at a
+     * time. Without it, two namesakes could not be told apart at all, so the
+     * owner could not remove the other account and both rows read "You".
+     */
+    fun emailOf(group: Group, member: String): String {
+        val row = member.trim()
+        if (row.isEmpty()) return ""
+        if (row.contains('@')) return row.lowercase()
+        val rows = group.allMembers.map { it.trim() }.filter { it.isNotEmpty() }
+        if (rows.isEmpty()) return ""
+        val emails = group.memberEmails.map { it.trim().lowercase() }
+            .filter { it.contains('@') }.distinct()
+        if (emails.isEmpty()) return ""
+
+        fun key(value: String) = value.lowercase().replace(" ", "").replace(".", "").replace("_", "").replace("-", "")
+
+        val used = mutableSetOf<String>()
+        val assigned = mutableMapOf<String, String>()
+
+        // 1. The creator row belongs to the owner account.
+        val owner = group.ownerEmail.trim().lowercase()
+        val creator = group.createdBy.trim()
+        if (owner.isNotBlank() && owner in emails && creator.isNotBlank()) {
+            val exact = rows.filter { it == creator }
+            val creatorRow = exact.firstOrNull()
+                ?: rows.filter { it.equals(creator, ignoreCase = true) }.takeIf { it.size == 1 }?.first()
+            if (creatorRow != null) {
+                assigned[creatorRow] = owner
+                used += owner
+            }
+        }
+        // 2. Rows whose name is exactly the address' user part.
+        for (r in rows) {
+            if (r in assigned) continue
+            val matches = emails.filter { it !in used && key(it.substringBefore('@')) == key(r) }
+            if (matches.size == 1) {
+                assigned[r] = matches.first()
+                used += matches.first()
+            }
+        }
+        // 3. A display name longer than its address ("Akshay Narayan
+        // Sivasubramanian" vs akshay@): a prefix counts when only one is left.
+        for (r in rows) {
+            if (r in assigned) continue
+            val partial = emails.filter { it !in used }.filter { email ->
+                val local = key(email.substringBefore('@'))
+                local.length >= 4 && (local.startsWith(key(r)) || key(r).startsWith(local))
+            }
+            if (partial.size == 1) {
+                assigned[r] = partial.first()
+                used += partial.first()
+            }
+        }
+        // 4. One row and one address left: the pair is forced.
+        val leftRows = rows.filter { it !in assigned }
+        val leftEmails = emails.filter { it !in used }
+        if (leftRows.size == 1 && leftEmails.size == 1) {
+            assigned[leftRows.first()] = leftEmails.first()
+        }
+        return assigned[row] ?: ""
+    }
+
     fun isMe(group: Group, member: String, selfName: String, selfEmail: String): Boolean {
         val row = member.trim()
         if (row.isEmpty()) return false
         if (row.equals("You", ignoreCase = true)) return true
         val me = selfEmail.trim().lowercase()
-
-        if (!GroupMemberEmails.sharedName(group, row)) {
-            val paired = GroupMemberEmails.of(group, row)
-            if (paired.isNotBlank() && me.isNotBlank()) return paired == me
-        }
-
-        val owner = group.ownerEmail.trim().lowercase()
-        val creator = group.createdBy.trim()
-        if (me.isNotBlank() && owner.isNotBlank()) {
-            if (creator.isNotBlank()) {
-                // The creator row keeps the exact text stored on create.
-                return if (owner == me) row.equals(creator)
-                else !row.equals(creator) && row.equals(selfName.trim(), ignoreCase = true)
-            }
-            // No creator row to compare: the stored capitalisation is the only
-            // signal left between two namesakes.
-            return row.equals(selfName.trim())
-        }
+        val paired = emailOf(group, row)
+        if (paired.isNotBlank() && me.isNotBlank()) return paired == me
         return row.equals(selfName.trim(), ignoreCase = true)
     }
 }

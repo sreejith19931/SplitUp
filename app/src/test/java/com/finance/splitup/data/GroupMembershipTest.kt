@@ -82,12 +82,15 @@ class GroupMembershipTest {
     }
 
     @Test
-    fun aGroupWithNoCreatorRowStillPicksOneRowPerAccount() {
+    fun aGroupWithNoCreatorRowStillGivesEachRowOneAccount() {
+        // Which row is which cannot be known without a creator row, but the two
+        // rows must never share one address.
         val g = sharedGroup().copy(createdBy = "")
-        assertTrue(GroupIdentity.isMe(g, ownerName, ownerName, ownerEmail))
-        assertFalse(GroupIdentity.isMe(g, guestName, ownerName, ownerEmail))
-        assertFalse(GroupIdentity.isMe(g, ownerName, guestName, guestEmail))
-        assertTrue(GroupIdentity.isMe(g, guestName, guestName, guestEmail))
+        val first = GroupIdentity.emailOf(g, ownerName)
+        val second = GroupIdentity.emailOf(g, guestName)
+        assertTrue(first.isNotBlank())
+        assertTrue(second.isNotBlank())
+        assertFalse(first == second)
     }
 
     @Test
@@ -101,6 +104,24 @@ class GroupMembershipTest {
             ownerName,
             GroupOwnership.creatorLabel(g, guestEmail, guestName, null)
         )
+    }
+
+    @Test
+    fun eachNamesakeRowGetsItsOwnAddress() {
+        val g = sharedGroup()
+        assertEquals(ownerEmail, GroupIdentity.emailOf(g, ownerName))
+        assertEquals(guestEmail, GroupIdentity.emailOf(g, guestName))
+        // Reversed email order must not swap them.
+        val reversed = g.copy(memberEmails = listOf(guestEmail, ownerEmail))
+        assertEquals(ownerEmail, GroupIdentity.emailOf(reversed, ownerName))
+        assertEquals(guestEmail, GroupIdentity.emailOf(reversed, guestName))
+    }
+
+    @Test
+    fun theOtherAccountIsNotSelfSoItCanBeRemoved() {
+        val g = sharedGroup()
+        assertFalse(GroupMembership.isSelf(guestName, guestEmail, ownerName, ownerEmail))
+        assertFalse(GroupMembership.isSelf(guestName, guestEmail, ownerName, ownerEmail))
     }
 
     @Test

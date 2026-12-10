@@ -608,14 +608,21 @@ fun GroupDetailContent(
                     ) {
                         group.members.forEachIndexed { index, member ->
                             val isSelf = com.finance.splitup.data.GroupIdentity.isMe(group, member, selfName, selfEmail)
-                            val isCreator = group.createdBy.isNotBlank() && (member.equals(group.createdBy, ignoreCase = true) || (isSelf && group.createdBy == "You"))
+                            val memberEmail = com.finance.splitup.data.GroupIdentity.emailOf(group, member)
+                            // The creator is the owner ACCOUNT, not the first row whose
+                            // name looks like the creator's (two namesakes, 10 Dec).
+                            val isCreator = if (group.ownerEmail.isNotBlank() && memberEmail.isNotBlank()) {
+                                memberEmail == group.ownerEmail.trim().lowercase()
+                            } else {
+                                group.createdBy.isNotBlank() &&
+                                    (member.equals(group.createdBy, ignoreCase = true) || (isSelf && group.createdBy == "You"))
+                            }
                             val chipLabel = when {
                                 isSelf && isCreator -> "You (Creator)"
                                 isSelf -> if (member == "You") "You" else "$member (You)"
                                 isCreator -> "$member (Creator)"
                                 else -> member
                             }
-                            val memberEmail = com.finance.splitup.data.GroupMemberEmails.of(group, member)
 
                             AssistChip(
                                 onClick = {
@@ -646,7 +653,7 @@ fun GroupDetailContent(
                             )
                         }
                         group.invitedMembers.forEachIndexed { index, member ->
-                            val pendingEmail = com.finance.splitup.data.GroupMemberEmails.of(group, member)
+                            val pendingEmail = com.finance.splitup.data.GroupIdentity.emailOf(group, member)
 
                             AssistChip(
                                 onClick = {

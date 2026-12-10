@@ -2122,7 +2122,9 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                 return@launch
             }
             val selfName = currentUserName
-            if (memberName == "You" || memberName.equals(selfName, ignoreCase = true)) return@launch
+            // A known email decides. The name check alone refused to remove the
+            // OTHER account when both display names match (two-phone test).
+            if (com.finance.splitup.data.GroupMembership.isSelf(memberName, memberEmail, selfName, currentUserEmail)) return@launch
             
             val targetNameLower = memberName.lowercase().trim()
             val targetClean = targetNameLower.replace(" ", "").replace(".", "")
@@ -2142,8 +2144,15 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                 } catch (_: Exception) {}
             }
 
-            val updatedMembers = group.members.filter { !it.equals(memberName, ignoreCase = true) && (resolvedEmail.isBlank() || it.lowercase() != resolvedEmail) }
-            val updatedPending = group.pendingMembers.filter { !it.equals(memberName, ignoreCase = true) && (resolvedEmail.isBlank() || it.lowercase() != resolvedEmail) }
+            // Remove the row that belongs to that account, never every row that
+            // shares its name.
+            fun isTargetRow(row: String): Boolean = if (resolvedEmail.isNotBlank()) {
+                com.finance.splitup.data.GroupIdentity.emailOf(group, row) == resolvedEmail
+            } else {
+                row.trim().equals(memberName.trim(), ignoreCase = true)
+            }
+            val updatedMembers = group.members.filterNot { isTargetRow(it) || it.trim().lowercase() == resolvedEmail }
+            val updatedPending = group.pendingMembers.filterNot { isTargetRow(it) || it.trim().lowercase() == resolvedEmail }
             val updatedEmails = group.memberEmails.filter { email ->
                 val emailLower = email.lowercase().trim()
                 val emailPrefix = emailLower.substringBefore("@").replace(".", "")

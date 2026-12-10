@@ -23,7 +23,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,13 +46,17 @@ private sealed class AlertItem {
     abstract val categoryName: String
     abstract val message: String
 
+    /** When the event behind this alert happened, already formatted. */
+    abstract val timeLabel: String?
+
     data class GroupBalance(
         override val key: String,
         val groupId: String,
         val groupName: String,
         val amount: Double,
         val isOwed: Boolean,
-        override val message: String
+        override val message: String,
+        override val timeLabel: String? = null
     ) : AlertItem() {
         override val categoryName = "Balances"
     }
@@ -62,7 +65,8 @@ private sealed class AlertItem {
         override val key: String,
         val category: String,
         val isExceeded: Boolean,
-        override val message: String
+        override val message: String,
+        override val timeLabel: String? = null
     ) : AlertItem() {
         override val categoryName = "Budgets"
     }
@@ -72,10 +76,42 @@ private sealed class AlertItem {
         val subscriptionId: String,
         val title: String,
         val isIncome: Boolean = false,
-        override val message: String
+        override val message: String,
+        override val timeLabel: String? = null
     ) : AlertItem() {
         override val categoryName = if (isIncome) "Income" else "Subscriptions"
     }
+}
+
+private fun relativeTime(timestamp: Long): String? {
+    if (timestamp <= 0L) return null
+    val minutes = (System.currentTimeMillis() - timestamp).coerceAtLeast(0L) / 60_000L
+    return when {
+        minutes < 1L -> "Just now"
+        minutes < 60L -> "$minutes min ago"
+        minutes < 60L * 24L -> {
+            val hours = minutes / 60L
+            if (hours == 1L) "1 hour ago" else "$hours hours ago"
+        }
+        minutes < 60L * 24L * 7L -> {
+            val days = minutes / (60L * 24L)
+            if (days == 1L) "1 day ago" else "$days days ago"
+        }
+        else -> java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault())
+            .format(java.util.Date(timestamp))
+    }
+}
+
+internal fun alertsNeedingAttention(count: Int): String =
+    if (count == 1) "1 item needs your attention" else "$count items need your attention"
+
+internal fun clearAllConfirmTitle(count: Int): String =
+    if (count == 1) "Clear this alert?" else "Clear all $count alerts?"
+
+internal fun clearAllConfirmBody(pendingCount: Int): String = when {
+    pendingCount == 1 -> "1 pending approval request will be declined. This cannot be undone."
+    pendingCount > 1 -> "$pendingCount pending approval requests will be declined. This cannot be undone."
+    else -> "This removes every alert from the list. Pending approval requests are not touched."
 }
 
 private enum class NotificationFilter(val label: String) {
@@ -113,6 +149,7 @@ fun NotificationsScreen(
     }
 
     var isClearingAll by remember { mutableStateOf(false) }
+    var showClearAllConfirm by remember { mutableStateOf(false) }
     var selectedFilter by remember { mutableStateOf(NotificationFilter.ALL) }
     val coroutineScope = rememberCoroutineScope()
 
@@ -126,6 +163,13 @@ fun NotificationsScreen(
             val myBal = viewModel.getUserNetBalance(g)
             val key = "group_bal_${g.id}_${String.format(java.util.Locale.US, "%.2f", myBal)}"
             val sym = com.finance.splitup.data.Currencies.getSymbol(viewModel.defaultCurrency)
+            // Recency of the balance is the newest change to the group or its
+            // expenses, so the alert shows a real age instead of none.
+            val lastActivity = maxOf(
+                g.updatedAt,
+                g.expenses.maxOfOrNull { it.updatedAt } ?: 0L
+            )
+            val ageLabel = relativeTime(lastActivity)
             if (myBal < -0.01) {
                 val msg = "You owe $sym${String.format(java.util.Locale.US, "%.2f", -myBal)} in '${g.name}'."
                 if (!dismissedNotifications.contains(key)) {
@@ -136,7 +180,8 @@ fun NotificationsScreen(
                             groupName = g.name,
                             amount = -myBal,
                             isOwed = false,
-                            message = msg
+                            message = msg,
+                            timeLabel = ageLabel
                         )
                     )
                 }
@@ -150,7 +195,8 @@ fun NotificationsScreen(
                             groupName = g.name,
                             amount = myBal,
                             isOwed = true,
-                            message = msg
+                            message = msg,
+                            timeLabel = ageLabel
                         )
                     )
                 }
@@ -170,7 +216,8 @@ fun NotificationsScreen(
                         subscriptionId = r.id,
                         title = r.title,
                         isIncome = isInc,
-                        message = msg
+                        message = msg,
+                        timeLabel = "Due ${r.nextDueDate}"
                     )
                 )
             }
@@ -180,6 +227,8 @@ fun NotificationsScreen(
             val spentRounded = String.format(java.util.Locale.US, "%.0f", spent)
             val key = "budget_${cat}_${limit.toInt()}_${spentRounded}"
             val sym = com.finance.splitup.data.Currencies.getSymbol(viewModel.defaultCurrency)
+            val lastSpentAt = expenses.filter { it.category == cat }.maxOfOrNull { it.updatedAt } ?: 0L
+            val ageLabel = relativeTime(lastSpentAt)
             if (spent >= limit && limit > 0) {
                 val msg = "Limit $sym${limit.toInt()} reached ($sym${String.format(java.util.Locale.US, "%.2f", spent)} spent)."
                 if (!dismissedNotifications.contains(key)) {
@@ -188,7 +237,8 @@ fun NotificationsScreen(
                             key = key,
                             category = cat,
                             isExceeded = true,
-                            message = msg
+                            message = msg,
+                            timeLabel = ageLabel
                         )
                     )
                 }
@@ -200,7 +250,8 @@ fun NotificationsScreen(
                             key = key,
                             category = cat,
                             isExceeded = false,
-                            message = msg
+                            message = msg,
+                            timeLabel = ageLabel
                         )
                     )
                 }
@@ -236,6 +287,47 @@ fun NotificationsScreen(
     val totalActiveAlertsCount = parsedAlertItems.size + filteredApprovalRequests.size
     val hasAnyAlerts = totalActiveAlertsCount > 0
 
+    if (showClearAllConfirm) {
+        val pendingCount = filteredApprovalRequests.size
+        AlertDialog(
+            onDismissRequest = { showClearAllConfirm = false },
+            icon = { Icon(Icons.Rounded.DeleteSweep, contentDescription = null) },
+            title = {
+                Text(
+                    clearAllConfirmTitle(totalActiveAlertsCount),
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(clearAllConfirmBody(pendingCount))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearAllConfirm = false
+                        coroutineScope.launch {
+                            isClearingAll = true
+                            kotlinx.coroutines.delay(300L)
+                            if (parsedAlertItems.isNotEmpty()) {
+                                viewModel.dismissNotifications(parsedAlertItems.map { it.key })
+                            }
+                            filteredApprovalRequests.forEach { req ->
+                                viewModel.rejectGroupRequest(req)
+                            }
+                            isClearingAll = false
+                        }
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Clear all", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearAllConfirm = false }) { Text("Cancel") }
+            }
+        )
+    }
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets.systemBars,
@@ -270,21 +362,7 @@ fun NotificationsScreen(
                 },
                 actions = {
                     if (hasAnyAlerts) {
-                        TextButton(
-                            onClick = {
-                                coroutineScope.launch {
-                                    isClearingAll = true
-                                    kotlinx.coroutines.delay(300L)
-                                    if (parsedAlertItems.isNotEmpty()) {
-                                        viewModel.dismissNotifications(parsedAlertItems.map { it.key })
-                                    }
-                                    filteredApprovalRequests.forEach { req ->
-                                        viewModel.rejectGroupRequest(req)
-                                    }
-                                    isClearingAll = false
-                                }
-                            }
-                        ) {
+                        TextButton(onClick = { showClearAllConfirm = true }) {
                             Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Clear All", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
@@ -311,59 +389,34 @@ fun NotificationsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
         ) {
-            // Hero Status Banner
+            // Compact summary row (the title and count already live in the top bar).
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    )
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(
-                                        MaterialTheme.colorScheme.primary,
-                                        MaterialTheme.colorScheme.tertiary
-                                    )
-                                )
-                            )
-                            .padding(20.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.2f),
-                                modifier = Modifier.size(54.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Rounded.NotificationsActive,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.size(28.dp)
-                                    )
-                                }
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Financial Activity Hub 🔔", style = SplitUpType.SectionTitle, color = MaterialTheme.colorScheme.onPrimary)
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    if (hasAnyAlerts)
-                                        "$totalActiveAlertsCount pending items requiring your attention"
-                                    else
-                                        "All caught up! No active financial alerts.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f)
-                                )
-                            }
-                        }
+                        Icon(
+                            if (hasAnyAlerts) Icons.Rounded.NotificationsActive else Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = if (hasAnyAlerts) MaterialTheme.colorScheme.primary else EmeraldSuccess,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            if (hasAnyAlerts) alertsNeedingAttention(totalActiveAlertsCount)
+                            else "All caught up! No active financial alerts.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -454,6 +507,13 @@ fun NotificationsScreen(
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.75f)
                                             )
+                                            relativeTime(req.timestamp)?.let { age ->
+                                                Text(
+                                                    age,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.65f)
+                                                )
+                                            }
                                         }
                                     }
                                     Surface(
@@ -653,6 +713,14 @@ fun NotificationsScreen(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    item.timeLabel?.let { label ->
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                                        )
+                                    }
                                 }
 
                                 IconButton(

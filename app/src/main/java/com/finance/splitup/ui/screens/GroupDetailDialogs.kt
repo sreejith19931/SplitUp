@@ -20,6 +20,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.finance.splitup.data.Group
 import com.finance.splitup.data.GroupExpense
 import com.finance.splitup.data.PaymentDeepLinkHelper
@@ -273,7 +275,7 @@ fun DeleteGroupConfirmDialog(
             Text("Delete Group '${group.name}'?", fontWeight = FontWeight.Bold)
         },
         text = {
-            Text("Are you sure you want to delete '${group.name}'? All shared expenses and member balances will be removed.")
+            Text("Are you sure you want to delete '${group.name}'? All shared expenses and member balances will be removed. This cannot be undone.")
         },
         confirmButton = {
             Button(
@@ -282,9 +284,9 @@ fun DeleteGroupConfirmDialog(
                     viewModel.deleteGroup(group.id)
                     onDeleted()
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)
             ) {
-                Text("Delete Group")
+                Text("Delete group")
             }
         },
         dismissButton = {
@@ -340,36 +342,57 @@ fun SettlementPaymentDialog(
     // The recorded payment must always connect two different people.
     fun samePerson(a: String, b: String): Boolean = a.trim() == b.trim()
 
-    AlertDialog(
+    // The payment options are taller than one screen at 2.0x font scale, so
+    // this dialog scrolls its body and keeps the Close row pinned. Before, the
+    // last option sat behind the Close row and could not be reached.
+    Dialog(
         onDismissRequest = onDismiss,
-        icon = {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(52.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.Payment,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(26.dp)
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .heightIn(max = 800.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .imePadding()
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(52.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Payment,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = "Payment: ${payerDisplayName(customPayer, viewModel)} → ${payeeDisplayName(customPayee, viewModel)}",
+                        style = SplitUpType.SectionTitle,
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center
                     )
-                }
-            }
-        },
-        title = {
-            Text(text = "Payment: ${payerDisplayName(customPayer, viewModel)} → ${payeeDisplayName(customPayee, viewModel)}", style = SplitUpType.SectionTitle)
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .imePadding()
-                    .padding(vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
                 // Payer Selection
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Payer (Who pays):", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
@@ -470,7 +493,7 @@ fun SettlementPaymentDialog(
                             val paidAmt = cashAmountInput.parseAmount()
                             handleExecuteSettlement(paidAmt, groupCurr)
                         },
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                     ) {
@@ -508,9 +531,9 @@ fun SettlementPaymentDialog(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("2. Direct App Payment to ${payeeDisplayName(customPayee, viewModel)}", style = SplitUpType.RowTitleMedium)
+                    Text("Direct App Payment to ${payeeDisplayName(customPayee, viewModel)}", style = SplitUpType.RowTitleMedium)
                     Text(
-                        "Opening a payment app does NOT record the payment — confirm below after you send it.",
+                        "Paying in another app does not count as paid. Come back and tap Confirm.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -525,12 +548,12 @@ fun SettlementPaymentDialog(
                         shape = RoundedCornerShape(12.dp)
                     )
 
-                    Button(
+                    OutlinedButton(
                         onClick = {
                             val paidAmt = cashAmountInput.parseAmount()
                             if (paidAmt <= 0.0) {
                                 UiMessage.show("Enter the payment amount first.")
-                                return@Button
+                                return@OutlinedButton
                             }
                             val cleanHandle = paypalHandleInput.trim()
                                 .removePrefix("https://paypal.me/")
@@ -539,7 +562,7 @@ fun SettlementPaymentDialog(
                                 .trim()
                             if (cleanHandle.isBlank()) {
                                 UiMessage.showLong("Enter $customPayee's PayPal username to open their payment page.")
-                                return@Button
+                                return@OutlinedButton
                             }
                             val launched = PaymentDeepLinkHelper.launchPaypalPayment(
                                 context = context,
@@ -565,16 +588,16 @@ fun SettlementPaymentDialog(
                                 onDismiss()
                             }
                         },
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)
                     ) {
                         Icon(Icons.Rounded.Payment, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Pay with PayPal", style = SplitUpType.ItemTitle)
                     }
 
-                    Button(
+                    OutlinedButton(
                         onClick = {
                             val paidAmt = cashAmountInput.parseAmount()
                             val launched = PaymentDeepLinkHelper.launchVenmoPayment(
@@ -601,16 +624,16 @@ fun SettlementPaymentDialog(
                                 onDismiss()
                             }
                         },
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)
                     ) {
                         Icon(Icons.Rounded.Payment, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Pay with Venmo", style = SplitUpType.ItemTitle)
                     }
 
-                    Button(
+                    OutlinedButton(
                         onClick = {
                             val launched = PaymentDeepLinkHelper.launchRevolutPayment(
                                 context = context,
@@ -634,16 +657,16 @@ fun SettlementPaymentDialog(
                                 onDismiss()
                             }
                         },
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)
                     ) {
                         Icon(Icons.Rounded.Payment, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Pay with Revolut", style = SplitUpType.ItemTitle)
                     }
 
-                    Button(
+                    OutlinedButton(
                         onClick = {
                             val paidAmt = cashAmountInput.parseAmount()
                             val launched = PaymentDeepLinkHelper.launchUpiPayment(
@@ -670,9 +693,9 @@ fun SettlementPaymentDialog(
                                 onDismiss()
                             }
                         },
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)
                     ) {
                         Icon(Icons.Rounded.Smartphone, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
@@ -683,15 +706,22 @@ fun SettlementPaymentDialog(
                 // The confirmation is the standalone post-return dialog
                 // (driven by viewModel.pendingPortalPayment in
                 // GroupDetailScreen) — deliberately NOT duplicated here.
-            }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close")
+                }
+
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Close")
+                    }
+                }
             }
         }
-    )
+    }
 }
 
 @Composable
@@ -761,8 +791,8 @@ fun RemoveMemberConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Remove Member", fontWeight = FontWeight.Bold) },
-        text = { Text("Are you sure you want to remove '${member.first}' from ${group.name}?") },
+        title = { Text("Remove ${member.first}?", fontWeight = FontWeight.Bold) },
+        text = { Text("Are you sure you want to remove '${member.first}' from ${group.name}? You can add them back later.") },
         confirmButton = {
             TextButton(
                 onClick = {

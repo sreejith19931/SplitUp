@@ -39,7 +39,7 @@ fun GlobalSearchScreen(
     val groups by viewModel.groups.collectAsState()
 
     var query by remember { mutableStateOf("") }
-    var resultFilter by remember { mutableStateOf("All") } // "All", "Personal", "Groups", "Shared"
+    var resultFilter by remember { mutableStateOf("All") } // "All", "Personal", "Groups", "Group expenses"
     val context = LocalContext.current
     val prefs = remember { com.finance.splitup.data.EncryptedPrefs.getPreferences(context, "splitup_prefs") }
     var recentSearches by remember {
@@ -196,6 +196,22 @@ fun GlobalSearchScreen(
                         Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                             Text("Type something to search across all personal expenses, groups, and shared bills.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
+
+                        // #47: the blank screen now offers example queries instead of a lone grey line.
+                        Text("Try searching for", style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.primary)
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(listOf("Dinner", "Groceries", "Trip")) { example ->
+                                AssistChip(
+                                    onClick = { query = example },
+                                    label = { Text(example) },
+                                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                            }
+                        }
                     }
                 }
             } else {
@@ -204,7 +220,7 @@ fun GlobalSearchScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        val filters = listOf("All", "Personal", "Groups", "Shared")
+                        val filters = listOf("All", "Personal", "Groups", "Group expenses")
                         items(filters) { filter ->
                             FilterChip(
                                 selected = resultFilter == filter,
@@ -218,7 +234,7 @@ fun GlobalSearchScreen(
 
                 val showPersonal = resultFilter == "All" || resultFilter == "Personal"
                 val showGroups = resultFilter == "All" || resultFilter == "Groups"
-                val showShared = resultFilter == "All" || resultFilter == "Shared"
+                val showShared = resultFilter == "All" || resultFilter == "Group expenses"
 
                 val totalResults = (if (showPersonal) matchedPersonalExpenses.size else 0) +
                                    (if (showGroups) matchedGroups.size else 0) +
@@ -319,7 +335,7 @@ fun GlobalSearchScreen(
 
                 if (showShared && matchedGroupExpenses.isNotEmpty()) {
                     item {
-                        Text("Group Expenses (${matchedGroupExpenses.size})", style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.primary)
+                        Text("Group expenses (${matchedGroupExpenses.size})", style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.primary)
                     }
                     items(matchedGroupExpenses, key = { "gexp_${it.second.id}" }) { (group, ge) ->
                         Surface(
@@ -348,19 +364,32 @@ fun GlobalSearchScreen(
                                             Icon(imageVector = getCategoryIcon(ge.category), contentDescription = null, tint = catColor, modifier = Modifier.size(18.dp))
                                         }
                                     }
-                                    Column {
-                                        Text(selfAwarePaymentTitle(ge.title, viewModel.currentUserName), style = SplitUpType.ItemTitleMedium)
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            "Group: ${group.name} • Paid by " +
+                                            selfAwarePaymentTitle(ge.title, viewModel.currentUserName),
+                                            style = SplitUpType.ItemTitleMedium,
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            "${group.name} • Paid by " +
                                                     (if (isSelfDisplayName(ge.paidBy, viewModel.currentUserName, viewModel.currentUserEmail)) "You" else ge.paidBy) +
                                                     " • ${com.finance.splitup.data.DateUtils.formatDisplayDate(ge.date)}",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                         )
                                     }
                                 }
                                 val gSym = Currencies.getSymbol(ge.currency)
-                                Text(text = "$gSym${String.format(Locale.US, "%.2f", ge.amount)}", style = SplitUpType.ItemTitle, color = if (ge.amount < 0) CrimsonDanger else MaterialTheme.colorScheme.onSurface)
+                                Text(
+                                    text = "$gSym${String.format(Locale.US, "%.2f", ge.amount)}",
+                                    style = SplitUpType.ItemTitle,
+                                    color = if (ge.amount < 0) CrimsonDanger else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.align(Alignment.Top),
+                                    maxLines = 1
+                                )
                             }
                         }
                     }

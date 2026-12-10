@@ -341,6 +341,48 @@ fun DashboardScreen(
                         }
                     }
 
+                    // Gap #36: a first run with no data must say what to do.
+                    if (expenses.isEmpty() && groups.isEmpty()) {
+                        item {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        "Start here",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    Text(
+                                        "Add your first expense, or create a group to split costs with other people.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = { onNavigateToAddExpense(false) },
+                                            shape = RoundedCornerShape(12.dp)
+                                        ) {
+                                            Text("Add expense")
+                                        }
+                                        OutlinedButton(
+                                            onClick = onNavigateToCreateGroup,
+                                            shape = RoundedCornerShape(12.dp)
+                                        ) {
+                                            Text("Create group")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // Date Range Selector
                     item {
                         val selectedDateRange by viewModel.selectedDashboardDateRange.collectAsState()

@@ -197,6 +197,30 @@ object CloudSyncManager {
      *  subcollection is authoritative, but the group doc's mirrored list can
      *  be NEWER when a push wrote the doc and the subcollection write failed.
      *  Tombstoned ids never come back from either side. */
+    /**
+     * Gap #45: the push decision "does this account belong in this group" is now
+     * a pure function with tests instead of an inline expression.
+     */
+    internal fun isUserMemberOrPending(
+        group: Group,
+        uid: String,
+        email: String?,
+        displayName: String?
+    ): Boolean {
+        val emailLower = email?.lowercase()?.trim().orEmpty()
+        val userName = displayName?.ifBlank { null } ?: emailLower.substringBefore("@")
+        fun matches(value: String): Boolean =
+            value.equals("You", ignoreCase = true) ||
+                (userName.isNotBlank() && value.equals(userName, ignoreCase = true)) ||
+                (emailLower.isNotBlank() && value.equals(emailLower, ignoreCase = true)) ||
+                (emailLower.isNotBlank() && value.equals(emailLower.substringBefore("@"), ignoreCase = true))
+
+        if (emailLower.isNotBlank() && group.memberEmails.any { it.equals(emailLower, ignoreCase = true) }) return true
+        if (group.members.any(::matches)) return true
+        if (group.pendingMembers.any(::matches)) return true
+        return group.createdBy.isNotBlank() && matches(group.createdBy)
+    }
+
     /** Gap #21: a merge that kept one of two conflicting edits tells the user. */
     val mergeNotices = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 8)
 
@@ -1268,10 +1292,7 @@ object CloudSyncManager {
                 val userName = user.displayName?.ifBlank { null } ?: user.email?.substringBefore("@") ?: "You"
                 val userEmailLower = user.email?.lowercase()?.trim() ?: ""
 
-                val isUserMemberOrPending = (userEmailLower.isNotBlank() && group.memberEmails.any { it.equals(userEmailLower, ignoreCase = true) }) ||
-                        group.members.any { it.equals("You", ignoreCase = true) || it.equals(userName, ignoreCase = true) || (userEmailLower.isNotBlank() && (it.equals(userEmailLower, ignoreCase = true) || it.equals(userEmailLower.substringBefore("@"), ignoreCase = true))) } ||
-                        group.pendingMembers.any { it.equals("You", ignoreCase = true) || it.equals(userName, ignoreCase = true) || (userEmailLower.isNotBlank() && (it.equals(userEmailLower, ignoreCase = true) || it.equals(userEmailLower.substringBefore("@"), ignoreCase = true))) } ||
-                        (group.createdBy.isNotBlank() && (group.createdBy.equals(userName, ignoreCase = true) || group.createdBy.equals("You", ignoreCase = true) || (userEmailLower.isNotBlank() && group.createdBy.equals(userEmailLower.substringBefore("@"), ignoreCase = true))))
+                val isUserMemberOrPending = isUserMemberOrPending(group, user.uid, user.email, user.displayName)
 
                 val uids = if (isUserMemberOrPending) {
                     (if (group.memberUids.contains(user.uid)) group.memberUids else group.memberUids + user.uid).toMutableSet()

@@ -322,6 +322,31 @@ class GroupSafetyTest {
         assertFalse(shouldRenameGroupCreator("Sreejith", "Sreejith", listOf("sreejith@x.com"), null))
     }
 
+    // ---- Gap #45: the push decides membership without a live Firestore ----
+
+    @Test
+    fun `push membership follows the email and the legacy name`() {
+        val group = Group(
+            members = listOf("Pooja", "sreejith"),
+            memberEmails = listOf("pooja@x.com", "sreejith@x.com"),
+            pendingMembers = listOf("Gopan")
+        )
+        assertTrue(CloudSyncManager.isUserMemberOrPending(group, "u1", "sreejith@x.com", "Sreejith"))
+        assertTrue(CloudSyncManager.isUserMemberOrPending(group, "u2", "pooja@x.com", "Pooja"))
+        // A pending invite counts as belonging to the group.
+        assertTrue(CloudSyncManager.isUserMemberOrPending(group, "u3", "gopan@x.com", "Gopan"))
+        // A stranger is not a member, so their uid is not kept in the document.
+        assertFalse(CloudSyncManager.isUserMemberOrPending(group, "u9", "stranger@x.com", "Stranger"))
+    }
+
+    @Test
+    fun `push membership accepts the local You marker and the creator`() {
+        val selfGroup = Group(members = listOf("You"), createdBy = "You")
+        assertTrue(CloudSyncManager.isUserMemberOrPending(selfGroup, "u1", "a@x.com", "A"))
+        val legacyCreator = Group(members = listOf("Pooja"), createdBy = "Sreejith", memberEmails = listOf("pooja@x.com"))
+        assertTrue(CloudSyncManager.isUserMemberOrPending(legacyCreator, "u2", "sreejith@x.com", "Sreejith"))
+    }
+
     // ---- Gap #21/#22: conflicts and clock skew ----
 
     @Test

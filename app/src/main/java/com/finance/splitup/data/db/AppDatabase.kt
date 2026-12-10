@@ -296,7 +296,7 @@ abstract class AppDatabase : RoomDatabase() {
 
         // v26: account-based group ownership (gaps #12/#13). Existing groups
         // keep an empty ownerEmail and fall back to the safer legacy check.
-        private val MIGRATION_25_26 = object : androidx.room.migration.Migration(25, 26) {
+        internal val MIGRATION_25_26 = object : androidx.room.migration.Migration(25, 26) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE user_groups ADD COLUMN ownerEmail TEXT NOT NULL DEFAULT ''")
             }

@@ -272,6 +272,8 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     guest with no data and a user with data; there is no short "start here"
     step.
     *Why:* a new user lands on a screen of zeros with no next action. **Low.**
+   **Fixed:** with no expenses and no groups, the dashboard shows a "Start here"
+   card with "Add expense" and "Create group".
 
 37. **Long operations have no blocking state** — backup export/import, account
     delete and group restore show no spinner.
@@ -333,11 +335,17 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     extracted pure helpers only.
     *Why:* the next change to those paths is unguarded, and those are the paths
     that lost Saturday Plan. **Medium.**
+   **Improved:** the push membership decision is now a pure function with tests
+   (`isUserMemberOrPending`), next to the tested merge, pending, rename, conflict
+   and ownership helpers. The notification and deep-link paths still have no tests.
 
 46. **No Room migration tests** — schemas 21–25 are exported, but no
     `MigrationTestHelper` test and no upgrade test against an old database.
     *Why:* a bad migration crashes on launch for existing users, and CI will not
     see it. **Medium.**
+   **Added, not run:** `MigrationTest` upgrades 25 → 26 and checks the group row
+   and the new column. The schemas are wired as androidTest assets. Run with
+   `./gradlew connectedDebugAndroidTest` on a phone.
 
 47. **No architecture or contribution doc** — README lists the stack, not the
     module layout, the approval model, the tombstone rules or how to run the two

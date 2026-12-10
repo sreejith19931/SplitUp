@@ -364,7 +364,11 @@ object CloudSyncManager {
     ): Group {
         val tombstones = (local.deletedExpenseIds + (cloud?.deletedExpenseIds ?: emptyList())).distinct()
         val tomb = tombstones.toSet()
-        val members = if (local.members.isEmpty()) cloud?.members ?: emptyList() else local.members
+        // Removed-member tombstones, unioned like the expense ones, so a device
+        // that still holds a removed invite cannot push it back to the group.
+        val removedKeys = (local.removedMemberKeys + (cloud?.removedMemberKeys ?: emptyList()))
+            .map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
+        val members = (if (local.members.isEmpty()) cloud?.members ?: emptyList() else local.members)
         val pendingRaw = if (local.pendingMembers.isEmpty()) cloud?.pendingMembers ?: emptyList() else local.pendingMembers
         // Push merge: email identity only. A display-name match would delete the
         // other same-named account's pending invite from the cloud document.
@@ -389,8 +393,9 @@ object CloudSyncManager {
             memberUids = uids,
             memberEmails = emails,
             expenses = byId.values.toList(),
-            deletedExpenseIds = tombstones.takeLast(200)
-        )
+            deletedExpenseIds = tombstones.takeLast(200),
+            removedMemberKeys = removedKeys.takeLast(100)
+        ).prunedRemovedMembers()
     }
 
     /**
@@ -524,7 +529,14 @@ object CloudSyncManager {
                             continue
                         }
                         val grp = fetchGroupExpensesFromSubcollection(db, rawGrp)
-                        repository.insertGroupClean(grp)
+                        // A removal made on this device must survive a pull too:
+                        // carry the local tombstones over and drop the members
+                        // they name, even when the cloud copy is newer.
+                        val tombstonesHere = ((existingLocal?.removedMemberKeys ?: emptyList()) + grp.removedMemberKeys)
+                            .map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
+                        repository.insertGroupClean(
+                            grp.copy(removedMemberKeys = tombstonesHere.takeLast(100)).prunedRemovedMembers()
+                        )
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to restore group ${doc.id}", e)

@@ -388,9 +388,12 @@ fun FinanceViewModel.approveGroupRequest(request: com.finance.splitup.data.db.Gr
                 if (group != null) {
                     val updatedMembers = group.members.filter { !it.equals(request.targetId, ignoreCase = true) }
                     val updatedPending = group.pendingMembers.filter { !it.equals(request.targetId, ignoreCase = true) }
+                    val removedKeys = (group.removedMemberKeys + request.targetId.trim().lowercase())
+                        .filter { it.isNotEmpty() }.distinct()
                     val updatedGroup = group.copy(
                         members = updatedMembers,
                         pendingMembers = updatedPending,
+                        removedMemberKeys = removedKeys.takeLast(100),
                         updatedAt = System.currentTimeMillis()
                     )
                     if (repository != null) {

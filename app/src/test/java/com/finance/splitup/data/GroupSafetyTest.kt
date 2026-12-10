@@ -41,6 +41,80 @@ class GroupSafetyTest {
         deletedExpenseIds = tombstones
     )
 
+    // ---------- removed members must stay removed ----------
+
+    private val invite = "test.invite.2026@example.com"
+
+    @Test
+    fun `removing the last pending invite survives the push merge`() {
+        // The local pending list is empty after the removal, so the merge used to
+        // fall back to the cloud list and bring the invite straight back.
+        val local = Group(
+            id = "g1",
+            name = "Saturday Plan",
+            members = listOf("Sreejith", "Akshay", "Geetika"),
+            pendingMembers = emptyList(),
+            removedMemberKeys = listOf(invite)
+        )
+        val cloud = Group(
+            id = "g1",
+            name = "Saturday Plan",
+            members = listOf("Sreejith", "Akshay", "Geetika"),
+            pendingMembers = listOf(invite),
+            memberEmails = listOf(invite)
+        )
+        val merged = CloudSyncManager.mergeGroupForPushCore(local, cloud, "Sreejith", null)
+        assertTrue(merged.pendingMembers.isEmpty())
+        assertFalse(merged.memberEmails.contains(invite))
+        assertTrue(merged.removedMemberKeys.contains(invite))
+    }
+
+    @Test
+    fun `a stale device cannot push a removed invite back`() {
+        val stale = Group(
+            id = "g1",
+            name = "Saturday Plan",
+            members = listOf("Sreejith", "Akshay", "Geetika"),
+            pendingMembers = listOf(invite)
+        )
+        val cloud = Group(
+            id = "g1",
+            name = "Saturday Plan",
+            members = listOf("Sreejith", "Akshay", "Geetika"),
+            pendingMembers = emptyList(),
+            removedMemberKeys = listOf(invite)
+        )
+        val merged = CloudSyncManager.mergeGroupForPushCore(stale, cloud, "Akshay", null)
+        assertTrue(merged.pendingMembers.isEmpty())
+    }
+
+    @Test
+    fun `an invite that was not removed is kept`() {
+        val local = Group(id = "g1", members = listOf("Sreejith"), removedMemberKeys = listOf(invite))
+        val cloud = Group(
+            id = "g1",
+            members = listOf("Sreejith"),
+            pendingMembers = listOf(invite, "new.friend@example.com")
+        )
+        val merged = CloudSyncManager.mergeGroupForPushCore(local, cloud, "Sreejith", null)
+        assertEquals(listOf("new.friend@example.com"), merged.pendingMembers)
+    }
+
+    @Test
+    fun `a removed member leaves the member list and the email list`() {
+        val g = Group(
+            id = "g1",
+            members = listOf("Sreejith", "Akshay"),
+            pendingMembers = listOf(invite),
+            memberEmails = listOf("akshay@example.com", invite),
+            removedMemberKeys = listOf("akshay", "akshay@example.com", invite)
+        )
+        val pruned = g.prunedRemovedMembers()
+        assertEquals(listOf("Sreejith"), pruned.members)
+        assertTrue(pruned.pendingMembers.isEmpty())
+        assertTrue(pruned.memberEmails.isEmpty())
+    }
+
     // ---------- hasNoOtherMembers ----------
 
     @Test

@@ -54,10 +54,29 @@ data class Group(
     // expense when it pushes its mirror, and a push can keep (adopt) a
     // concurrently-added expense from another device instead of deleting it.
     @com.google.firebase.firestore.PropertyName("deletedExpenseIds")
-    val deletedExpenseIds: List<String> = emptyList()
+    val deletedExpenseIds: List<String> = emptyList(),
+    // Names and emails of members a device removed. Without this list a removal
+    // could not leave one phone: removing the LAST pending invite left the local
+    // pending list empty, the push merge then took the cloud list back, and the
+    // invite returned after every sync.
+    @com.google.firebase.firestore.PropertyName("removedMemberKeys")
+    val removedMemberKeys: List<String> = emptyList()
 ) {
     val allMembers: List<String>
         get() = (members + pendingMembers).distinct()
+
+    /** Drops every member, invite, uid and email that [removedMemberKeys] names. */
+    fun prunedRemovedMembers(): Group {
+        val keys = removedMemberKeys.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        if (keys.isEmpty()) return this
+        fun gone(value: String) = value.trim().lowercase() in keys
+        return copy(
+            members = members.filterNot { gone(it) },
+            pendingMembers = pendingMembers.filterNot { gone(it) },
+            memberEmails = memberEmails.filterNot { gone(it) },
+            memberUids = memberUids.filterNot { gone(it) }
+        )
+    }
 }
 
 /**

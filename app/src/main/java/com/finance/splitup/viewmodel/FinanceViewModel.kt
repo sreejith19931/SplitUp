@@ -2127,11 +2127,18 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             }
             val updatedUids = if (removedUid.isNotBlank()) group.memberUids.filter { it != removedUid } else group.memberUids
 
+            // Record the removal as a tombstone. Without it the push merge reads
+            // an empty pending list as "no information" and takes the removed
+            // invite back from the cloud copy.
+            val removedKeys = (group.removedMemberKeys + listOf(memberName.trim().lowercase(), resolvedEmail.trim().lowercase()))
+                .filter { it.isNotEmpty() }
+                .distinct()
             val updatedGroup = group.copy(
                 members = updatedMembers,
                 pendingMembers = updatedPending,
                 memberEmails = updatedEmails,
-                memberUids = updatedUids
+                memberUids = updatedUids,
+                removedMemberKeys = removedKeys.takeLast(100)
             )
             if (removedUid.isNotBlank()) {
                 try {

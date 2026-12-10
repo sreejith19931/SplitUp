@@ -57,8 +57,11 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
 7. **Lock — no device list or session revocation** — a signed-in phone stays
    signed in until the user signs out there; there is no "sign out other
    devices".
-   *Why:* a lost or stolen phone cannot be cut off from the account.
-   **Medium.**
+       *Why:* a lost or stolen phone cannot be cut off from the account.
+    **Medium.**
+   **Fixed:** Security settings has "Sign out other devices". It writes
+   `signOutAllAt` on the account and every other phone signs out on its next
+   open (the phone that pressed it stays signed in).
 
 8. **firestore.rules — `groups/{groupId}` read** — every signed-in user may
    read any group document if they know its id.
@@ -257,9 +260,13 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
 34. **No in-app Terms or Privacy text** — AboutScreen opens the website.
     *Why:* the app store listing needs an in-app path, and offline users cannot
     read the policy. **Low.**
+   **Fixed:** About shows a short privacy text and a short terms text in a dialog,
+   with a button to the full page.
 
 35. **No "What's new" screen** — changes are only in CHANGELOG and the README.
     *Why:* testers on a new build do not see what changed. **Low.**
+   **Fixed:** About has "What's new in this version" with five short lines for
+   1.6.4.
 
 36. **Dashboard/empty states** — first-run screens show the same layout for a
     guest with no data and a user with data; there is no short "start here"
@@ -269,6 +276,7 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
 37. **Long operations have no blocking state** — backup export/import, account
     delete and group restore show no spinner.
     *Why:* the user taps again and starts a second delete or import. **Low.**
+   **Fixed:** a restore shows a progress bar and "Restoring backup…" while it runs.
 
 38. **No Firestore rules tests and no deployed-rules check** — the roadmap
     (Phase 0) promises a rules test suite and a CI check that the repo rules

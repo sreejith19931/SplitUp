@@ -34,6 +34,74 @@ fun AboutScreen(
     onStartDemoTour: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    // Gap #34: short policy text that works offline.
+    var showPrivacyDialog by remember { mutableStateOf(false) }
+    var showTermsDialog by remember { mutableStateOf(false) }
+    var showWhatsNewDialog by remember { mutableStateOf(false) }
+
+    // Gap #35: what changed, without leaving the app.
+    if (showWhatsNewDialog) {
+        AlertDialog(
+            onDismissRequest = { showWhatsNewDialog = false },
+            title = { Text("What's new in 1.6.4") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("• Group owner is now an account, not a display name.")
+                    Text("• Members can leave a group; only the owner can delete it.")
+                    Text("• Restoring a backup says what worked and what it skipped.")
+                    Text("• Scanned receipts keep their photo with the expense.")
+                    Text("• Lock: no built-in PIN, longer lockout after wrong tries, reset from the lock screen.")
+                }
+            },
+            confirmButton = { TextButton(onClick = { showWhatsNewDialog = false }) { Text("Close") } }
+        )
+    }
+    val openWeb: (String) -> Unit = { url -> UpdateChecker.openReleaseUrl(context, url) }
+
+    if (showPrivacyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyDialog = false },
+            title = { Text("Privacy and data") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Your expenses and groups are stored on this phone and, when you sign in, in your own Firebase account.")
+                    Text("Group data is shared only with the members of that group.")
+                    Text("Contact names are read on this phone to find friends on SplitUp. They are not uploaded.")
+                    Text("No data is sold. You can delete your account and all its data in Settings, Data and Backups.")
+                    Text("Full policy: splitupfin.vercel.app/privacy")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showPrivacyDialog = false
+                    openWeb("https://splitupfin.vercel.app/privacy")
+                }) { Text("Open full policy") }
+            },
+            dismissButton = { TextButton(onClick = { showPrivacyDialog = false }) { Text("Close") } }
+        )
+    }
+
+    if (showTermsDialog) {
+        AlertDialog(
+            onDismissRequest = { showTermsDialog = false },
+            title = { Text("Terms of use") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("SplitUp helps you record and split expenses. It does not move money and is not a bank or payment service.")
+                    Text("You are responsible for the amounts you enter. Check a payment before you send it.")
+                    Text("The app is provided as is, without a warranty. Keep your own copy of important data.")
+                    Text("Full terms: splitupfin.vercel.app/terms")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showTermsDialog = false
+                    openWeb("https://splitupfin.vercel.app/terms")
+                }) { Text("Open full terms") }
+            },
+            dismissButton = { TextButton(onClick = { showTermsDialog = false }) { Text("Close") } }
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -203,7 +271,8 @@ fun AboutScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedButton(
-                    onClick = { UpdateChecker.openReleaseUrl(context, "https://splitupfin.vercel.app/privacy") },
+                    // Gap #34: read the policy without a browser.
+                    onClick = { showPrivacyDialog = true },
                     modifier = Modifier.weight(1f).height(48.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) {
@@ -213,7 +282,7 @@ fun AboutScreen(
                 }
 
                 OutlinedButton(
-                    onClick = { UpdateChecker.openReleaseUrl(context, "https://splitupfin.vercel.app/terms") },
+                    onClick = { showTermsDialog = true },
                     modifier = Modifier.weight(1f).height(48.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) {
@@ -221,6 +290,10 @@ fun AboutScreen(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Terms", style = SplitUpType.Caption)
                 }
+            }
+
+            TextButton(onClick = { showWhatsNewDialog = true }) {
+                Text("What's new in this version", style = SplitUpType.Caption)
             }
 
             var showLicensesDialog by remember { mutableStateOf(false) }

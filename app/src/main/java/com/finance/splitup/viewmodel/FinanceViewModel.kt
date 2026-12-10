@@ -2646,6 +2646,54 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
     }
 
 
+    /** Gap #7: a lost phone can be cut off from the account. */
+    fun signOutOtherDevices(onDone: (Boolean) -> Unit) {
+        val user = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
+        if (user == null) { onDone(false); return }
+        viewModelScope.launch {
+            try {
+                val now = System.currentTimeMillis()
+                com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                    .collection("users").document(user.uid)
+                    .set(mapOf("signOutAllAt" to now), com.google.firebase.firestore.SetOptions.merge())
+                    .await()
+                // Mark this phone as up to date so it does not sign itself out.
+                com.finance.splitup.data.EncryptedPrefs
+                    .getPreferences(getApplication(), "splitup_sync_prefs")
+                    .edit().putLong("sign_out_epoch", now).apply()
+                onDone(true)
+            } catch (e: Exception) {
+                android.util.Log.e("FinanceViewModel", "Sign out other devices failed", e)
+                onDone(false)
+            }
+        }
+    }
+
+    private var remoteSignOutChecked = false
+
+    /** Signs this phone out when the account marker is newer than this device. */
+    fun checkRemoteSignOutOnce() {
+        if (remoteSignOutChecked) return
+        remoteSignOutChecked = true
+        val user = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null } ?: return
+        viewModelScope.launch {
+            try {
+                val prefs = com.finance.splitup.data.EncryptedPrefs
+                    .getPreferences(getApplication(), "splitup_sync_prefs")
+                val localEpoch = prefs.getLong("sign_out_epoch", 0L)
+                val snap = com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                    .collection("users").document(user.uid).get().await()
+                val remote = snap.getLong("signOutAllAt") ?: 0L
+                if (remote > localEpoch) {
+                    prefs.edit().putLong("sign_out_epoch", remote).apply()
+                    com.google.firebase.auth.FirebaseAuth.getInstance().signOut()
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("FinanceViewModel", "Remote sign-out check skipped", e)
+            }
+        }
+    }
+
     fun isGroupOwner(group: Group): Boolean {
         // Gap #12/#13: account-based ownership, never a bare display-name match
         // and never true for an empty creator.

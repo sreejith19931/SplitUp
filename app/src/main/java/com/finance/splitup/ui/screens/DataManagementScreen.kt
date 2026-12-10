@@ -335,6 +335,16 @@ fun DataManagementScreen(
                         Text("Import CSV Transactions")
                     }
 
+                    // Gap #37: a restore takes a moment; show that it runs.
+                    if (isRestoringJson) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text(
+                            "Restoring backup…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)

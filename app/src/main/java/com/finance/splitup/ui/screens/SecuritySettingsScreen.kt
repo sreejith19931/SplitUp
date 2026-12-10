@@ -46,8 +46,31 @@ fun SecuritySettingsScreen(
     var pendingBiometricEnable by remember { mutableStateOf(false) }
     var pinOnlyEnable by remember { mutableStateOf(false) }
     var showNotificationDisclosure by remember { mutableStateOf(false) }
+    var showSignOutDevicesDialog by remember { mutableStateOf(false) }
     var detectionMode by remember {
         mutableStateOf(PaymentNotificationListenerService.getDetectionMode(context))
+    }
+
+    if (showSignOutDevicesDialog) {
+        AlertDialog(
+            onDismissRequest = { showSignOutDevicesDialog = false },
+            title = { Text("Sign out other devices?") },
+            text = { Text("Every other phone signed in to this account is signed out the next time it opens. This phone stays signed in.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showSignOutDevicesDialog = false
+                    viewModel.signOutOtherDevices { ok ->
+                        UiMessage.show(
+                            if (ok) "Other devices will be signed out on their next open."
+                            else "Could not reach the server. Try again when online."
+                        )
+                    }
+                }) { Text("Sign them out", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutDevicesDialog = false }) { Text("Cancel") }
+            }
+        )
     }
 
     Scaffold(
@@ -249,6 +272,25 @@ fun SecuritySettingsScreen(
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         Text(if (isNotificationListenerActive) "Notification Access Enabled (Tap to Manage)" else "Grant Notification Access")
+                    }
+
+                    HorizontalDivider()
+
+                    // Gap #7: cut a lost or old phone off from the account.
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Other devices", style = SplitUpType.ItemTitleMedium)
+                        Text(
+                            "Signs you out on every other phone the next time it opens. This phone stays signed in.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedButton(
+                            onClick = { showSignOutDevicesDialog = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("Sign out other devices")
+                        }
                     }
 
                     HorizontalDivider()

@@ -159,7 +159,11 @@ class MainActivity : FragmentActivity() {
             // can have their local data transferred instead of wiped by the uid-change
             // guard inside CloudSyncManager.
             var previousAuthState by remember { mutableStateOf<com.finance.splitup.viewmodel.AuthState?>(null) }
+            // Gap #7: obey a sign-out marker set on another phone.
             LaunchedEffect(authState) {
+                if (authState is com.finance.splitup.viewmodel.AuthState.Authenticated) {
+                    viewModel.checkRemoteSignOutOnce()
+                }
                 val previous = previousAuthState
                 if (previous is com.finance.splitup.viewmodel.AuthState.LocalDemo &&
                     authState !is com.finance.splitup.viewmodel.AuthState.LocalDemo

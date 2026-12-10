@@ -162,11 +162,15 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     `updatedAt` with no conflict surface.
     *Why:* two people editing the same expense quietly keep one version, and
     nobody is told. **Medium.**
+   **Fixed:** a merge that finds two different edits of one expense shows a
+   message naming the group, so the user can check the newest expense.
 
 22. **`updatedAt` comes from each device's clock** — last-write-wins compares
    device timestamps.
     *Why:* a phone with a wrong clock can keep winning or losing every edit.
     **Medium.**
+   **Fixed:** a cloud timestamp more than 5 minutes ahead of now is pulled back to
+   now before it is compared, for groups and for their expenses.
 
 23. **No "last synced" time or "Sync now" control** — the dashboard shows an
     Offline banner, but stale data looks the same as fresh data.
@@ -179,6 +183,8 @@ result or dead end in a real flow; **low** = friction, polish, maintenance.
     empty delta is treated as done.
     *Why:* a device with a broken delta can stay stale for up to 6 hours with no
     signal to the user. **Low.**
+   **Fixed:** the sync card shows the last sync time in red with "more than a day
+   old. Tap Sync Now." when the gap passes a day. The 6-hour sweep stays.
 
 25. **`deleted_groups` is read in full on every sync cycle**
     (`FinanceViewModel.kt:997`).

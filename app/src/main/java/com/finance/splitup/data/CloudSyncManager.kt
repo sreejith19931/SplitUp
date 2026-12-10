@@ -197,6 +197,37 @@ object CloudSyncManager {
      *  subcollection is authoritative, but the group doc's mirrored list can
      *  be NEWER when a push wrote the doc and the subcollection write failed.
      *  Tombstoned ids never come back from either side. */
+    /** Gap #21: a merge that kept one of two conflicting edits tells the user. */
+    val mergeNotices = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 8)
+
+    /**
+     * Titles of expenses that exist on both sides with the same id, a different
+     * value and a different timestamp — that is two devices editing one row.
+     */
+    internal fun conflictingExpenseTitles(
+        first: List<GroupExpense>,
+        second: List<GroupExpense>
+    ): List<String> {
+        val byId = second.associateBy { it.id }
+        return first.mapNotNull { expense ->
+            val other = byId[expense.id] ?: return@mapNotNull null
+            val bothEdited = expense.updatedAt > 0L && other.updatedAt > 0L &&
+                expense.updatedAt != other.updatedAt
+            val different = expense.amount != other.amount || expense.title != other.title
+            if (bothEdited && different) expense.title else null
+        }
+    }
+
+    /**
+     * Gap #22: a phone with a clock in the future would win every last-write-wins
+     * merge. Any timestamp more than [maxAheadMs] ahead of now is pulled back.
+     */
+    internal fun clampUpdatedAt(
+        timestamp: Long,
+        now: Long = System.currentTimeMillis(),
+        maxAheadMs: Long = 5 * 60 * 1000L
+    ): Long = if (timestamp > now + maxAheadMs) now else timestamp
+
     internal fun mergeFetchedGroupExpenses(
         subcollExpenses: List<GroupExpense>,
         docExpenses: List<GroupExpense>,
@@ -376,9 +407,17 @@ object CloudSyncManager {
                 // when a push wrote the doc but the subcollection merge failed
                 // (or hasn't run yet) — replacing wholesale silently dropped
                 // those edits from every fetching device.
+                val now = System.currentTimeMillis()
                 val byId = LinkedHashMap<String, GroupExpense>()
                 for (exp in mergeFetchedGroupExpenses(subcollExpenses, grp.expenses, grp.deletedExpenseIds)) {
-                    byId[exp.id] = exp
+                    // Gap #22: never let a future clock stamp win forever.
+                    byId[exp.id] = exp.copy(updatedAt = clampUpdatedAt(exp.updatedAt, now))
+                }
+                // Gap #21: tell the user when both sides changed one expense.
+                if (conflictingExpenseTitles(subcollExpenses, grp.expenses).isNotEmpty()) {
+                    mergeNotices.tryEmit(
+                        "Changes from another device were merged into '${grp.name}'. Check the newest expense."
+                    )
                 }
                 grp.copy(expenses = byId.values.toList())
             } else {

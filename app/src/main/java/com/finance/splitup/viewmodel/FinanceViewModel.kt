@@ -1040,7 +1040,12 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                             }
                             activeIds.add(groupId)
                             try {
-                                val group = doc.toObject(Group::class.java)?.withDocumentId(doc.id)
+                                val fetched = doc.toObject(Group::class.java)?.withDocumentId(doc.id)
+                                // Gap #22: a clock far in the future must not win every merge.
+                                val group = fetched?.copy(
+                                    updatedAt = com.finance.splitup.data.CloudSyncManager
+                                        .clampUpdatedAt(fetched.updatedAt)
+                                )
                                 if (group != null) {
                                     val existingLocalGroup = repository?.getGroupById(group.id)
                                         ?: _groupsFallback.value.find { it.id == group.id }

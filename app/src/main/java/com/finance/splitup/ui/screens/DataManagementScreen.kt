@@ -193,13 +193,23 @@ fun DataManagementScreen(
                             .getPreferences(context, "splitup_sync_prefs")
                         prefs.getLong("last_synced_at", 0L)
                     }
+                    // Gap #24: say when the copy on this phone is old.
+                    val lastSyncAge = if (lastSync > 0L) System.currentTimeMillis() - lastSync else 0L
+                    val isStale = lastSyncAge > 24L * 60L * 60L * 1000L
                     Text(
-                        text = if (lastSync > 0L) {
-                            "Last sync: " + java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault())
-                                .format(java.util.Date(lastSync))
-                        } else "Never synced on this phone",
+                        text = when {
+                            lastSync <= 0L -> "Never synced on this phone"
+                            isStale -> "Last sync: " +
+                                java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault())
+                                    .format(java.util.Date(lastSync)) +
+                                " · more than a day old. Tap Sync Now."
+                            else -> "Last sync: " +
+                                java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault())
+                                    .format(java.util.Date(lastSync))
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (isStale) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp
                     )
                 }

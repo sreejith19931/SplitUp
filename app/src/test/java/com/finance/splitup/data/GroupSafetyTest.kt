@@ -322,6 +322,29 @@ class GroupSafetyTest {
         assertFalse(shouldRenameGroupCreator("Sreejith", "Sreejith", listOf("sreejith@x.com"), null))
     }
 
+    // ---- Gap #21/#22: conflicts and clock skew ----
+
+    @Test
+    fun `two edits of one expense are reported as a conflict`() {
+        val mine = GroupExpense(id = "e1", title = "Dinner", amount = 20.0, updatedAt = 200)
+        val theirs = GroupExpense(id = "e1", title = "Dinner", amount = 25.0, updatedAt = 300)
+        assertEquals(listOf("Dinner"), CloudSyncManager.conflictingExpenseTitles(listOf(mine), listOf(theirs)))
+        // Same timestamp means one copy was simply carried over.
+        val same = theirs.copy(updatedAt = 200)
+        assertTrue(CloudSyncManager.conflictingExpenseTitles(listOf(mine), listOf(same)).isEmpty())
+        // Legacy rows with no stamp are not conflicts.
+        val legacy = theirs.copy(updatedAt = 0)
+        assertTrue(CloudSyncManager.conflictingExpenseTitles(listOf(mine.copy(updatedAt = 0)), listOf(legacy)).isEmpty())
+    }
+
+    @Test
+    fun `a future clock is pulled back to now before a merge`() {
+        val now = 1_000_000L
+        assertEquals(now, CloudSyncManager.clampUpdatedAt(now + 60 * 60 * 1000L, now))
+        assertEquals(now - 500L, CloudSyncManager.clampUpdatedAt(now - 500L, now))
+        assertEquals(now + 1000L, CloudSyncManager.clampUpdatedAt(now + 1000L, now))
+    }
+
     // ---- Gap #12/#13: ownership is an account, not a display name ----
 
     @Test

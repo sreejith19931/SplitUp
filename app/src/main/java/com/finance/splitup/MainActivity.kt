@@ -41,6 +41,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.tasks.await
 import com.finance.splitup.ui.navigation.*
 import com.finance.splitup.ui.screens.*
@@ -73,6 +74,12 @@ class MainActivity : FragmentActivity() {
             val authState by authViewModel.authState.collectAsState()
             val context = LocalContext.current
             val prefs = remember { com.finance.splitup.data.EncryptedPrefs.getPreferences(context, "splitup_prefs") }
+            // Gap #21: a merge that had to choose between two edits says so.
+            LaunchedEffect(Unit) {
+                com.finance.splitup.data.CloudSyncManager.mergeNotices.collect { message ->
+                    UiMessage.showLong(message)
+                }
+            }
             val currentUserId = when (val state = authState) {
                 is com.finance.splitup.viewmodel.AuthState.Authenticated -> state.user.uid
                 is com.finance.splitup.viewmodel.AuthState.EmailVerificationPending -> state.user.email ?: "pending"

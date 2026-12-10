@@ -150,14 +150,16 @@ fun GroupDetailContent(
 ) {
     val selfName = viewModel.currentUserName
     val selfEmail = viewModel.currentUserEmail
-    val isPendingUser = remember(group, selfName, selfEmail) {
-        group.pendingMembers.any { viewModel.isUserMatch(it, selfName, selfEmail) }
+    val isOwner = remember(group, selfName, selfEmail) { viewModel.isGroupOwner(group) }
+    val isPendingUser = remember(group, selfName, selfEmail, isOwner) {
+        // The owner cannot be invited to their own group, even when another
+        // account (or a leftover invite) carries the same display name.
+        !isOwner && group.invitedMembers.any { viewModel.isUserMatch(it, selfName, selfEmail) }
     }
     var showAddMemberDialog by remember { mutableStateOf(false) }
     var showEditGroupDialog by remember { mutableStateOf(false) }
     var showDeleteGroupConfirmDialog by remember { mutableStateOf(false) }
     var showLeaveGroupConfirmDialog by remember { mutableStateOf(false) }
-    val isOwner = remember(group, selfName, selfEmail) { viewModel.isGroupOwner(group) }
     var editingGroupExpense by remember { mutableStateOf<com.finance.splitup.data.GroupExpense?>(null) }
     var memberToRemove by remember { mutableStateOf<Pair<String, String>?>(null) }
     var selectedSettlementForPayment by remember { mutableStateOf<Settlement?>(null) }
@@ -231,7 +233,7 @@ fun GroupDetailContent(
                                 ?.let { "Created by $it" }
                             val subtitleText = listOfNotNull(
                                 "${group.members.size}",
-                                if (group.pendingMembers.isNotEmpty()) "${group.pendingMembers.size} invited" else null,
+                                if (group.invitedMembers.isNotEmpty()) "${group.invitedMembers.size} invited" else null,
                                 creatorText,
                                 group.type
                             ).joinToString(" • ")
@@ -522,7 +524,7 @@ fun GroupDetailContent(
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
                         netBalances.forEach { (member, bal) ->
-                            val isSelf = member == "You" || member.equals(selfName, ignoreCase = true)
+                            val isSelf = com.finance.splitup.data.GroupIdentity.isMe(group, member, selfName, selfEmail)
                             val displayName = if (isSelf) "You" else formatNameToFirstAndLastInitial(member, selfName)
                             Row(
                                 modifier = Modifier
@@ -576,7 +578,7 @@ fun GroupDetailContent(
                     // #21: pending invitees have their own chips, so count
                     // them apart from the members who joined.
                     val joinedMembers = group.members.size
-                    val invitedMembers = group.pendingMembers.size
+                    val invitedMembers = group.invitedMembers.size
                     Row(
                         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 36.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -605,7 +607,7 @@ fun GroupDetailContent(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         group.members.forEachIndexed { index, member ->
-                            val isSelf = member == "You" || member.equals(selfName, ignoreCase = true)
+                            val isSelf = com.finance.splitup.data.GroupIdentity.isMe(group, member, selfName, selfEmail)
                             val isCreator = group.createdBy.isNotBlank() && (member.equals(group.createdBy, ignoreCase = true) || (isSelf && group.createdBy == "You"))
                             val chipLabel = when {
                                 isSelf && isCreator -> "You (Creator)"
@@ -643,7 +645,7 @@ fun GroupDetailContent(
                                 shape = RoundedCornerShape(14.dp)
                             )
                         }
-                        group.pendingMembers.forEachIndexed { index, member ->
+                        group.invitedMembers.forEachIndexed { index, member ->
                             val pendingEmail = com.finance.splitup.data.GroupMemberEmails.of(group, member)
 
                             AssistChip(
@@ -963,7 +965,7 @@ fun GroupDetailContent(
                         val isCustomSplit = expense.splitMode == "CUSTOM"
                         val isSettlement = expense.category == ExpenseCategories.SETTLEMENT || expense.title.contains("Settlement", ignoreCase = true)
 
-                        val isPayer = expense.paidBy == "You" || expense.paidBy.equals("You", ignoreCase = true) || (selfName.isNotBlank() && expense.paidBy.equals(selfName, ignoreCase = true))
+                        val isPayer = com.finance.splitup.data.GroupIdentity.isMe(group, expense.paidBy, selfName, selfEmail)
 
                         val myShare: Double = if (isCustomSplit && expense.memberSplits.isNotEmpty()) {
                             expense.memberSplits.entries.firstOrNull { 
@@ -1161,7 +1163,7 @@ fun GroupDetailContent(
 
                                             memberShares.forEach { (member, share) ->
                                                 val isGuest = !group.members.any { it.equals(member, ignoreCase = true) || (member == "You" && it.equals(selfName, ignoreCase = true)) }
-                                                val isMe = member == "You" || member.equals(selfName, ignoreCase = true)
+                                                val isMe = com.finance.splitup.data.GroupIdentity.isMe(group, member, selfName, selfEmail)
                                                 val displayName = if (isMe) "You" else formatNameToFirstAndLastInitial(member, selfName)
                                                 
                                                 Row(

@@ -162,7 +162,10 @@ fun GroupsScreen(
                     val selfEmail = viewModel.currentUserEmail
                     val pendingInvitationGroups = remember(groups, selfName, selfEmail) {
                         groups.filter { g ->
-                            g.pendingMembers.any { viewModel.isUserMatch(it, selfName, selfEmail) }
+                            // The owner is never invited to their own group, even
+                            // when another account has the same display name.
+                            !viewModel.isGroupOwner(g) &&
+                                g.invitedMembers.any { viewModel.isUserMatch(it, selfName, selfEmail) }
                         }
                     }
 

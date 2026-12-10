@@ -63,7 +63,18 @@ data class Group(
     val removedMemberKeys: List<String> = emptyList()
 ) {
     val allMembers: List<String>
-        get() = (members + pendingMembers).distinct()
+        get() = (members + invitedMembers).distinct()
+
+    /**
+     * Pending invites that have not joined yet. A person who accepted can be
+     * left in `pendingMembers` by an older client, which listed them twice:
+     * once as a member and once as "(Pending)". A pending row that names a
+     * joined member is noise, so it is not shown and not counted.
+     */
+    val invitedMembers: List<String>
+        get() = pendingMembers.filterNot { p ->
+            members.any { it.trim().equals(p.trim(), ignoreCase = true) }
+        }
 
     /** Drops every member, invite, uid and email that [removedMemberKeys] names. */
     fun prunedRemovedMembers(): Group {
@@ -76,6 +87,39 @@ data class Group(
             memberEmails = memberEmails.filterNot { gone(it) },
             memberUids = memberUids.filterNot { gone(it) }
         )
+    }
+}
+
+/**
+ * Picks the row that belongs to the signed-in account.
+ *
+ * Display names are not unique, so a name match alone labelled the other
+ * account "You (Creator)" too. The paired email decides when the name is
+ * unique; when two rows share a name the pairing cannot tell them apart, so
+ * the creator row (and, for the owner, only the creator row) is used.
+ */
+object GroupIdentity {
+
+    fun isMe(group: Group, member: String, selfName: String, selfEmail: String): Boolean {
+        val row = member.trim()
+        if (row.isEmpty()) return false
+        if (row.equals("You", ignoreCase = true)) return true
+        val me = selfEmail.trim().lowercase()
+
+        if (!GroupMemberEmails.sharedName(group, row)) {
+            val paired = GroupMemberEmails.of(group, row)
+            if (paired.isNotBlank() && me.isNotBlank()) return paired == me
+        }
+
+        val owner = group.ownerEmail.trim().lowercase()
+        val creator = group.createdBy.trim()
+        // The creator row keeps the exact text stored on create, so it is the
+        // only tie-breaker left when two rows differ in case alone.
+        if (me.isNotBlank() && owner.isNotBlank() && creator.isNotBlank()) {
+            if (owner == me) return row.equals(creator)
+            if (row.equals(creator)) return false
+        }
+        return row.equals(selfName.trim(), ignoreCase = true)
     }
 }
 
@@ -172,7 +216,9 @@ object GroupOwnership {
         val createdBy = group.createdBy.trim()
         if (createdBy.equals("You", ignoreCase = true)) return "You"
         if (!userId.isNullOrBlank() && createdBy.equals(userId.trim(), ignoreCase = true)) return "You"
-        if (!displayName.isNullOrBlank() && createdBy.equals(displayName.trim(), ignoreCase = true)) return "You"
+        // Only while the group has no owner email: with one, a namesake must
+        // not read as the creator (two-phone test, 10 Dec).
+        if (ownerEmail.isBlank() && !displayName.isNullOrBlank() && createdBy.equals(displayName.trim(), ignoreCase = true)) return "You"
         if (createdBy.isNotBlank() && !looksLikeUserId(createdBy)) return createdBy
 
         if (ownerEmail.isNotBlank()) {
@@ -230,6 +276,13 @@ object GroupMemberEmails {
             local.length >= 4 && (local.startsWith(key) || key.startsWith(local))
         }
         return if (partial.size == 1) partial.first() else ""
+    }
+
+    /** True when more than one member or invite row carries this name. */
+    fun sharedName(group: Group, member: String): Boolean {
+        val key = clean(member)
+        if (key.isEmpty()) return false
+        return (group.members + group.pendingMembers).count { clean(it) == key } > 1
     }
 
     /** Every member of [group] paired with its email ("" when unknown). */

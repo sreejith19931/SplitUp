@@ -1,5 +1,6 @@
 package com.finance.splitup.data
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -46,5 +47,62 @@ class GroupMembershipTest {
     fun aPendingInviteCountsAsAlreadyIn() {
         val g = group().copy(pendingMembers = listOf(guestName), memberEmails = listOf(ownerEmail, guestEmail))
         assertTrue(GroupMembership.isAlreadyIn(g, guestName, guestEmail))
+    }
+
+    // --- two accounts with the same name, both in one group ---
+
+    private fun sharedGroup() = Group(
+        name = "QA two phone",
+        members = listOf(ownerName, guestName),
+        pendingMembers = listOf(guestName),
+        memberEmails = listOf(ownerEmail, guestEmail),
+        createdBy = ownerName,
+        ownerEmail = ownerEmail
+    )
+
+    @Test
+    fun aJoinedMemberIsNotCountedAsInvitedAgain() {
+        val g = sharedGroup()
+        assertEquals(emptyList<String>(), g.invitedMembers)
+        assertEquals(listOf(ownerName, guestName), g.allMembers)
+    }
+
+    @Test
+    fun onlyTheOwnersRowIsYouForTheOwner() {
+        val g = sharedGroup()
+        assertTrue(GroupIdentity.isMe(g, ownerName, ownerName, ownerEmail))
+        assertFalse(GroupIdentity.isMe(g, guestName, ownerName, ownerEmail))
+    }
+
+    @Test
+    fun onlyTheOwnRowIsYouForTheNamesake() {
+        val g = sharedGroup()
+        assertFalse(GroupIdentity.isMe(g, ownerName, guestName, guestEmail))
+        assertTrue(GroupIdentity.isMe(g, guestName, guestName, guestEmail))
+    }
+
+    @Test
+    fun aNamesakeNeverReadsAsTheCreator() {
+        val g = sharedGroup()
+        assertEquals(
+            "You",
+            GroupOwnership.creatorLabel(g, ownerEmail, ownerName, null)
+        )
+        assertEquals(
+            ownerName,
+            GroupOwnership.creatorLabel(g, guestEmail, guestName, null)
+        )
+    }
+
+    @Test
+    fun aUniqueNameStillPairsByEmail() {
+        val g = Group(
+            name = "Trip",
+            members = listOf(ownerName, "Akshay Narayan Sivasubramanian"),
+            memberEmails = listOf(ownerEmail, "akshay@example.com"),
+            ownerEmail = ownerEmail
+        )
+        assertTrue(GroupIdentity.isMe(g, "Akshay Narayan Sivasubramanian", "Akshay", "akshay@example.com"))
+        assertFalse(GroupIdentity.isMe(g, "Akshay Narayan Sivasubramanian", ownerName, ownerEmail))
     }
 }

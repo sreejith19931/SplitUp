@@ -39,7 +39,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -97,6 +100,12 @@ fun RefinedCardSplitUpWordmark(modifier: Modifier = Modifier) {
             .shadow(elevation = 6.dp, shape = RoundedCornerShape(10.dp), clip = false),
         contentAlignment = Alignment.Center
     ) {
+        // The wordmark is a brand mark, not body text: it keeps its own size at
+        // any text setting, so "Split" and "Up" never wrap inside the card
+        // halves (part-3 check at 2.0x, 11 Dec).
+        CompositionLocalProvider(
+            LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)
+        ) {
         Row(
             modifier = Modifier
                 .widthIn(max = 160.dp)
@@ -209,6 +218,7 @@ fun RefinedCardSplitUpWordmark(modifier: Modifier = Modifier) {
                     )
                 }
             }
+        }
         }
 
         // Center Perforated Receipt Seam Line with cyan dots

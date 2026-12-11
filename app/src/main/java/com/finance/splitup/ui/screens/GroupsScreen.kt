@@ -48,6 +48,7 @@ fun GroupsScreen(
     viewModel: FinanceViewModel,
     onNavigateToGroupDetail: (String) -> Unit,
     onNavigateToCreateGroup: () -> Unit,
+    onNavigateToAddExpense: (String) -> Unit,
     onNavigateToGlobalSearch: () -> Unit = {},
     onNavigateToFindFriends: () -> Unit = {},
     onNavigateToSettings: () -> Unit = {}
@@ -367,7 +368,10 @@ fun GroupsScreen(
                     GroupDetailContent(
                         group = selectedGroup,
                         viewModel = viewModel,
-                        onAddExpense = { onNavigateToGroupDetail(selectedGroup.id) },
+                        // The + in the detail pane opens the add-expense form, the
+                        // same as the + on the full group screen. It used to open
+                        // the group itself, which looked like a tap that did nothing.
+                        onAddExpense = { onNavigateToAddExpense(selectedGroup.id) },
                         onBack = if (navigator.scaffoldDirective.maxHorizontalPartitions == 1) {
                             {
                                 coroutineScope.launch {
@@ -669,6 +673,11 @@ fun ShimmerGroupCard() {
 fun GroupsScreenPreview() {
     SplitUpTheme {
         val viewModel = remember { FinanceViewModel() }
-        GroupsScreen(viewModel = viewModel, onNavigateToGroupDetail = {}, onNavigateToCreateGroup = {})
+        GroupsScreen(
+            viewModel = viewModel,
+            onNavigateToGroupDetail = {},
+            onNavigateToCreateGroup = {},
+            onNavigateToAddExpense = {}
+        )
     }
 }

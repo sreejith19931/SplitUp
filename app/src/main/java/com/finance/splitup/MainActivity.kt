@@ -829,6 +829,9 @@ fun SplitUpApp(
                             onNavigateToCreateGroup = {
                                 backStack.add(CreateGroupRoute)
                             },
+                            onNavigateToAddExpense = { groupId ->
+                                backStack.add(AddGroupExpenseRoute(groupId))
+                            },
                             onNavigateToGlobalSearch = {
                                 backStack.add(GlobalSearchRoute)
                             },

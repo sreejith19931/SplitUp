@@ -1683,22 +1683,32 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         val selfEmail = currentUserEmail.lowercase()
         val cleanMembers = if (members.isEmpty()) listOf(selfName) else members
         val mappedMembers = cleanMembers.map { if (it == "You") selfName else it }
-        val finalMembers = if (mappedMembers.contains(selfName)) mappedMembers else listOf(selfName) + mappedMembers
+        val finalMembers = (if (mappedMembers.contains(selfName)) mappedMembers else listOf(selfName) + mappedMembers).distinct()
+        // Exact text, not a case-folded name match: a second account with the
+        // same display name is a real invite, and the old filter dropped it at
+        // creation (two-phone QA, 11 Dec: the group had no invite row).
+        val finalPending = pendingMembers.filterNot { entry ->
+            val e = entry.trim()
+            if (e.contains('@')) e.equals(selfEmail, ignoreCase = true) else e == selfName.trim()
+        }.distinct()
+        // memberEmails must line up with members ++ pendingMembers. The screen
+        // sends only the invite addresses, so my own address went missing and an
+        // invite could not be paired to its account: a namesake invite then
+        // could not be removed (two-phone QA, 11 Dec).
+        val inviteEmails = memberEmails.map { it.trim().lowercase() }
+            .filter { it.contains('@') && it != selfEmail }
+        val alignedEmails = (listOf(selfEmail) + inviteEmails)
+            .takeIf { selfEmail.isNotBlank() && it.size == finalMembers.size + finalPending.size }
+            ?: memberEmails
 
         val newGroup = Group(
             name = name.ifBlank { "New Group" },
             type = type.ifBlank { "Trip" },
             emoji = emoji,
             colorHex = colorHex,
-            members = finalMembers.distinct(),
-            // Exact text, not a case-folded name match: a second account with the
-            // same display name is a real invite, and the old filter dropped it at
-            // creation (two-phone QA, 11 Dec: the group had no invite row).
-            pendingMembers = pendingMembers.filterNot { entry ->
-                val e = entry.trim()
-                if (e.contains('@')) e.equals(selfEmail, ignoreCase = true) else e == selfName.trim()
-            }.distinct(),
-            memberEmails = memberEmails,
+            members = finalMembers,
+            pendingMembers = finalPending,
+            memberEmails = alignedEmails,
             expenses = emptyList(),
             createdBy = selfName,
             ownerEmail = selfEmail,
@@ -2128,9 +2138,18 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                 return@launch
             }
             val selfName = currentUserName
-            // A known email decides. The name check alone refused to remove the
-            // OTHER account when both display names match (two-phone test).
-            if (com.finance.splitup.data.GroupMembership.isSelf(memberName, memberEmail, selfName, currentUserEmail)) return@launch
+            // A known email decides. When no address is known, only the exact
+            // text may mark the row as mine: a namesake row must be removable,
+            // and the removed name is also matched against my own row below.
+            val isOwnRow = if (memberEmail.isNotBlank()) {
+                com.finance.splitup.data.GroupMembership.isSelf(memberName, memberEmail, selfName, currentUserEmail)
+            } else {
+                memberName.trim() == selfName.trim()
+            }
+            if (isOwnRow) {
+                com.finance.splitup.data.UiMessage.show("That row is your own account, so it cannot be removed.")
+                return@launch
+            }
             
             val targetNameLower = memberName.lowercase().trim()
             val targetClean = targetNameLower.replace(" ", "").replace(".", "")
@@ -2148,6 +2167,16 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                     val userSnap = db.collection("users").whereEqualTo("email", resolvedEmail).get().await()
                     removedUid = userSnap.documents.firstOrNull()?.id ?: ""
                 } catch (_: Exception) {}
+            }
+
+            // Without an address two rows with the same name cannot be told
+            // apart, and a name match would delete BOTH of them.
+            if (resolvedEmail.isBlank() &&
+                (group.members.count { it.trim().equals(memberName.trim(), ignoreCase = true) } +
+                    group.pendingMembers.count { it.trim().equals(memberName.trim(), ignoreCase = true) }) > 1
+            ) {
+                com.finance.splitup.data.UiMessage.show("Two members share this name. Refresh the group so the app can tell them apart.")
+                return@launch
             }
 
             // Remove the row that belongs to that account, never every row that

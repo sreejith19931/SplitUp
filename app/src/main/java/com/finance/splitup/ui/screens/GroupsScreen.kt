@@ -173,221 +173,186 @@ fun GroupsScreen(
                         }
                     }
 
-                    PullToRefreshBox(
-                        isRefreshing = isRefreshing,
-                        onRefresh = {
-                            isRefreshing = true
-                            viewModel.refreshData()
-                            isRefreshing = false
-                        },
+                    Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding)
                     ) {
-                        LazyColumn(
+                        // The filter row is a fixed header, not a list item: in the
+                        // short two-pane landscape list it fell on the bottom edge of
+                        // the pane and was cut off. As a header it keeps its own
+                        // height, so every chip is fully visible in portrait and in
+                        // landscape.
+                        GroupTypeFilterRow(
+                            selectedType = selectedGroupTypeFilter,
+                            onSelectType = { selectedGroupTypeFilter = it },
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
+                        )
+                        PullToRefreshBox(
+                            isRefreshing = isRefreshing,
+                            onRefresh = {
+                                isRefreshing = true
+                                viewModel.refreshData()
+                                isRefreshing = false
+                            },
                             modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 10.dp, vertical = 2.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                            // The floating add button sits over the list. The last row
-                            // must be able to scroll clear of it at a large text
-                            // setting, so the list carries the button's height and
-                            // margin as bottom padding.
-                            contentPadding = PaddingValues(bottom = 96.dp)
+                                .fillMaxWidth()
+                                .weight(1f)
                         ) {
-                            item {
-                                val currencySymbol = com.finance.splitup.data.Currencies.getSymbol(viewModel.defaultCurrency)
-                                val totalNetOwed = groups.filter { !it.isArchived }.sumOf { group ->
-                                    viewModel.getUserNetBalance(group, viewModel.defaultCurrency)
-                                }
-                                Card(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .tourTarget(TourHighlightArea.CENTER_GROUPS_LIST),
-                                    shape = RoundedCornerShape(20.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                                            modifier = Modifier.size(52.dp)
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.PieChart,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(28.dp),
-                                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                                )
-                                            }
-                                        }
-                                        Spacer(modifier = Modifier.width(16.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("Total Net Balance", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
-                                            // The blue card keeps its own foreground colour: red on blue
-                                            // is unreadable, and a zero balance must not read "+€0.00".
-                                            AnimatedAmountText(
-                                                targetAmount = kotlin.math.abs(totalNetOwed),
-                                                currencySymbol = currencySymbol,
-                                                prefix = when {
-                                                    totalNetOwed > 0.01 -> "+"
-                                                    totalNetOwed < -0.01 -> "-"
-                                                    else -> ""
-                                                },
-                                                fontSize = 24.sp,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                                            )
-                                            Text("Across all active shared groups", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (pendingInvitationGroups.isNotEmpty()) {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 10.dp, vertical = 2.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                // The floating add button sits over the list. The last row
+                                // must be able to scroll clear of it at a large text
+                                // setting, so the list carries the button's height and
+                                // margin as bottom padding.
+                                contentPadding = PaddingValues(bottom = 96.dp)
+                            ) {
                                 item {
-                                    Text("Pending Group Invitations 📩", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
-                                }
-                                items(pendingInvitationGroups, key = { "pending_${it.id}" }) { group ->
+                                    val currencySymbol = com.finance.splitup.data.Currencies.getSymbol(viewModel.defaultCurrency)
+                                    val totalNetOwed = groups.filter { !it.isArchived }.sumOf { group ->
+                                        viewModel.getUserNetBalance(group, viewModel.defaultCurrency)
+                                    }
                                     Card(
                                         modifier = Modifier
-                                            .animateItem()
-                                            .fillMaxWidth(),
-                                        shape = RoundedCornerShape(16.dp),
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
+                                            .fillMaxWidth()
+                                            .tourTarget(TourHighlightArea.CENTER_GROUPS_LIST),
+                                        shape = RoundedCornerShape(20.dp),
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
                                     ) {
-                                        Column(
-                                            modifier = Modifier.padding(16.dp),
-                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        Row(
+                                            modifier = Modifier.padding(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                                                modifier = Modifier.size(52.dp)
                                             ) {
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(group.name, style = SplitUpType.RowTitle, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                                                    Text("Invited by ${group.createdBy}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f))
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.PieChart,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(28.dp),
+                                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                                    )
                                                 }
-                                                Text("${group.members.size} active members", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
                                             }
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            Spacer(modifier = Modifier.width(16.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("Total Net Balance", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                                                // The blue card keeps its own foreground colour: red on blue
+                                                // is unreadable, and a zero balance must not read "+€0.00".
+                                                AnimatedAmountText(
+                                                    targetAmount = kotlin.math.abs(totalNetOwed),
+                                                    currencySymbol = currencySymbol,
+                                                    prefix = when {
+                                                        totalNetOwed > 0.01 -> "+"
+                                                        totalNetOwed < -0.01 -> "-"
+                                                        else -> ""
+                                                    },
+                                                    fontSize = 24.sp,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                )
+                                                Text("Across all active shared groups", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (pendingInvitationGroups.isNotEmpty()) {
+                                    item {
+                                        Text("Pending Group Invitations 📩", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                    items(pendingInvitationGroups, key = { "pending_${it.id}" }) { group ->
+                                        Card(
+                                            modifier = Modifier
+                                                .animateItem()
+                                                .fillMaxWidth(),
+                                            shape = RoundedCornerShape(16.dp),
+                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(16.dp),
+                                                verticalArrangement = Arrangement.spacedBy(10.dp)
                                             ) {
-                                                Button(
-                                                    onClick = { viewModel.acceptGroupInvitation(group.id) },
-                                                    modifier = Modifier.weight(1f),
-                                                    shape = RoundedCornerShape(10.dp)
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
                                                 ) {
-                                                    Text("Accept", fontWeight = FontWeight.Bold)
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(group.name, style = SplitUpType.RowTitle, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                                                        Text("Invited by ${group.createdBy}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f))
+                                                    }
+                                                    Text("${group.members.size} active members", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
                                                 }
-                                                OutlinedButton(
-                                                    onClick = { viewModel.declineGroupInvitation(group.id) },
-                                                    modifier = Modifier.weight(1f),
-                                                    shape = RoundedCornerShape(10.dp)
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                 ) {
-                                                    Text("Decline", fontWeight = FontWeight.Bold)
+                                                    Button(
+                                                        onClick = { viewModel.acceptGroupInvitation(group.id) },
+                                                        modifier = Modifier.weight(1f),
+                                                        shape = RoundedCornerShape(10.dp)
+                                                    ) {
+                                                        Text("Accept", fontWeight = FontWeight.Bold)
+                                                    }
+                                                    OutlinedButton(
+                                                        onClick = { viewModel.declineGroupInvitation(group.id) },
+                                                        modifier = Modifier.weight(1f),
+                                                        shape = RoundedCornerShape(10.dp)
+                                                    ) {
+                                                        Text("Decline", fontWeight = FontWeight.Bold)
+                                                    }
                                                 }
                                             }
                                         }
                                     }
                                 }
-                            }
 
-                            item {
-                                // The chip row scrolls; the fade marks that more filters
-                                // are off-screen, and the end padding keeps the last chip
-                                // clear of the fade when scrolled to the end.
-                                Box(modifier = Modifier.fillMaxWidth()) {
-                                LazyRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    contentPadding = PaddingValues(start = 2.dp, end = 30.dp)
-                                ) {
-                                    item {
-                                        FilterChip(
-                                            selected = selectedGroupTypeFilter == null,
-                                            onClick = { selectedGroupTypeFilter = null },
-                                            label = { Text("All") },
-                                            shape = RoundedCornerShape(10.dp)
-                                        )
-                                    }
-                                    val types = listOf("Trip", "Roommates", "Dinner", "Other", "Archived")
-                                    items(types) { type ->
-                                        FilterChip(
-                                            selected = selectedGroupTypeFilter == type,
-                                            onClick = {
-                                                selectedGroupTypeFilter = if (selectedGroupTypeFilter == type) null else type
-                                            },
-                                            label = {
-                                                Text(
-                                                    text = type,
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                                )
-                                            },
-                                            shape = RoundedCornerShape(10.dp)
-                                        )
-                                    }
+                                item {
+                                    Text(if (selectedGroupTypeFilter == "Archived") "Archived Groups" else "Your Active Groups", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.CenterEnd)
-                                        .width(28.dp)
-                                        .fillMaxHeight()
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                0f to Color.Transparent,
-                                                1f to MaterialTheme.colorScheme.background
+
+                                if (filteredGroups.isEmpty()) {
+                                    if (isRefreshing) {
+                                        items(3) {
+                                            ShimmerGroupCard()
+                                        }
+                                    } else {
+                                        item {
+                                            com.finance.splitup.ui.components.EmptyStateComponent(
+                                                icon = Icons.Rounded.Groups,
+                                                title = "No Groups Found",
+                                                description = "Create a group or join via invite link to split expenses with friends and family!",
+                                                primaryActionText = "Create Group",
+                                                onPrimaryAction = onNavigateToCreateGroup
                                             )
-                                        )
-                                )
-                                }
-                            }
-
-                            item {
-                                Text(if (selectedGroupTypeFilter == "Archived") "Archived Groups" else "Your Active Groups", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                            }
-
-                            if (filteredGroups.isEmpty()) {
-                                if (isRefreshing) {
-                                    items(3) {
-                                        ShimmerGroupCard()
+                                        }
                                     }
                                 } else {
-                                    item {
-                                        com.finance.splitup.ui.components.EmptyStateComponent(
-                                            icon = Icons.Rounded.Groups,
-                                            title = "No Groups Found",
-                                            description = "Create a group or join via invite link to split expenses with friends and family!",
-                                            primaryActionText = "Create Group",
-                                            onPrimaryAction = onNavigateToCreateGroup
+                                    items(filteredGroups) { group ->
+                                        GroupCard(
+                                            modifier = Modifier.animateItem(),
+                                            group = group,
+                                            viewModel = viewModel,
+                                            onClick = {
+                                                selectedGroupId = group.id
+                                                if (navigator.scaffoldDirective.maxHorizontalPartitions > 1) {
+                                                    coroutineScope.launch {
+                                                        navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, group.id)
+                                                    }
+                                                } else {
+                                                    onNavigateToGroupDetail(group.id)
+                                                }
+                                            }
                                         )
                                     }
-                                }
-                            } else {
-                                items(filteredGroups) { group ->
-                                    GroupCard(
-                                        modifier = Modifier.animateItem(),
-                                        group = group,
-                                        viewModel = viewModel,
-                                        onClick = {
-                                            selectedGroupId = group.id
-                                            if (navigator.scaffoldDirective.maxHorizontalPartitions > 1) {
-                                                coroutineScope.launch {
-                                                    navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, group.id)
-                                                }
-                                            } else {
-                                                onNavigateToGroupDetail(group.id)
-                                            }
-                                        }
-                                    )
                                 }
                             }
                         }
@@ -420,6 +385,64 @@ fun GroupsScreen(
         }
     )
 }
+}
+
+/**
+ * The group type filter chips. The row scrolls sideways; the fade marks that
+ * more filters are off-screen, and the end padding keeps the last chip clear of
+ * the fade when the row is scrolled to the end. It sits above the list, never
+ * inside it, so the row keeps its own height in portrait and in the short
+ * landscape list.
+ */
+@Composable
+private fun GroupTypeFilterRow(
+    selectedType: String?,
+    onSelectType: (String?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier = modifier.fillMaxWidth()) {
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(start = 2.dp, end = 30.dp)
+        ) {
+            item {
+                FilterChip(
+                    selected = selectedType == null,
+                    onClick = { onSelectType(null) },
+                    label = { Text("All") },
+                    shape = RoundedCornerShape(10.dp)
+                )
+            }
+            val types = listOf("Trip", "Roommates", "Dinner", "Other", "Archived")
+            items(types) { type ->
+                FilterChip(
+                    selected = selectedType == type,
+                    onClick = { onSelectType(if (selectedType == type) null else type) },
+                    label = {
+                        Text(
+                            text = type,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                    },
+                    shape = RoundedCornerShape(10.dp)
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .width(28.dp)
+                .fillMaxHeight()
+                .background(
+                    Brush.horizontalGradient(
+                        0f to Color.Transparent,
+                        1f to MaterialTheme.colorScheme.background
+                    )
+                )
+        )
+    }
 }
 
 @Composable

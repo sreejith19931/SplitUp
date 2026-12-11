@@ -153,8 +153,11 @@ fun GroupDetailContent(
     val isOwner = remember(group, selfName, selfEmail) { viewModel.isGroupOwner(group) }
     val isPendingUser = remember(group, selfName, selfEmail, isOwner) {
         // The owner cannot be invited to their own group, even when another
-        // account (or a leftover invite) carries the same display name.
-        !isOwner && group.invitedMembers.any { viewModel.isUserMatch(it, selfName, selfEmail) }
+        // account (or a leftover invite) carries the same display name. A
+        // member cannot be invited either: a stale pending row that an older
+        // client pushed back kept this banner on the phone that had joined.
+        !isOwner && !viewModel.isAlreadyMemberOfGroup(group, selfName, selfEmail) &&
+            group.invitedMembers.any { viewModel.isUserMatch(it, selfName, selfEmail) }
     }
     var showAddMemberDialog by remember { mutableStateOf(false) }
     var showEditGroupDialog by remember { mutableStateOf(false) }

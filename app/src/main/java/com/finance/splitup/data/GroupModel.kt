@@ -72,12 +72,50 @@ data class Group(
      * joined member is noise, so it is not shown and not counted.
      */
     val invitedMembers: List<String>
-        get() = pendingMembers.filterNot { p ->
-            // Exact text only: an older client leaves the row it accepted behind
-            // word for word, while a real invite for another account can differ
-            // in little more than the capitalisation of the same name.
-            members.any { it.trim() == p.trim() }
+        get() {
+            val joined = joinedPendingRows()
+            return pendingMembers.filterNot { p ->
+                // Exact text only: an older client leaves the row it accepted behind
+                // word for word, while a real invite for another account can differ
+                // in little more than the capitalisation of the same name.
+                members.any { it.trim() == p.trim() } || joined.any { it == p }
+            }
         }
+
+    /**
+     * Pending rows that belong to somebody who is already a member.
+     *
+     * The address decides, never the display name: the two-phone test accounts
+     * carry the same name and differ only in the case of one letter, so a name
+     * match would drop the other person's real invite (QA two-phone test,
+     * 11 Dec: the joined account kept its "Accept Invitation" banner).
+     *
+     * [memberEmails] is positionally aligned with `members ++ pendingMembers`, so
+     * a pending slot whose address also sits in a member slot is a duplicate.
+     * When the arrays do not line up, each row is paired by name instead.
+     */
+    fun joinedPendingRows(): List<String> {
+        if (pendingMembers.isEmpty() || members.isEmpty()) return emptyList()
+        val rows = members + pendingMembers
+        val aligned = memberEmails.map { it.trim().lowercase() }
+        val paired = if (aligned.size == rows.size) aligned
+        else rows.map { GroupMemberEmails.of(this, it).lowercase() }
+        val memberAddresses = paired.take(members.size).filter { it.contains('@') }.toSet()
+        if (memberAddresses.isEmpty()) return emptyList()
+        val pendingAddresses = paired.drop(members.size)
+        return pendingMembers.filterIndexed { i, _ ->
+            val address = pendingAddresses.getOrNull(i).orEmpty()
+            address.contains('@') && address in memberAddresses
+        }
+    }
+
+    /** Drops invites that belong to a member who already joined. */
+    fun prunedJoinedInvites(): Group {
+        if (pendingMembers.isEmpty() || members.isEmpty()) return this
+        val joined = joinedPendingRows()
+        if (joined.isEmpty()) return this
+        return copy(pendingMembers = pendingMembers.filterNot { p -> joined.any { it == p } })
+    }
 
     /**
      * Keeps the owner fields a cloud copy lost. An older client does not know

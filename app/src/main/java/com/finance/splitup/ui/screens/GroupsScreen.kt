@@ -163,8 +163,12 @@ fun GroupsScreen(
                     val pendingInvitationGroups = remember(groups, selfName, selfEmail) {
                         groups.filter { g ->
                             // The owner is never invited to their own group, even
-                            // when another account has the same display name.
+                            // when another account has the same display name. A
+                            // member is not invited either: a stale pending row
+                            // pushed back by an older client kept the invite card
+                            // beside the joined group.
                             !viewModel.isGroupOwner(g) &&
+                                !viewModel.isAlreadyMemberOfGroup(g, selfName, selfEmail) &&
                                 g.invitedMembers.any { viewModel.isUserMatch(it, selfName, selfEmail) }
                         }
                     }

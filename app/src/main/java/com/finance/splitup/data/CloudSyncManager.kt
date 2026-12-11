@@ -348,9 +348,12 @@ object CloudSyncManager {
     ): Pair<List<String>, List<String>> {
         val isPendingHere = pending.any { isSelfPendingEntry(it, userName, email, allowNameMatch = true) }
         val newMembers = if (isPendingHere) {
+            // Exact text only: a second account can carry the same name differing
+            // in one letter's case, and a lowercase de-dupe folded the joined row
+            // into the other account's row (QA two-phone test, 11 Dec).
             (members + userName)
                 .filter { it.isNotBlank() && !it.equals("You", ignoreCase = true) }
-                .distinctBy { it.lowercase() }
+                .distinct()
         } else members
         val newPending = pending.filterNot { isSelfPendingEntry(it, userName, email, allowNameMatch = true) }
         return newMembers to newPending
@@ -368,17 +371,22 @@ object CloudSyncManager {
         // that still holds a removed invite cannot push it back to the group.
         val removedKeys = (local.removedMemberKeys + (cloud?.removedMemberKeys ?: emptyList()))
             .map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
-        val members = (if (local.members.isEmpty()) cloud?.members ?: emptyList() else local.members)
+        // Union, not local-wins: a phone that has not pulled yet used to push
+        // its stale member list and delete a member who had just joined on the
+        // other phone (QA two-phone test, 11 Dec: the join was undone by the
+        // next expense saved on the owner's phone). A deliberate removal is
+        // recorded in removedMemberKeys and pruned at the end of this function.
+        val members = (local.members + (cloud?.members ?: emptyList())).distinct()
         val pendingRaw = if (local.pendingMembers.isEmpty()) cloud?.pendingMembers ?: emptyList() else local.pendingMembers
         // Push merge: email identity only. A display-name match would delete the
         // other same-named account's pending invite from the cloud document.
         val pending = pendingRaw.filterNot { isSelfPendingEntry(it, selfName, selfEmail, allowNameMatch = false) }
+        // uids stay local-wins: a removed member's uid cannot be recognised in
+        // removedMemberKeys (those hold names and addresses), so a union would
+        // bring a removed account back.
         val uids = if (local.memberUids.isEmpty()) cloud?.memberUids ?: emptyList() else local.memberUids
-        val emails = if (local.memberEmails.isEmpty()) {
-            cloud?.memberEmails ?: emptyList()
-        } else {
-            local.memberEmails
-        }.map { it.lowercase().trim() }.distinct()
+        val emails = (local.memberEmails + (cloud?.memberEmails ?: emptyList()))
+            .map { it.lowercase().trim() }.filter { it.isNotEmpty() }.distinct()
 
         val byId = LinkedHashMap<String, GroupExpense>()
         for (exp in (cloud?.expenses ?: emptyList()) + local.expenses) {
@@ -395,7 +403,7 @@ object CloudSyncManager {
             expenses = byId.values.toList(),
             deletedExpenseIds = tombstones.takeLast(200),
             removedMemberKeys = removedKeys.takeLast(100)
-        ).prunedRemovedMembers()
+        ).prunedRemovedMembers().prunedJoinedInvites()
     }
 
     /**

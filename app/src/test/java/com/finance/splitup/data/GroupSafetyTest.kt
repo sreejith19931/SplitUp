@@ -219,6 +219,7 @@ class GroupSafetyTest {
     @Test
     fun `deliberate member removal is not undone by the cloud copy`() {
         val local = group(members = listOf("Sreejith"), emails = listOf("sreejith@x.com"), uids = listOf("uid-self"))
+            .copy(removedMemberKeys = listOf("akshay", "akshay@x.com"))
         val cloud = group(
             members = listOf("Sreejith", "Akshay"),
             emails = listOf("sreejith@x.com", "akshay@x.com"),
@@ -228,6 +229,44 @@ class GroupSafetyTest {
         assertEquals(listOf("Sreejith"), merged.members)
         assertEquals(listOf("sreejith@x.com"), merged.memberEmails)
         assertEquals(listOf("uid-self"), merged.memberUids)
+    }
+
+    @Test
+    fun `a stale push keeps a member who joined on the other phone`() {
+        // The owner's phone had not pulled yet, so it knew only itself. Its push
+        // used to write that single-member list and delete the join.
+        val local = group(members = listOf("Sreejith Rajagopalan"), emails = listOf("owner@x.com"))
+        val cloud = group(
+            members = listOf("Sreejith Rajagopalan", "Sreejith rajagopalan"),
+            emails = listOf("owner@x.com", "guest@x.com"),
+            pending = emptyList()
+        )
+        val merged = CloudSyncManager.mergeGroupForPushCore(local, cloud)
+        assertEquals(listOf("Sreejith Rajagopalan", "Sreejith rajagopalan"), merged.members)
+        assertTrue(merged.memberEmails.contains("guest@x.com"))
+    }
+
+    @Test
+    fun `a pending row for a member address is not an invite`() {
+        val g = group(
+            members = listOf("Sreejith Rajagopalan", "Sreejith rajagopalan"),
+            emails = listOf("owner@x.com", "guest@x.com", "guest@x.com"),
+            pending = listOf("Sreejith rajagopalan")
+        )
+        assertTrue(g.invitedMembers.isEmpty())
+        assertTrue(g.prunedJoinedInvites().pendingMembers.isEmpty())
+    }
+
+    @Test
+    fun `a real invite for a namesake address is kept`() {
+        // Same display name, different account: the address does not match a
+        // member, so the invite must stay.
+        val g = group(
+            members = listOf("Sreejith Rajagopalan"),
+            emails = listOf("owner@x.com", "other@x.com"),
+            pending = listOf("Sreejith rajagopalan")
+        )
+        assertEquals(listOf("Sreejith rajagopalan"), g.invitedMembers)
     }
 
     @Test

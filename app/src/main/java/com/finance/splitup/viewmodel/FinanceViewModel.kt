@@ -1691,7 +1691,13 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             emoji = emoji,
             colorHex = colorHex,
             members = finalMembers.distinct(),
-            pendingMembers = pendingMembers.filter { !isUserMatch(it, selfName, selfEmail) }.distinct(),
+            // Exact text, not a case-folded name match: a second account with the
+            // same display name is a real invite, and the old filter dropped it at
+            // creation (two-phone QA, 11 Dec: the group had no invite row).
+            pendingMembers = pendingMembers.filterNot { entry ->
+                val e = entry.trim()
+                if (e.contains('@')) e.equals(selfEmail, ignoreCase = true) else e == selfName.trim()
+            }.distinct(),
             memberEmails = memberEmails,
             expenses = emptyList(),
             createdBy = selfName,

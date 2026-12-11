@@ -327,7 +327,13 @@ suspend fun sendGroupActivityNotification(
     }
 
     // 2. Resolve UIDs by member emails or targetEmail
-    val candidateEmails = (group.memberEmails + listOfNotNull(targetEmail))
+    val (rawEmails, rawNames) = notificationCandidates(
+        memberEmails = group.memberEmails,
+        memberNames = group.members + listOfNotNull(group.createdBy),
+        targetEmail = targetEmail,
+        targetName = targetName
+    )
+    val candidateEmails = rawEmails
         .filter { it.isNotBlank() && !it.equals(user.email, ignoreCase = true) }
         .distinct()
 
@@ -349,7 +355,7 @@ suspend fun sendGroupActivityNotification(
 
     // 3. Resolve UIDs by name — always needed for an addressed request whose
     //    email lookup came up empty.
-    val candidateNames = (group.members + listOfNotNull(targetName, group.createdBy))
+    val candidateNames = rawNames
         .filter { it.isNotBlank() && !it.equals("You", ignoreCase = true) && !it.equals(user.displayName, ignoreCase = true) }
         .distinct()
 
@@ -458,6 +464,28 @@ suspend fun sendGroupActivityNotification(
                     a.memberSplits == b.memberSplits &&
                     a.category == b.category
         }
+}
+
+/**
+ * Who an in-app notification may be addressed to: the emails and names to
+ * resolve into recipient accounts.
+ *
+ * A notification addressed to [targetEmail] goes to that one member and nobody
+ * else. Resolving every group member instead sent an approval request to
+ * members who could not approve it, while the real approver saw nothing.
+ * Routine activity (no [targetEmail]) stays a group-wide broadcast.
+ */
+internal fun notificationCandidates(
+    memberEmails: List<String>,
+    memberNames: List<String>,
+    targetEmail: String?,
+    targetName: String?
+): Pair<List<String>, List<String>> {
+    val addressee = targetEmail?.trim().orEmpty()
+    if (addressee.isNotEmpty()) {
+        return listOf(addressee) to listOfNotNull(targetName?.trim()?.takeIf { it.isNotEmpty() })
+    }
+    return memberEmails to memberNames
 }
 
 /** Vercel serverless function that verifies the caller's Firebase ID token and

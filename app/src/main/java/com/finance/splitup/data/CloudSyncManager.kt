@@ -1405,6 +1405,13 @@ object CloudSyncManager {
 
                 val processedExpenses = group.expenses.map { exp ->
                     var currentExp = exp
+                    // "You" is this phone's word for its own account. Pushed
+                    // as-is, EVERY member read the expense as their own and
+                    // skipped the approval gate (paidBy == "You" matches
+                    // everyone). Stamp the real name on the shared copy.
+                    if (currentExp.paidBy.trim().equals("You", ignoreCase = true) && userName.isNotBlank() && userName != "You") {
+                        currentExp = currentExp.copy(paidBy = userName)
+                    }
                     if (!currentExp.receiptImagePath.isNullOrBlank() && currentExp.receiptUrl.isNullOrBlank() && context != null) {
                         val uploadedUrl = uploadReceiptImageToStorage(context, currentExp.receiptImagePath!!, "group_receipts/${group.id}/${currentExp.id}.jpg")
                         if (uploadedUrl != null) {
@@ -1984,8 +1991,12 @@ object CloudSyncManager {
                                     } catch (e: Exception) {
                                         Log.e(TAG, "Failed saving incoming approval request to local DB", e)
                                     }
+                                    // A shade notification for a request the member
+                                    // cannot open was the reported bug. Notify the
+                                    // addressee only, so every approval
+                                    // notification has a request behind it.
+                                    showSystemNotification(context, title, body, requestId, groupId)
                                 }
-                                showSystemNotification(context, title, body, requestId, groupId)
                             }
                         }
                     }

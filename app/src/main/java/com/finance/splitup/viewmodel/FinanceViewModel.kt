@@ -173,7 +173,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                 try {
                     repository.getPendingApprovalRequestsForOwner().collect { list ->
                         _pendingApprovalRequestsFallback.value = list.filter { req ->
-                            req.status == "PENDING" && !isUserMatch(req.requestedBy, currentUserName, currentUserEmail)
+                            isApprovalActionableByMe(req)
                         }
                     }
                 } catch (_: Exception) {}
@@ -673,7 +673,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         repository.getPendingApprovalRequestsForOwner()
             .map { list ->
                 list.filter { req ->
-                    req.status == "PENDING" && !isUserMatch(req.requestedBy, currentUserName, currentUserEmail)
+                    isApprovalActionableByMe(req)
                 }
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), _pendingApprovalRequestsFallback.value)
@@ -1746,6 +1746,37 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         }
     }
 
+    /**
+     * True when an approval request is addressed to ME and I may act on it.
+     *
+     * A request is addressed to one member. The old list showed every PENDING
+     * row the phone had synced, so a member saw an approval notification (and a
+     * card) for a request the database refused to show them (firestore.rules
+     * allow only the addressee), or one addressed to somebody else.
+     *
+     * A request I sent is never actionable by me, and a request addressed by
+     * email to another member is never mine — even when my display name is
+     * similar. Legacy rows without an address fall back to the name check.
+     */
+    internal fun isApprovalActionableByMe(
+        req: com.finance.splitup.data.db.GroupApprovalRequestEntity,
+        selfName: String = currentUserName,
+        selfEmail: String = currentUserEmail
+    ): Boolean {
+        if (req.status != "PENDING") return false
+        val myEmail = selfEmail.trim().lowercase()
+        if (myEmail.isNotBlank() && req.requestedByEmail.trim().equals(myEmail, ignoreCase = true)) return false
+        if (isUserMatch(req.requestedBy, selfName, selfEmail)) return false
+
+        val ownerEmail = req.ownerEmail.trim().lowercase()
+        if (ownerEmail.contains('@')) return myEmail.isNotBlank() && ownerEmail == myEmail
+
+        val ownerName = req.ownerName.trim()
+        if (ownerName.equals("You", ignoreCase = true)) return true
+        if (selfName.isNotBlank() && nameMatches(ownerName.lowercase(), selfName.trim().lowercase())) return true
+        return false
+    }
+
     fun isUserMatch(memberName: String, selfName: String, selfEmail: String): Boolean {
         if (memberName.isBlank()) return false
         val mLower = memberName.lowercase().trim()
@@ -2409,7 +2440,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             } else null
 
             if (requiresApproval && ownerEmail != null) {
-                val ownerName = group.createdBy.ifBlank { group.members.firstOrNull() ?: "Owner" }
+                val ownerName = resolveOwnerName(group, ownerEmail)
                 val payload = kotlinx.serialization.json.Json.encodeToString(GroupExpense.serializer(), expense)
                 createApprovalRequest(
                     group = group,
@@ -2484,7 +2515,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             } else null
 
             if (requiresApproval && ownerEmail != null) {
-                val ownerName = group.createdBy.ifBlank { group.members.firstOrNull() ?: "Owner" }
+                val ownerName = resolveOwnerName(group, ownerEmail)
                 createApprovalRequest(
                     group = group,
                     targetId = expenseId,
@@ -2571,7 +2602,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             }
 
             if (requiresApproval && ownerEmail != null) {
-                val ownerName = group.createdBy.ifBlank { group.members.firstOrNull() ?: "Owner" }
+                val ownerName = resolveOwnerName(group, ownerEmail)
                 val payload = kotlinx.serialization.json.Json.encodeToString(
                     GroupExpense.serializer(),
                     normalizedExpense.copy(updatedAt = System.currentTimeMillis())
@@ -2857,10 +2888,26 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         if (owner.contains('@')) return normalize(owner)
         // 3. The owner email stored on the group document.
         normalize(group.ownerEmail)?.takeIf { addressable(it) }?.let { return it }
-        // 4. Any other member email (best effort, previous behaviour).
-        normalize(group.memberEmails.find { e -> e.isNotBlank() && !isUserMatch(e, selfName, selfEmail) })
-            ?.takeIf { addressable(it) }?.let { return it }
+        // Never fall back to another member's address: that guess sent the
+        // request to someone who could not approve it, so the real owner got
+        // nothing to act on while a stray notification appeared elsewhere.
+        // No address means no request — the caller applies the change directly.
         return null
+    }
+
+    /** The display name paired with [ownerEmail] in [group], used to label an
+     *  approval request. Never another member's name: a wrong name made the
+     *  request look like it belonged to somebody else. */
+    fun resolveOwnerName(group: Group, ownerEmail: String?): String {
+        val email = ownerEmail?.trim()?.lowercase().orEmpty()
+        if (email.isBlank()) return ""
+        val paired = group.allMembers.firstOrNull {
+            com.finance.splitup.data.GroupMemberEmails.of(group, it).equals(email, ignoreCase = true)
+        }
+        if (!paired.isNullOrBlank()) return paired
+        val created = group.createdBy.trim()
+        if (created.isNotBlank() && !created.contains('@') && !com.finance.splitup.data.looksLikeUserId(created)) return created
+        return email.substringBefore('@')
     }
 
     fun undoActivityLog(log: com.finance.splitup.data.db.ActivityLogEntity) {

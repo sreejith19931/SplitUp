@@ -798,5 +798,141 @@ class FinanceViewModelTest {
         pendingList = viewModel.pendingApprovalRequests.value
         assertFalse(pendingList.any { it.id == reqToDecline.id })
     }
+
+    @Test
+    fun approvalRequestTargetsTheRealGroupOwnerEmail() {
+        val viewModel = FinanceViewModel()
+        val group = Group(
+            name = "Owner Group",
+            type = "Trip",
+            members = listOf("Bob", "Alice"),
+            memberEmails = listOf("bob@example.com", "alice@example.com"),
+            createdBy = "Alice",
+            requireApproval = true
+        )
+
+        // Bob's address comes first in the list. A positional or "first other
+        // member" guess addressed the request to Bob, who cannot approve it.
+        assertEquals("alice@example.com", viewModel.resolveOwnerEmail(group, "You", "you@example.com"))
+        assertEquals("Alice", viewModel.resolveOwnerName(group, "alice@example.com"))
+    }
+
+    @Test
+    fun approvalRequestNeverFallsBackToAnotherMember() {
+        val viewModel = FinanceViewModel()
+        val group = Group(
+            name = "No Owner Email",
+            type = "Trip",
+            members = listOf("Bob", "Alice"),
+            memberEmails = listOf("bob@example.com", ""),
+            createdBy = "Alice",
+            requireApproval = true
+        )
+
+        // Alice has no address anywhere. Guessing Bob's would create a request
+        // he can never approve, so no request address is returned at all.
+        assertNull(viewModel.resolveOwnerEmail(group, "You", "you@example.com"))
+    }
+
+    @Test
+    fun expenseOwnerEditsOwnExpenseWithoutApproval() {
+        val viewModel = FinanceViewModel()
+        val group = Group(
+            name = "Payer Group",
+            type = "Trip",
+            members = listOf("You", "Alice"),
+            memberEmails = listOf("you@example.com", "alice@example.com"),
+            createdBy = "Alice",
+            ownerEmail = "alice@example.com",
+            requireApproval = true,
+            expenses = listOf(
+                com.finance.splitup.data.GroupExpense(
+                    id = "payer_expense",
+                    title = "Dinner",
+                    amount = 40.0,
+                    paidBy = "You",
+                    date = "Today",
+                    splitAmong = listOf("You", "Alice"),
+                    currency = Currencies.EUR
+                )
+            )
+        )
+        // I am not the group owner here: the payer exemption alone must apply.
+        assertFalse(viewModel.isGroupOwner(group))
+        viewModel._groupsFallback.value = listOf(group)
+
+        viewModel.updateGroupExpense(group.id, group.expenses.first().copy(title = "Dinner (edited)"))
+
+        val updated = viewModel.groups.value.first { it.id == group.id }
+        assertEquals("Dinner (edited)", updated.expenses.first().title)
+    }
+
+    @Test
+    fun groupOwnerEditsMemberExpenseWithoutApproval() {
+        val viewModel = FinanceViewModel()
+        viewModel.addGroup(
+            "Owner Edits", "Trip", listOf("Alice"),
+            memberEmails = listOf("", "alice@example.com"),
+            requireApproval = true
+        )
+        val group = viewModel.groups.value.first { it.name == "Owner Edits" }
+        assertTrue(viewModel.isGroupOwner(group))
+
+        viewModel.addGroupExpense(group.id, "Lunch", 40.0, "Alice", listOf("You", "Alice"), "Today")
+        val withExpense = viewModel.groups.value.first { it.id == group.id }
+        assertTrue(withExpense.expenses.isNotEmpty())
+
+        viewModel.updateGroupExpense(group.id, withExpense.expenses.first().copy(title = "Lunch (edited)"))
+
+        val updated = viewModel.groups.value.first { it.id == group.id }
+        assertEquals("Lunch (edited)", updated.expenses.first().title)
+    }
+
+    @Test
+    fun approvalsListShowsOnlyRequestsAddressedToMe() {
+        val viewModel = FinanceViewModel()
+        fun request(ownerName: String, ownerEmail: String, requestedBy: String, requestedByEmail: String) =
+            com.finance.splitup.data.db.GroupApprovalRequestEntity(
+                id = "r_${ownerEmail}_$requestedByEmail",
+                groupId = "g1",
+                groupName = "Group",
+                targetId = "t1",
+                requestType = "EXPENSE_EDIT",
+                requestedBy = requestedBy,
+                requestedByEmail = requestedByEmail,
+                ownerName = ownerName,
+                ownerEmail = ownerEmail,
+                payloadJson = "{}",
+                status = "PENDING"
+            )
+
+        assertTrue(
+            viewModel.isApprovalActionableByMe(
+                request("You", "you@example.com", "Bob", "bob@example.com"),
+                "You", "you@example.com"
+            )
+        )
+        // Addressed to another member by email: not mine.
+        assertFalse(
+            viewModel.isApprovalActionableByMe(
+                request("You", "alice@example.com", "Bob", "bob@example.com"),
+                "You", "you@example.com"
+            )
+        )
+        // My own request is never actionable by me.
+        assertFalse(
+            viewModel.isApprovalActionableByMe(
+                request("You", "you@example.com", "You", "you@example.com"),
+                "You", "you@example.com"
+            )
+        )
+        // A decided request is not actionable.
+        assertFalse(
+            viewModel.isApprovalActionableByMe(
+                request("You", "you@example.com", "Bob", "bob@example.com").copy(status = "APPROVED"),
+                "You", "you@example.com"
+            )
+        )
+    }
 }
 

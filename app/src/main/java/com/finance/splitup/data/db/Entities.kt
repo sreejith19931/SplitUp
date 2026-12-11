@@ -152,6 +152,10 @@ data class GroupEntity(
     val isArchived: Boolean = false,
     val requireApproval: Boolean = true,
     val deletedExpenseIds: List<String> = emptyList(),
+    // Names and addresses of members a device removed. Without a column the
+    // list was lost on every save, so the push merge pulled the removed invite
+    // straight back (two-phone QA, 11 Dec).
+    val removedMemberKeys: List<String> = emptyList(),
     val isDirty: Boolean = true
 ) {
     fun toDomain() = Group(
@@ -159,7 +163,7 @@ data class GroupEntity(
         memberUids = memberUids, memberEmails = memberEmails, expenses = expenses,
         createdBy = createdBy, ownerEmail = ownerEmail, updatedAt = updatedAt, emoji = emoji,
         colorHex = colorHex, isArchived = isArchived, requireApproval = requireApproval,
-        deletedExpenseIds = deletedExpenseIds
+        deletedExpenseIds = deletedExpenseIds, removedMemberKeys = removedMemberKeys
     )
     companion object {
         fun fromDomain(group: Group, isDirty: Boolean = true) = GroupEntity(
@@ -169,6 +173,7 @@ data class GroupEntity(
             createdBy = group.createdBy, ownerEmail = group.ownerEmail, updatedAt = group.updatedAt,
             emoji = group.emoji, colorHex = group.colorHex, isArchived = group.isArchived,
             requireApproval = group.requireApproval, deletedExpenseIds = group.deletedExpenseIds,
+            removedMemberKeys = group.removedMemberKeys,
             isDirty = isDirty
         )
     }

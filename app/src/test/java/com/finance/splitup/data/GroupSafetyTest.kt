@@ -247,6 +247,16 @@ class GroupSafetyTest {
     }
 
     @Test
+    fun `removed member keys survive a database round trip`() {
+        // They had no column, so every save dropped them and the push merge
+        // brought the removed invite back.
+        val g = group(members = listOf("Sreejith"))
+            .copy(removedMemberKeys = listOf("sreejith rajagopalan", "guest@x.com"))
+        val back = com.finance.splitup.data.db.GroupEntity.fromDomain(g).toDomain()
+        assertEquals(listOf("sreejith rajagopalan", "guest@x.com"), back.removedMemberKeys)
+    }
+
+    @Test
     fun `a pending row that matches a member word for word is not an invite`() {
         val g = group(
             members = listOf("Sreejith Rajagopalan", "Sreejith rajagopalan"),

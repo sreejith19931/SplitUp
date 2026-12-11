@@ -487,33 +487,55 @@ fun AddGroupExpenseScreen(
                 }
             }
 
-            Text("Paid By", style = SplitUpType.SectionTitle)
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                group?.allMembers?.forEachIndexed { index, member ->
-                    // Follow the member row, not the name: with two namesakes a
-                    // name match labelled BOTH chips "(You)" and lit both up.
-                    val isSelf = com.finance.splitup.data.GroupIdentity.isMe(
-                        group, member, currentUserName, viewModel.currentUserEmail, index
-                    )
-                    val sharedName = group.allMembers.count { it.equals(member, ignoreCase = true) } > 1
-                    val chipLabel = when {
-                        isSelf -> if (member == "You") "You" else "$member (You)"
-                        sharedName -> {
-                            val address = com.finance.splitup.data.GroupIdentity.emailOf(group, member, index)
-                            if (address.isBlank()) member else "$member · ${address.substringBefore('@')}"
-                        }
-                        else -> member
-                    }
-                    FilterChip(
-                        selected = paidBy == member || (isSelf && paidBy == "You"),
-                        onClick = { paidBy = member },
-                        label = { Text(chipLabel, fontWeight = FontWeight.Medium) },
-                        leadingIcon = { MemberAvatar(name = member, size = 20.dp) },
+            // One person from a list of taps: a drop-down, never typed text. The
+            // rows follow the member list, so two accounts with the same name keep
+            // their own row (two-phone QA, 11 Dec).
+            val payerRows = remember(group, paidBy, currentUserName) {
+                if (group == null) emptyList()
+                else com.finance.splitup.data.GroupMemberRows.joined(
+                    com.finance.splitup.data.GroupMemberRows.of(group, currentUserName, viewModel.currentUserEmail)
+                )
+            }
+            var payerMenuOpen by remember { mutableStateOf(false) }
+            if (group != null) {
+                ExposedDropdownMenuBox(
+                    expanded = payerMenuOpen,
+                    onExpandedChange = { payerMenuOpen = it }
+                ) {
+                    OutlinedTextField(
+                        value = payerRows.firstOrNull { it.name.trim() == paidBy.trim() }?.label
+                            ?: if (paidBy == "You") "You" else paidBy,
+                        onValueChange = {},
+                        readOnly = true,
+                        singleLine = true,
+                        label = { Text("Paid By") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = payerMenuOpen) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true),
                         shape = RoundedCornerShape(12.dp)
                     )
+                    ExposedDropdownMenu(
+                        expanded = payerMenuOpen,
+                        onDismissRequest = { payerMenuOpen = false }
+                    ) {
+                        payerRows.forEach { row ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (row.isNamesake && row.email.isNotBlank())
+                                            "${row.label} · ${row.email}"
+                                        else row.label
+                                    )
+                                },
+                                leadingIcon = { MemberAvatar(name = row.name, size = 22.dp) },
+                                onClick = {
+                                    paidBy = row.name
+                                    payerMenuOpen = false
+                                }
+                            )
+                        }
+                    }
                 }
             }
 

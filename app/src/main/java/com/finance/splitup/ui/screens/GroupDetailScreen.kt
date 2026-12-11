@@ -1345,7 +1345,7 @@ fun GroupDetailContent(
 
     if (editingGroupExpense != null) {
         EditGroupExpenseDialog(
-            groupId = group.id,
+            group = group,
             expense = editingGroupExpense!!,
             viewModel = viewModel,
             onDismiss = { editingGroupExpense = null }

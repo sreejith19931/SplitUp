@@ -1,4 +1,18 @@
 <resources>
     <string name="app_name">SplitUp</string>
     <string name="default_web_client_id" translatable="false">158227892223-mnbsf395v28n11mi5816co2pn25mt1al.apps.googleusercontent.com</string>
+
+    <!-- Edit group dialog: members are picked by tap, never typed -->
+    <string name="edit_group_members_title">Members</string>
+    <string name="edit_group_members_hint">Use Add Member on the group page to invite someone new.</string>
+    <string name="edit_group_member_remove">Remove %1$s</string>
+    <string name="edit_group_member_you">You</string>
+    <string name="edit_group_member_creator">(Creator)</string>
+    <string name="edit_group_member_invited">(Invited)</string>
+    <string name="edit_group_member_namesake_hint">Another member has the same name. The email tells them apart.</string>
+
+    <!-- Edit expense dialog: the payer is one person from a list -->
+    <string name="edit_expense_paid_by">Paid by</string>
+    <string name="edit_expense_paid_by_pick">Choose who paid</string>
+    <string name="edit_expense_payer_option">%1$s · %2$s</string>
 </resources>

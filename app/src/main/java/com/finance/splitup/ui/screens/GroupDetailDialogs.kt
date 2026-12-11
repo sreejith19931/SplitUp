@@ -15,6 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.finance.splitup.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -51,7 +53,11 @@ fun EditGroupDetailsDialog(
 ) {
     var editGroupName by remember { mutableStateOf(group.name) }
     var editGroupType by remember { mutableStateOf(group.type) }
-    var editMembersInput by remember { mutableStateOf(group.members.joinToString(", ")) }
+    // Members are picked by tap. Typing "A, B, C" could not tell two members
+    // with the same name apart, and a comma inside a name broke the list.
+    var memberRows by remember(group) {
+        mutableStateOf(com.finance.splitup.data.GroupMemberRows.of(group, viewModel.currentUserName, viewModel.currentUserEmail))
+    }
     var editRequireApproval by remember { mutableStateOf(group.requireApproval) }
     val isCreator = viewModel.isGroupOwner(group)
 
@@ -118,13 +124,87 @@ fun EditGroupDetailsDialog(
                     }
                 }
 
-                OutlinedTextField(
-                    value = editMembersInput,
-                    onValueChange = { editMembersInput = it },
-                    label = { Text("Members (comma separated)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
+                Text(
+                    text = stringResource(R.string.edit_group_members_title),
+                    style = SplitUpType.ItemTitleMedium
+                )
+                val joinedRows = com.finance.splitup.data.GroupMemberRows.joined(memberRows)
+                val invitedRows = com.finance.splitup.data.GroupMemberRows.invited(memberRows)
+                joinedRows.forEach { row ->
+                    Card(
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = row.label +
+                                        if (row.isCreator) " " + stringResource(R.string.edit_group_member_creator) else "",
+                                    style = SplitUpType.RowTitle
+                                )
+                                if (row.email.isNotBlank()) {
+                                    Text(
+                                        text = row.email,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = {
+                                    // Position in the CURRENT list: row.index is the
+                                    // position when the dialog opened and stays put
+                                    // after a removal.
+                                    val at = memberRows.indexOfFirst { it.index == row.index }
+                                    memberRows = com.finance.splitup.data.GroupMemberRows.removeAt(memberRows, at)
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.edit_group_member_remove, row.label),
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    }
+                }
+                if (joinedRows.any { it.isNamesake }) {
+                    Text(
+                        text = stringResource(R.string.edit_group_member_namesake_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (invitedRows.isNotEmpty()) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        invitedRows.forEach { row ->
+                            AssistChip(
+                                onClick = {},
+                                enabled = false,
+                                label = {
+                                    Text(
+                                        row.label + " " + stringResource(R.string.edit_group_member_invited),
+                                        style = SplitUpType.Caption
+                                    )
+                                },
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.edit_group_members_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Card(
@@ -159,8 +239,13 @@ fun EditGroupDetailsDialog(
         confirmButton = {
             Button(onClick = {
                 if (editGroupName.isNotBlank()) {
-                    val membersList = editMembersInput.split(",").map { it.trim() }.filter { it.isNotBlank() }
-                    viewModel.updateGroup(group.id, editGroupName.trim(), editGroupType, membersList, requireApproval = editRequireApproval)
+                                        viewModel.updateGroup(
+                        group.id,
+                        editGroupName.trim(),
+                        editGroupType,
+                        com.finance.splitup.data.GroupMemberRows.joinedNames(memberRows),
+                        requireApproval = editRequireApproval
+                    )
                     onDismiss()
                 }
             }) {
@@ -175,16 +260,30 @@ fun EditGroupDetailsDialog(
     )
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun EditGroupExpenseDialog(
-    groupId: String,
+    group: Group,
     expense: GroupExpense,
     viewModel: FinanceViewModel,
     onDismiss: () -> Unit
 ) {
     var editTitle by remember { mutableStateOf(expense.title) }
     var editAmount by remember { mutableStateOf(formatInputNumber(expense.amount)) }
-    var editPaidBy by remember { mutableStateOf(expense.paidBy) }
+    // The payer is one person from a list of taps, never typed text.
+    val payerRows = remember(group, expense.paidBy) {
+        com.finance.splitup.data.GroupMemberRows.joined(
+            com.finance.splitup.data.GroupMemberRows.of(group, viewModel.currentUserName, viewModel.currentUserEmail)
+        )
+    }
+    var selectedPayer by remember(expense.paidBy, payerRows) {
+        mutableStateOf(
+            payerRows.firstOrNull { expense.paidBy.trim().equals("You", ignoreCase = true) && it.isSelf }?.index
+                ?: payerRows.firstOrNull { it.name.trim() == expense.paidBy.trim() }?.index
+                ?: payerRows.firstOrNull()?.index
+        )
+    }
+    var payerMenuOpen by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -212,26 +311,57 @@ fun EditGroupExpenseDialog(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
                 )
-                OutlinedTextField(
-                    value = editPaidBy,
-                    onValueChange = { editPaidBy = it },
-                    label = { Text("Paid By") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
+                ExposedDropdownMenuBox(
+                    expanded = payerMenuOpen,
+                    onExpandedChange = { payerMenuOpen = it }
+                ) {
+                    OutlinedTextField(
+                        value = payerRows.firstOrNull { it.index == selectedPayer }?.label.orEmpty(),
+                        onValueChange = {},
+                        readOnly = true,
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.edit_expense_paid_by)) },
+                        placeholder = { Text(stringResource(R.string.edit_expense_paid_by_pick)) },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = payerMenuOpen) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    ExposedDropdownMenu(
+                        expanded = payerMenuOpen,
+                        onDismissRequest = { payerMenuOpen = false }
+                    ) {
+                        payerRows.forEach { row ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (row.isNamesake && row.email.isNotBlank())
+                                            stringResource(R.string.edit_expense_payer_option, row.label, row.email)
+                                        else row.label
+                                    )
+                                },
+                                onClick = {
+                                    selectedPayer = row.index
+                                    payerMenuOpen = false
+                                }
+                            )
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
             Button(onClick = {
                 val amt = editAmount.parseAmount()
+                val payerName = payerRows.firstOrNull { it.index == selectedPayer }?.name ?: expense.paidBy
                 if (editTitle.isNotBlank() && amt > 0.0) {
                     val updated = expense.copy(
                         title = editTitle,
                         amount = amt,
-                        paidBy = editPaidBy.ifBlank { "You" }
+                        paidBy = payerName.ifBlank { "You" }
                     )
-                    viewModel.updateGroupExpense(groupId, updated)
+                    viewModel.updateGroupExpense(group.id, updated)
                     onDismiss()
                 }
             }) {

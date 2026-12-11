@@ -378,6 +378,27 @@ object CloudSyncManager {
         return newMembers to newPending
     }
 
+    /**
+     * Keeps the removals this phone knows when a cloud copy arrives.
+     *
+     * A stale cloud document can still hold an invite that the owner removed.
+     * The pull used to insert that document as it was, so the invite came back
+     * on the next sync (two-phone QA, 11 Dec).
+     */
+    /** True when [email] was removed from [group]; an invite link must not add it back. */
+    internal fun isRemovedMember(group: Group, email: String?): Boolean {
+        val me = email?.trim()?.lowercase().orEmpty()
+        if (me.isBlank()) return false
+        return group.removedMemberKeys.any { it.trim().lowercase() == me }
+    }
+
+    internal fun keepLocalRemovals(cloudCopy: Group, local: Group?): Group {
+        if (local == null || local.removedMemberKeys.isEmpty()) return cloudCopy
+        val keys = (cloudCopy.removedMemberKeys + local.removedMemberKeys)
+            .map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
+        return cloudCopy.copy(removedMemberKeys = keys.takeLast(100)).prunedRemovedMembers()
+    }
+
     internal fun mergeGroupForPushCore(
         local: Group,
         cloud: Group?,
@@ -591,7 +612,7 @@ object CloudSyncManager {
                                 rawGrp.keepingKnownOwner(existingLocal), uid, email, userName
                             )
                             val grp = fetchGroupExpensesFromSubcollection(db, owned)
-                            repository.insertGroupClean(grp)
+                            repository.insertGroupClean(keepLocalRemovals(grp, existingLocal))
                         }
                     } catch (e: Exception) {
                         Log.e(TAG, "Failed to restore shared group ${doc.id}", e)
@@ -653,9 +674,14 @@ object CloudSyncManager {
                                         updates["ownerEmail"] = grpWithSubcoll.ownerEmail
                                     }
                                     db.collection("groups").document(grpWithSubcoll.id).update(updates).await()
-                                    repository.insertGroupClean(grpWithSubcoll.copy(memberUids = updatedUids, members = updatedMembers, pendingMembers = updatedPending))
+                                    repository.insertGroupClean(
+                                        keepLocalRemovals(
+                                            grpWithSubcoll.copy(memberUids = updatedUids, members = updatedMembers, pendingMembers = updatedPending),
+                                            existingLocal
+                                        )
+                                    )
                                 } else {
-                                    repository.insertGroupClean(grpWithSubcoll)
+                                    repository.insertGroupClean(keepLocalRemovals(grpWithSubcoll, existingLocal))
                                 }
                             }
                         } catch (e: Exception) {

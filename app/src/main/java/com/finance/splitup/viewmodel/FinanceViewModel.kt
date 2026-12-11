@@ -1817,6 +1817,12 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
             val userAuth = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
             val currentUid = userAuth?.uid ?: ""
 
+            // A removed member's invite is revoked; only a new invite can add them.
+            if (com.finance.splitup.data.CloudSyncManager.isRemovedMember(group, selfEmail)) {
+                com.finance.splitup.data.UiMessage.show("The owner removed you from this group. Ask them for a new invite.")
+                return@launch
+            }
+
             val updatedMembers = if (!group.members.contains(selfName)) group.members + selfName else group.members
             val updatedPending = group.pendingMembers.filter { !isUserMatch(it, selfName, selfEmail) }
             val updatedUids = if (currentUid.isNotBlank() && !group.memberUids.contains(currentUid)) group.memberUids + currentUid else group.memberUids
@@ -2279,6 +2285,15 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                         val currentEmail = userAuth?.email?.lowercase() ?: ""
                         val currentUid = userAuth?.uid ?: ""
 
+                        // A removed member's link is revoked: the group records their
+                        // address in removedMemberKeys, and the link must not add
+                        // them back. A new invite (a fresh pending row) is the only
+                        // way back in.
+                        val wasRemoved = com.finance.splitup.data.CloudSyncManager.isRemovedMember(group, currentEmail)
+                        if (wasRemoved) {
+                            onError("The owner removed you from this group. Ask them for a new invite.")
+                            return@launch
+                        }
                         val alreadyMember = isAlreadyMemberOfGroup(group, currentUserName, currentEmail)
                         val updatedMembers = if (alreadyMember) group.members else group.members + currentUserName
                         val updatedPending = group.pendingMembers.filter { !isUserMatch(it, currentUserName, currentEmail) }

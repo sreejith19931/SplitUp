@@ -95,14 +95,31 @@ data class Group(
         )
     }
 
-    /** Drops every member, invite, uid and email that [removedMemberKeys] names. */
+    /**
+     * Drops every member, invite, uid and email that [removedMemberKeys] names.
+     *
+     * A pending row holds a display NAME, and a shared name must never be a
+     * removal key (it would delete the other namesake). The address is the safe
+     * key, so a pending row is also dropped when the address paired to its slot
+     * is a removed key. [memberEmails] is positionally aligned with
+     * `members ++ pendingMembers`, which is what makes that pairing possible.
+     */
     fun prunedRemovedMembers(): Group {
         val keys = removedMemberKeys.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
         if (keys.isEmpty()) return this
         fun gone(value: String) = value.trim().lowercase() in keys
+        val rows = members + pendingMembers
+        val aligned = memberEmails.map { it.trim().lowercase() }
+        val paired = if (aligned.size == rows.size) aligned else emptyList()
+        fun pairedAddressGone(index: Int): Boolean {
+            val address = paired.getOrNull(index).orEmpty()
+            return address.contains('@') && address in keys
+        }
         return copy(
             members = members.filterNot { gone(it) },
-            pendingMembers = pendingMembers.filterNot { gone(it) },
+            pendingMembers = pendingMembers.filterIndexed { i, name ->
+                !gone(name) && !pairedAddressGone(members.size + i)
+            },
             memberEmails = memberEmails.filterNot { gone(it) },
             memberUids = memberUids.filterNot { gone(it) }
         )

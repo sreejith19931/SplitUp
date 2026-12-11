@@ -232,6 +232,64 @@ class GroupSafetyTest {
     }
 
     @Test
+    fun `a removed namesake invite stays gone after the push merge`() {
+        // The invite is a display NAME, and its address is the only safe key (the
+        // name is shared with the creator). The cloud copy still holds the row.
+        val local = group(
+            members = listOf("Sreejith Rajagopalan"),
+            pending = emptyList(),
+            emails = listOf("owner@x.com")
+        ).copy(removedMemberKeys = listOf("guest@x.com"))
+        val cloud = group(
+            members = listOf("Sreejith Rajagopalan"),
+            pending = listOf("Sreejith rajagopalan"),
+            emails = listOf("owner@x.com", "guest@x.com")
+        )
+        val merged = CloudSyncManager.mergeGroupForPushCore(local, cloud, "Sreejith Rajagopalan", "owner@x.com")
+        assertTrue(merged.pendingMembers.isEmpty())
+        assertFalse(merged.memberEmails.contains("guest@x.com"))
+        assertEquals(listOf("Sreejith Rajagopalan"), merged.members)
+    }
+
+    @Test
+    fun `a removed normal invite stays gone after the push merge`() {
+        val local = group(members = listOf("Sreejith"), emails = listOf("owner@x.com"))
+            .copy(removedMemberKeys = listOf("akshay", "akshay@x.com"))
+        val cloud = group(
+            members = listOf("Sreejith"),
+            pending = listOf("Akshay"),
+            emails = listOf("owner@x.com", "akshay@x.com")
+        )
+        val merged = CloudSyncManager.mergeGroupForPushCore(local, cloud)
+        assertTrue(merged.pendingMembers.isEmpty())
+        assertFalse(merged.memberEmails.contains("akshay@x.com"))
+    }
+
+    @Test
+    fun `a pull keeps the invite removed on this phone`() {
+        // The cloud document is newer but still holds the removed invite.
+        val local = group(members = listOf("Sreejith Rajagopalan"))
+            .copy(removedMemberKeys = listOf("guest@x.com"))
+        val cloud = group(
+            members = listOf("Sreejith Rajagopalan"),
+            pending = listOf("Sreejith rajagopalan"),
+            emails = listOf("owner@x.com", "guest@x.com")
+        )
+        val kept = CloudSyncManager.keepLocalRemovals(cloud, local)
+        assertTrue(kept.pendingMembers.isEmpty())
+        assertEquals(listOf("Sreejith Rajagopalan"), kept.members)
+    }
+
+    @Test
+    fun `an old invite link cannot add a removed member`() {
+        val cloud = group(members = listOf("Sreejith")).copy(removedMemberKeys = listOf("guest@x.com"))
+        assertTrue(CloudSyncManager.isRemovedMember(cloud, "guest@x.com"))
+        assertTrue(CloudSyncManager.isRemovedMember(cloud, "Guest@X.com"))
+        assertFalse(CloudSyncManager.isRemovedMember(cloud, "other@x.com"))
+        assertFalse(CloudSyncManager.isRemovedMember(cloud, ""))
+    }
+
+    @Test
     fun `a stale push keeps a member who joined on the other phone`() {
         // The owner's phone had not pulled yet, so it knew only itself. Its push
         // used to write that single-member list and delete the join.

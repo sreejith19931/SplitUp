@@ -716,7 +716,10 @@ fun ExportPdfPreviewDialog(
 
 internal fun formatNameToFirstAndLastInitial(name: String, currentUserName: String = ""): String {
     if (name.isBlank()) return name
-    if (name.equals("You", ignoreCase = true) || (currentUserName.isNotBlank() && name.equals(currentUserName, ignoreCase = true))) {
+    // Exact text only. Two accounts can carry the same name differing in one
+    // letter's case, and a case-folded match labelled the other person's expense
+    // "Paid by You" (two-phone QA, 11 Dec).
+    if (name.equals("You", ignoreCase = true) || (currentUserName.isNotBlank() && name.trim() == currentUserName.trim())) {
         return "You"
     }
     val parts = name.trim().split("\\s+".toRegex())

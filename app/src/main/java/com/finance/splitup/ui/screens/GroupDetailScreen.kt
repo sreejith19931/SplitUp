@@ -240,7 +240,16 @@ fun GroupDetailContent(
                                 creatorText,
                                 group.type
                             ).joinToString(" • ")
-                            Text(subtitleText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            // The bar is one line tall: a wrapped subtitle was cut
+                            // by the tab row at a large text setting (part-3 check,
+                            // 11 Dec). One line with an ellipsis never overlaps.
+                            Text(
+                                subtitleText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
                         }
                     }
                 },
@@ -1092,9 +1101,9 @@ fun GroupDetailContent(
                                                 Text(
                                                     text = listOfNotNull("Paid by $formattedPaidBy", splitLabel).joinToString(" • "),
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 2,
-                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    // No line cap: at a large text setting the
+                                                    // "Split: …" part was cut (part-3 check).
                                                 )
                                                 val displayDate = com.finance.splitup.data.DateUtils.formatDisplayDate(expense.date)
                                                 Text(

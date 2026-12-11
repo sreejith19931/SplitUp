@@ -581,7 +581,7 @@ fun EmailVerificationScreen(
                 onClick = onCheckStatus,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp),
+                    .heightIn(min = 50.dp),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Text("I've Verified, Continue", style = SplitUpType.CardTitle)
@@ -594,7 +594,7 @@ fun EmailVerificationScreen(
                 enabled = !isResending,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp),
+                    .heightIn(min = 50.dp),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 if (isResending) {

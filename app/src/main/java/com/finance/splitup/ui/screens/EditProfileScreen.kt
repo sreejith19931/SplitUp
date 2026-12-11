@@ -266,7 +266,7 @@ fun EditProfileScreen(
 
                 OutlinedButton(
                     onClick = { showPayPalLoginDialog = true },
-                    modifier = Modifier.height(56.dp),
+                    modifier = Modifier.heightIn(min = 56.dp),
                     shape = RoundedCornerShape(16.dp)
                 ) {
                     Icon(Icons.Rounded.Login, contentDescription = null, modifier = Modifier.size(18.dp))

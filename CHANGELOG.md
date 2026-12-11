@@ -27,7 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.spec/v1.0.0.htm
 - **The group CSV export could not be re-imported:** the importer read fixed positions (`Title` at 2, `Amount` at 3) while the group export writes `ID,Group,Title,Amount,…`, so a re-import fell into the "No expense rows found" path. Columns are now resolved by header name when a header is present; personal files keep the positional fallback (`group export csv round-trips` test).
 - **"Cloud sync completed" was shown while dirty rows remained:** Data Management forced the unsynced badge to false after a sync instead of re-reading the dirty flags, so the badge said synced and the sign-out dialog still warned about unsynced changes. The badge is recomputed from the database after every sync.
 
-## [Unreleased] - 2026-12-09 (group-loss hotfix)
+## [1.6.4-alpha] - 2026-12-11 (namesakes, offline identity & UI polish)
+
+### Changed
+- **Exchange-rate card shows every supported currency** (including EUR) regardless of which default currency is selected — a hardcoded list had made EUR invisible whenever the default was switched away from it.
+- **In-app version label** now reads "SplitUp v1.6.4-alpha (25)".
+- **UI density & big-font pass:** group names and expense descriptions/date lines wrap to two lines instead of truncating; all fixed-height buttons/fields are now min-heights, so larger display sizes and font scales (1.3×) never clip button text.
 
 ### Fixed
 - **A local delete mark deleted the shared group document:** `handleSnapshotUpdates` called `doc.reference.delete()` when the group id was in the phone-side tombstone set, so every restored copy of Saturday Plan was gone within ~10 s of app start. A local mark now only cleans local data; it is cleared when the cloud doc still exists and lists the account, and `verifyGroupActiveOrPurge` no longer purges on a local mark alone.

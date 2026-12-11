@@ -768,7 +768,7 @@ fun ReceiptInteractiveCropView(
                     onClick = onRetake,
                     modifier = Modifier
                         .weight(1f)
-                        .height(52.dp),
+                        .heightIn(min = 52.dp),
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Text("Retake")
@@ -789,7 +789,7 @@ fun ReceiptInteractiveCropView(
                     },
                     modifier = Modifier
                         .weight(1f)
-                        .height(52.dp),
+                        .heightIn(min = 52.dp),
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Icon(Icons.Rounded.DocumentScanner, contentDescription = null)

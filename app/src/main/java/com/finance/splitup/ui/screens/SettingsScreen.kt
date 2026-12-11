@@ -325,7 +325,11 @@ fun SettingsScreen(
                                     val baseCurrency = viewModel.defaultCurrency
                                     val baseCode = baseCurrency.substringBefore(" ").ifBlank { "EUR" }
                                     Text("Common Exchange Rates (Base: 1 $baseCode)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                                    val ratesList = listOf("USD", "GBP", "INR", "CAD", "AUD", "JPY", "CHF", "SGD")
+                                    // Show every supported currency except the base —
+                                    // a hardcoded list left EUR invisible whenever the
+                                    // user switched their default off EUR.
+                                    val ratesList = Currencies.all
+                                        .map { it.substringBefore(" ") }
                                         .filter { it != baseCode }
                                         .map { code -> code to Currencies.convert(1.0, baseCurrency, code) }
                                     FlowRow(
@@ -559,7 +563,7 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                         ) {
                             Text(
-                                text = "SplitUp v$versionName • Build $versionCode",
+                                text = "SplitUp v$versionName ($versionCode)",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)

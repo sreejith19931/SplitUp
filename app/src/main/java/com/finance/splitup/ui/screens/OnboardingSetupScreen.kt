@@ -362,7 +362,7 @@ fun OnboardingSetupScreen(
                             )
                             OutlinedButton(
                                 onClick = { showPayPalLoginDialog = true },
-                                modifier = Modifier.height(56.dp),
+                                modifier = Modifier.heightIn(min = 56.dp),
                                 shape = RoundedCornerShape(10.dp)
                             ) {
                                 Text("Connect", style = SplitUpType.ChipLabel)

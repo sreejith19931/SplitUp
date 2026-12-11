@@ -273,7 +273,7 @@ fun AboutScreen(
                 OutlinedButton(
                     // Gap #34: read the policy without a browser.
                     onClick = { showPrivacyDialog = true },
-                    modifier = Modifier.weight(1f).height(48.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(Icons.Rounded.PrivacyTip, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -283,7 +283,7 @@ fun AboutScreen(
 
                 OutlinedButton(
                     onClick = { showTermsDialog = true },
-                    modifier = Modifier.weight(1f).height(48.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(Icons.Rounded.Gavel, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -300,7 +300,7 @@ fun AboutScreen(
 
             Button(
                 onClick = onStartDemoTour,
-                modifier = Modifier.fillMaxWidth().height(48.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -314,7 +314,7 @@ fun AboutScreen(
 
             OutlinedButton(
                 onClick = { showLicensesDialog = true },
-                modifier = Modifier.fillMaxWidth().height(48.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Icon(Icons.Rounded.Code, contentDescription = null, modifier = Modifier.size(18.dp))

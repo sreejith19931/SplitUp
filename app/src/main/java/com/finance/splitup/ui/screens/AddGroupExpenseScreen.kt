@@ -58,7 +58,14 @@ fun AddGroupExpenseScreen(
     var paidBy by remember(group, existingExpense) {
         mutableStateOf(
             existingExpense?.paidBy
-                ?: group?.allMembers?.find { it.equals(currentUserName, ignoreCase = true) || it == "You" }
+                ?: group?.allMembers?.withIndex()?.find { (index, member) ->
+                    // Row-based: two accounts can share a display name (the
+                    // two-phone accounts differ only in one letter's case), so a
+                    // name match picked the other account as the payer.
+                    com.finance.splitup.data.GroupIdentity.isMe(
+                        group, member, currentUserName, viewModel.currentUserEmail, index
+                    )
+                }?.value
                 ?: currentUserName
         )
     }
@@ -485,11 +492,23 @@ fun AddGroupExpenseScreen(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                group?.allMembers?.forEach { member ->
-                    val isSelf = member == "You" || member.equals(currentUserName, ignoreCase = true)
-                    val chipLabel = if (isSelf) (if (member == "You") "You" else "$member (You)") else member
+                group?.allMembers?.forEachIndexed { index, member ->
+                    // Follow the member row, not the name: with two namesakes a
+                    // name match labelled BOTH chips "(You)" and lit both up.
+                    val isSelf = com.finance.splitup.data.GroupIdentity.isMe(
+                        group, member, currentUserName, viewModel.currentUserEmail, index
+                    )
+                    val sharedName = group.allMembers.count { it.equals(member, ignoreCase = true) } > 1
+                    val chipLabel = when {
+                        isSelf -> if (member == "You") "You" else "$member (You)"
+                        sharedName -> {
+                            val address = com.finance.splitup.data.GroupIdentity.emailOf(group, member, index)
+                            if (address.isBlank()) member else "$member · ${address.substringBefore('@')}"
+                        }
+                        else -> member
+                    }
                     FilterChip(
-                        selected = paidBy == member || (isSelf && (paidBy == "You" || paidBy.equals(currentUserName, ignoreCase = true))),
+                        selected = paidBy == member || (isSelf && paidBy == "You"),
                         onClick = { paidBy = member },
                         label = { Text(chipLabel, fontWeight = FontWeight.Medium) },
                         leadingIcon = { MemberAvatar(name = member, size = 20.dp) },

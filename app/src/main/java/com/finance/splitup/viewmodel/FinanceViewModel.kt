@@ -2204,8 +2204,16 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
 
             // Record the removal as a tombstone. Without it the push merge reads
             // an empty pending list as "no information" and takes the removed
-            // invite back from the cloud copy.
-            val removedKeys = (group.removedMemberKeys + listOf(memberName.trim().lowercase(), resolvedEmail.trim().lowercase()))
+            // invite back from the cloud copy. A name two rows share is NOT
+            // recorded: the prune matches names without case, so it would delete
+            // the other namesake too (two-phone QA, 11 Dec: Remove left the group
+            // with 0 members).
+            val nameIsShared = (group.members + group.pendingMembers)
+                .count { it.trim().equals(memberName.trim(), ignoreCase = true) } > 1
+            val removedKeys = (group.removedMemberKeys + listOfNotNull(
+                resolvedEmail.trim().lowercase().takeIf { it.isNotEmpty() },
+                memberName.trim().lowercase().takeIf { !nameIsShared }
+            ))
                 .filter { it.isNotEmpty() }
                 .distinct()
             val updatedGroup = group.copy(

@@ -157,11 +157,17 @@ object CloudSyncManager {
         val nameToEmail = mutableMapOf<String, String>()
         try {
             val usersSnapshot = db.collection("users").get().await()
+            // Two accounts can carry the same display name (the two-phone test
+            // accounts differ only in one letter's case). A first-wins map gave
+            // BOTH rows the same address, so the invite row looked like the
+            // owner and was pruned. A shared name resolves to no address.
+            val byName = mutableMapOf<String, MutableSet<String>>()
             for (doc in usersSnapshot.documents) {
                 val nm = doc.getString("name")?.trim()?.lowercase() ?: continue
                 val em = doc.getString("email")?.lowercase()?.trim() ?: continue
-                if (em.isNotBlank() && !nameToEmail.containsKey(nm)) nameToEmail[nm] = em
+                if (em.isNotBlank()) byName.getOrPut(nm) { mutableSetOf() }.add(em)
             }
+            byName.forEach { (nm, addresses) -> if (addresses.size == 1) nameToEmail[nm] = addresses.first() }
         } catch (e: Exception) {
             Log.w(TAG, "Failed to load users directory for member email alignment", e)
         }

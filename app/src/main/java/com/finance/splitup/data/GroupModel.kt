@@ -204,6 +204,15 @@ object GroupIdentity {
         return if (at >= 0) assigned[at] else ""
     }
 
+    /**
+     * True when my account joined the group. An address in `memberEmails` does
+     * NOT count: an invite stores the invited person's address there, and
+     * treating it as membership hid the "Accept Invitation" banner from the very
+     * person who was invited (two-phone QA, 11 Dec).
+     */
+    fun isJoinedMember(group: Group, selfName: String, selfEmail: String): Boolean =
+        group.members.withIndex().any { (index, name) -> isMe(group, name, selfName, selfEmail, index) }
+
     fun isMe(group: Group, member: String, selfName: String, selfEmail: String, index: Int = -1): Boolean {
         val row = member.trim()
         if (row.isEmpty()) return false

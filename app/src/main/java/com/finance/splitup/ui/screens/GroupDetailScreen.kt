@@ -156,7 +156,7 @@ fun GroupDetailContent(
         // account (or a leftover invite) carries the same display name. A
         // member cannot be invited either: a stale pending row that an older
         // client pushed back kept this banner on the phone that had joined.
-        !isOwner && !viewModel.isAlreadyMemberOfGroup(group, selfName, selfEmail) &&
+        !isOwner && !com.finance.splitup.data.GroupIdentity.isJoinedMember(group, selfName, selfEmail) &&
             group.invitedMembers.any { viewModel.isUserMatch(it, selfName, selfEmail) }
     }
     var showAddMemberDialog by remember { mutableStateOf(false) }

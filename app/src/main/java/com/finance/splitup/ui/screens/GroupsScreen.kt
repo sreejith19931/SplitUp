@@ -168,7 +168,7 @@ fun GroupsScreen(
                             // pushed back by an older client kept the invite card
                             // beside the joined group.
                             !viewModel.isGroupOwner(g) &&
-                                !viewModel.isAlreadyMemberOfGroup(g, selfName, selfEmail) &&
+                                !com.finance.splitup.data.GroupIdentity.isJoinedMember(g, selfName, selfEmail) &&
                                 g.invitedMembers.any { viewModel.isUserMatch(it, selfName, selfEmail) }
                         }
                     }

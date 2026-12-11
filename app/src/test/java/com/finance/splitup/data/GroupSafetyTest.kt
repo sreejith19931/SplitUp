@@ -247,6 +247,19 @@ class GroupSafetyTest {
     }
 
     @Test
+    fun `an invited address does not count as joined`() {
+        // The invited account's address sits in memberEmails, but it is not a
+        // member yet: it must still see the Accept Invitation banner.
+        val g = group(
+            members = listOf("Sreejith Rajagopalan"),
+            emails = listOf("owner@x.com", "guest@x.com"),
+            pending = listOf("Sreejith rajagopalan")
+        )
+        assertFalse(GroupIdentity.isJoinedMember(g, "Sreejith rajagopalan", "guest@x.com"))
+        assertTrue(GroupIdentity.isJoinedMember(g, "Sreejith Rajagopalan", "owner@x.com"))
+    }
+
+    @Test
     fun `removed member keys survive a database round trip`() {
         // They had no column, so every save dropped them and the push merge
         // brought the removed invite back.

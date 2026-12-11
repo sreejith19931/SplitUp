@@ -247,23 +247,20 @@ class GroupSafetyTest {
     }
 
     @Test
-    fun `a pending row for a member address is not an invite`() {
+    fun `a pending row that matches a member word for word is not an invite`() {
         val g = group(
             members = listOf("Sreejith Rajagopalan", "Sreejith rajagopalan"),
-            emails = listOf("owner@x.com", "guest@x.com", "guest@x.com"),
             pending = listOf("Sreejith rajagopalan")
         )
         assertTrue(g.invitedMembers.isEmpty())
-        assertTrue(g.prunedJoinedInvites().pendingMembers.isEmpty())
     }
 
     @Test
-    fun `a real invite for a namesake address is kept`() {
-        // Same display name, different account: the address does not match a
-        // member, so the invite must stay.
+    fun `an invite for a namesake account is kept`() {
+        // Same display name differing only in one letter's case: a different
+        // account, so the invite must stay.
         val g = group(
             members = listOf("Sreejith Rajagopalan"),
-            emails = listOf("owner@x.com", "other@x.com"),
             pending = listOf("Sreejith rajagopalan")
         )
         assertEquals(listOf("Sreejith rajagopalan"), g.invitedMembers)

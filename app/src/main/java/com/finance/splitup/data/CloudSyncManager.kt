@@ -148,7 +148,13 @@ object CloudSyncManager {
         selfEmail: String?
     ): List<String> {
         val oldAligned = oldEmails.map { it.lowercase().trim() }
-        val selfIdx = orderedNames.indexOfFirst { it.equals(selfName, ignoreCase = true) || it.equals("You", ignoreCase = true) }
+        // One row is "me": the first row whose text is my display name, else the
+        // legacy "You" row. A case-folded name check gave BOTH rows my address
+        // when two accounts shared a name, and the invite row then looked like
+        // the creator (two-phone QA, 11 Dec).
+        val selfIdx = orderedNames.indexOfFirst { it.trim() == selfName.trim() }
+            .takeIf { it >= 0 }
+            ?: orderedNames.indexOfFirst { it.equals("You", ignoreCase = true) }
         val positionalUsable = oldAligned.size == orderedNames.size &&
                 (selfIdx < 0 || selfEmail.isNullOrBlank() ||
                         oldAligned.getOrNull(selfIdx) == selfEmail.lowercase().trim())
@@ -172,10 +178,17 @@ object CloudSyncManager {
             Log.w(TAG, "Failed to load users directory for member email alignment", e)
         }
         val selfEmailLower = selfEmail?.lowercase()?.trim()
+        // A name that two rows of THIS group share cannot be resolved from the
+        // directory: the answer would give both rows one address, which made the
+        // invite row look like the creator (two-phone QA, 11 Dec).
+        val sharedHere = orderedNames.map { it.trim().lowercase() }
+            .groupingBy { it }.eachCount().filterValues { it > 1 }.keys
         return orderedNames.mapIndexed { idx, name ->
+            val key = name.trim().lowercase()
             when {
-                selfEmailLower != null && (name.equals(selfName, ignoreCase = true) || name.equals("You", ignoreCase = true)) -> selfEmailLower
-                else -> nameToEmail[name.trim().lowercase()]
+                selfEmailLower != null && idx == selfIdx -> selfEmailLower
+                key in sharedHere -> oldAligned.getOrNull(idx)?.takeIf { oldAligned.size == orderedNames.size } ?: ""
+                else -> nameToEmail[key]
                         ?: oldAligned.getOrNull(idx)?.takeIf { oldAligned.size == orderedNames.size }
                         ?: ""
             }
@@ -409,7 +422,7 @@ object CloudSyncManager {
             expenses = byId.values.toList(),
             deletedExpenseIds = tombstones.takeLast(200),
             removedMemberKeys = removedKeys.takeLast(100)
-        ).prunedRemovedMembers().prunedJoinedInvites()
+        ).prunedRemovedMembers()
     }
 
     /**

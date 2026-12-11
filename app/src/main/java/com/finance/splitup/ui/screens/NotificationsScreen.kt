@@ -271,8 +271,10 @@ fun NotificationsScreen(
     }
 
     val filteredApprovalRequests = remember(pendingApprovalRequests, selectedFilter, viewModel.currentUserName, viewModel.currentUserEmail) {
+        // Address-aware: a namesake's request to me must stay visible, and my
+        // own outgoing request must not appear as one I can act on.
         val nonSelf = pendingApprovalRequests.filter { req ->
-            !viewModel.isUserMatch(req.requestedBy, viewModel.currentUserName, viewModel.currentUserEmail)
+            viewModel.isApprovalActionableByMe(req)
         }
         if (selectedFilter == NotificationFilter.ALL || selectedFilter == NotificationFilter.APPROVALS) {
             nonSelf

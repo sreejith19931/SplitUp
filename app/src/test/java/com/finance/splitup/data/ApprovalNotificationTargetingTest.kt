@@ -1,6 +1,7 @@
 package com.finance.splitup.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -36,6 +37,25 @@ class ApprovalNotificationTargetingTest {
 
         assertEquals(listOf("alice@example.com"), emails)
         assertTrue(names.isEmpty())
+    }
+
+    @Test
+    fun addressDecidesWhoARequestBelongsTo() {
+        // Two accounts, one display name. The stored address must decide.
+        assertTrue(
+            addressMatchesMe(
+                "sreejithrajagopalan@gmail.com", "Sreejith rajagopalan",
+                "sreejithrajagopalan@gmail.com", "Sreejith Rajagopalan"
+            )
+        )
+        assertFalse(
+            addressMatchesMe(
+                "sreejithrajagopalan@gmail.com", "Sreejith rajagopalan",
+                "punartham1993@gmail.com", "Sreejith Rajagopalan"
+            )
+        )
+        // Legacy rows without an address still fall back to the name.
+        assertTrue(addressMatchesMe("", "You", "you@example.com", "You"))
     }
 
     @Test

@@ -889,6 +889,133 @@ class FinanceViewModelTest {
     }
 
     @Test
+    fun namesakeMemberIsNotTreatedAsThePayer() {
+        val viewModel = FinanceViewModel()
+        // Two accounts, one display name. The payer row is shortened on screen
+        // ("Sreejith R."), and the other member has the full name.
+        val group = Group(
+            name = "Namesake Group",
+            type = "Trip",
+            members = listOf("Sreejith rajagopalan", "Sreejith Rajagopalan"),
+            memberEmails = listOf("sreejithrajagopalan@gmail.com", "punartham1993@gmail.com"),
+            createdBy = "Sreejith rajagopalan",
+            ownerEmail = "sreejithrajagopalan@gmail.com",
+            requireApproval = true
+        )
+
+        // The other account is not the payer, so its edit needs approval.
+        assertFalse(
+            viewModel.isPayerSelfFor(
+                "Sreejith R.", group, "Sreejith Rajagopalan", "punartham1993@gmail.com"
+            )
+        )
+        // The payer itself still needs no approval.
+        assertTrue(
+            viewModel.isPayerSelfFor(
+                "Sreejith R.", group, "Sreejith rajagopalan", "sreejithrajagopalan@gmail.com"
+            )
+        )
+        // Local rows store "You" for the phone's own account.
+        assertTrue(
+            viewModel.isPayerSelfFor(
+                "You", group, "Sreejith Rajagopalan", "punartham1993@gmail.com"
+            )
+        )
+    }
+
+    @Test
+    fun memberEditOfPayerExpenseWaitsForApproval() {
+        val viewModel = FinanceViewModel()
+        val group = Group(
+            name = "Namesake Group 2",
+            type = "Trip",
+            members = listOf("Sreejith rajagopalan", "Sreejith Rajagopalan"),
+            memberEmails = listOf("sreejithrajagopalan@gmail.com", "punartham1993@gmail.com"),
+            createdBy = "Sreejith rajagopalan",
+            ownerEmail = "sreejithrajagopalan@gmail.com",
+            requireApproval = true,
+            expenses = listOf(
+                com.finance.splitup.data.GroupExpense(
+                    id = "namesake_expense",
+                    title = "Lunch",
+                    amount = 30.0,
+                    paidBy = "Sreejith R.",
+                    date = "Today",
+                    splitAmong = listOf("Sreejith rajagopalan", "Sreejith Rajagopalan"),
+                    currency = Currencies.EUR
+                )
+            )
+        )
+        viewModel._groupsFallback.value = listOf(group)
+
+        viewModel.updateGroupExpense(group.id, group.expenses.first().copy(amount = 45.0))
+
+        // Without an email match the edit may not apply on its own.
+        val updated = viewModel.groups.value.first { it.id == group.id }
+        assertEquals(30.0, updated.expenses.first().amount, 0.01)
+    }
+
+    @Test
+    fun ownerSeesNamesakeMemberRequestAsActionable() {
+        val viewModel = FinanceViewModel()
+        val request = com.finance.splitup.data.db.GroupApprovalRequestEntity(
+            id = "namesake_req",
+            groupId = "g_namesake",
+            groupName = "Namesake Group",
+            targetId = "e1",
+            requestType = "EXPENSE_EDIT",
+            requestedBy = "Sreejith Rajagopalan",
+            requestedByEmail = "punartham1993@gmail.com",
+            ownerName = "Sreejith rajagopalan",
+            ownerEmail = "sreejithrajagopalan@gmail.com",
+            payloadJson = "{}",
+            status = "PENDING"
+        )
+
+        // The owner shares the display name with the member but is the
+        // addressee, so the card must show.
+        assertFalse(
+            viewModel.isApprovalSenderMe(request, "Sreejith rajagopalan", "sreejithrajagopalan@gmail.com")
+        )
+        assertTrue(
+            viewModel.isApprovalActionableByMe(request, "Sreejith rajagopalan", "sreejithrajagopalan@gmail.com")
+        )
+        // The sender cannot act on its own request.
+        assertFalse(
+            viewModel.isApprovalActionableByMe(request, "Sreejith Rajagopalan", "punartham1993@gmail.com")
+        )
+    }
+
+    @Test
+    fun ownRowIsThePayerWhenTwoAccountsShareAName() {
+        val viewModel = FinanceViewModel()
+        val group = Group(
+            name = "Namesake Group 3",
+            type = "Trip",
+            members = listOf("Sreejith rajagopalan", "Sreejith Rajagopalan"),
+            memberEmails = listOf("sreejithrajagopalan@gmail.com", "punartham1993@gmail.com"),
+            createdBy = "Sreejith rajagopalan",
+            ownerEmail = "sreejithrajagopalan@gmail.com",
+            requireApproval = true
+        )
+
+        // The form stores the member row's text. The member's own row is the
+        // payer, so its add needs no approval — even though the other account
+        // carries the same name in a different case.
+        assertTrue(
+            viewModel.isPayerSelfFor(
+                "Sreejith Rajagopalan", group, "Sreejith Rajagopalan", "punartham1993@gmail.com"
+            )
+        )
+        // The owner is not the payer of that row.
+        assertFalse(
+            viewModel.isPayerSelfFor(
+                "Sreejith Rajagopalan", group, "Sreejith rajagopalan", "sreejithrajagopalan@gmail.com"
+            )
+        )
+    }
+
+    @Test
     fun approvalsListShowsOnlyRequestsAddressedToMe() {
         val viewModel = FinanceViewModel()
         fun request(ownerName: String, ownerEmail: String, requestedBy: String, requestedByEmail: String) =

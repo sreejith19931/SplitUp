@@ -687,7 +687,7 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         repository.getPendingApprovalRequestsForOwner()
             .map { list ->
                 list.filter { req ->
-                    req.status == "PENDING" && isUserMatch(req.requestedBy, currentUserName, currentUserEmail)
+                    req.status == "PENDING" && isApprovalSenderMe(req)
                 }
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), _pendingApprovalRequestsFallback.value)
@@ -1764,10 +1764,9 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         selfEmail: String = currentUserEmail
     ): Boolean {
         if (req.status != "PENDING") return false
-        val myEmail = selfEmail.trim().lowercase()
-        if (myEmail.isNotBlank() && req.requestedByEmail.trim().equals(myEmail, ignoreCase = true)) return false
-        if (isUserMatch(req.requestedBy, selfName, selfEmail)) return false
+        if (isApprovalSenderMe(req, selfName, selfEmail)) return false
 
+        val myEmail = selfEmail.trim().lowercase()
         val ownerEmail = req.ownerEmail.trim().lowercase()
         if (ownerEmail.contains('@')) return myEmail.isNotBlank() && ownerEmail == myEmail
 
@@ -1775,6 +1774,25 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         if (ownerName.equals("You", ignoreCase = true)) return true
         if (selfName.isNotBlank() && nameMatches(ownerName.lowercase(), selfName.trim().lowercase())) return true
         return false
+    }
+
+    /**
+     * True when I sent this request.
+     *
+     * A stored sender address decides on its own. Display names are not
+     * unique: the owner and a member can both be "Sreejith Rajagopalan", and a
+     * name match made the owner read the member's request as its own — so the
+     * card stayed hidden while the notification arrived (the reported bug).
+     */
+    internal fun isApprovalSenderMe(
+        req: com.finance.splitup.data.db.GroupApprovalRequestEntity,
+        selfName: String = currentUserName,
+        selfEmail: String = currentUserEmail
+    ): Boolean {
+        val myEmail = selfEmail.trim().lowercase()
+        val senderEmail = req.requestedByEmail.trim().lowercase()
+        if (senderEmail.contains('@') && myEmail.isNotBlank()) return senderEmail == myEmail
+        return isUserMatch(req.requestedBy, selfName, selfEmail)
     }
 
     fun isUserMatch(memberName: String, selfName: String, selfEmail: String): Boolean {
@@ -2561,14 +2579,47 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
     /** True when the signed-in user is the member who paid for the expense
      *  (resolving paidBy via display name or the group's member emails);
      *  expense owners manage their own expenses without approval. */
-    private fun isPayerSelf(paidBy: String, group: Group): Boolean {
+    private fun isPayerSelf(paidBy: String, group: Group): Boolean =
+        isPayerSelfFor(paidBy, group, currentUserName, currentUserEmail)
+
+    /**
+     * True when [paidBy] is the account [selfEmail] / [selfName].
+     *
+     * An address in the group decides by ADDRESS. Display names are not
+     * unique, and one may be shortened on screen ("Sreejith R." for
+     * "Sreejith Rajagopalan"), so a name match made a member look like the
+     * payer: their edit of the payer's expense applied with no approval.
+     * Names are used only when the group stores no addresses at all.
+     */
+    internal fun isPayerSelfFor(paidBy: String, group: Group, selfName: String, selfEmail: String): Boolean {
         if (paidBy.isBlank()) return false
-        if (isUserMatch(paidBy, currentUserName, currentUserEmail)) return true
-        // paidBy may hold a display name produced on another device when this
-        // account joined later; resolve it through the one name→email pair
-        // (GroupMemberEmails), never by list position.
-        val email = com.finance.splitup.data.GroupMemberEmails.of(group, paidBy)
-        return email.isNotBlank() && isUserMatch(email, currentUserName, currentUserEmail)
+        // "You" is this phone's word for its own account.
+        if (paidBy.trim().equals("You", ignoreCase = true)) return true
+
+        // The add/edit form stores the chosen member ROW's text, so an exact
+        // row decides first. Two accounts can share a name (they differ only
+        // in one letter's case), and the row pairing in GroupIdentity gives
+        // each row its own address.
+        val rows = group.members + group.invitedMembers
+        val rowIndex = rows.indexOfFirst { it.trim() == paidBy.trim() }
+        if (rowIndex >= 0) {
+            return com.finance.splitup.data.GroupIdentity.isMe(
+                group, rows[rowIndex], selfName, selfEmail, rowIndex
+            )
+        }
+
+        val myEmail = selfEmail.trim().lowercase()
+        // A shortened or renamed payer row on another device: resolve it
+        // through the one name→email pair (GroupMemberEmails), never by list
+        // position.
+        val payerEmail = com.finance.splitup.data.GroupMemberEmails.of(group, paidBy)
+        if (payerEmail.isNotBlank() && myEmail.isNotBlank()) {
+            return payerEmail.equals(myEmail, ignoreCase = true)
+        }
+        // The group knows addresses, but this payer row pairs with none (or
+        // with more than one). A name is not proof, so ask for approval.
+        if (myEmail.isNotBlank() && (group.memberEmails.any { it.contains('@') } || group.ownerEmail.contains('@'))) return false
+        return isUserMatch(paidBy, selfName, selfEmail)
     }
 
     fun updateGroupExpense(groupId: String, expense: GroupExpense) {

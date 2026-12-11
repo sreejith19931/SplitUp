@@ -209,11 +209,11 @@ suspend fun fetchApprovalRequestsFromCloud(repository: FinanceRepository, contex
                     val reqSenderEmail = req.requestedByEmail.lowercase().trim()
                     val reqSenderName = req.requestedBy.lowercase().trim()
 
-                    val isForMe = (reqOwnerEmail.isNotBlank() && reqOwnerEmail == email) ||
-                            (reqOwnerName.isNotBlank() && reqOwnerName == name) ||
-                            reqOwnerName == "you"
-                    val isFromMe = (reqSenderEmail.isNotBlank() && reqSenderEmail == email) ||
-                            (reqSenderName.isNotBlank() && reqSenderName == name)
+                    // Address first: display names are not unique, and two
+                    // accounts sharing one made the owner read a member's
+                    // request as its own (so no card was ever stored for it).
+                    val isForMe = addressMatchesMe(reqOwnerEmail, reqOwnerName, email, name)
+                    val isFromMe = addressMatchesMe(reqSenderEmail, reqSenderName, email, name)
 
                     if (isForMe && !isFromMe) {
                         val existing = repository.getApprovalRequestById(req.id)
@@ -464,6 +464,29 @@ suspend fun sendGroupActivityNotification(
                     a.memberSplits == b.memberSplits &&
                     a.category == b.category
         }
+}
+
+/**
+ * True when a stored address or name belongs to the signed-in account.
+ *
+ * A stored email decides on its own. Names are only compared when the stored
+ * email is blank: display names are not unique, so a name match could claim
+ * another account's request (or hide my own behind a namesake's).
+ */
+internal fun addressMatchesMe(
+    storedEmail: String,
+    storedName: String,
+    myEmail: String,
+    myName: String
+): Boolean {
+    val e = storedEmail.trim().lowercase()
+    val me = myEmail.trim().lowercase()
+    if (e.isNotBlank() && me.isNotBlank()) return e == me
+    val n = storedName.trim().lowercase()
+    if (n == "you") return true
+    if (n.isBlank()) return false
+    val my = myName.trim().lowercase()
+    return my.isNotBlank() && n == my
 }
 
 /**

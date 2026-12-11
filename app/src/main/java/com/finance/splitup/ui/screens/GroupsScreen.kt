@@ -434,18 +434,26 @@ private fun GroupTypeFilterRow(
                 )
             }
         }
+        // The end fade must not take part in the row's height. "fillMaxHeight"
+        // inside the header made the chip row as tall as the whole pane, so the
+        // list under it had no height left and drew nothing. "matchParentSize"
+        // follows the row instead of growing it.
         Box(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .width(28.dp)
-                .fillMaxHeight()
-                .background(
-                    Brush.horizontalGradient(
-                        0f to Color.Transparent,
-                        1f to MaterialTheme.colorScheme.background
+            modifier = Modifier.matchParentSize(),
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(28.dp)
+                    .fillMaxHeight()
+                    .background(
+                        Brush.horizontalGradient(
+                            0f to Color.Transparent,
+                            1f to MaterialTheme.colorScheme.background
+                        )
                     )
-                )
-        )
+            )
+        }
     }
 }
 

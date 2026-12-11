@@ -294,7 +294,16 @@ fun CreateGroupScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 filteredContacts.take(5).forEach { contact ->
-                    val isCreator = creatorNames.contains(contact.name.lowercase()) || creatorNames.contains(contact.email.lowercase())
+                    // The address decides. A name match marked the other
+                    // account with the same display name as "You (Creator)",
+                    // so it could not be added to the group at all (two-phone
+                    // QA, 11 Dec). A name is the fallback only for a contact
+                    // that carries no address.
+                    val isCreator = if (contact.email.contains("@")) {
+                        contact.email.equals(selfEmail, ignoreCase = true)
+                    } else {
+                        creatorNames.contains(contact.name.lowercase())
+                    }
                     val isAlreadyAdded = isCreator || selectedMembers.contains(contact.name) ||
                             (contact.email.contains("@") && selectedMemberEmails.contains(contact.email))
 

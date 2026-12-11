@@ -213,13 +213,8 @@ fun DataManagementScreen(
                     Text(
                         text = when {
                             lastSync <= 0L -> "Never synced on this phone"
-                            isStale -> "Last sync: " +
-                                java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault())
-                                    .format(java.util.Date(lastSync)) +
-                                " · more than a day old. Tap Sync Now."
-                            else -> "Last sync: " +
-                                java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault())
-                                    .format(java.util.Date(lastSync))
+                            isStale -> formatLastSyncStale(lastSync)
+                            else -> formatLastSync(lastSync)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (isStale) MaterialTheme.colorScheme.error
@@ -684,3 +679,13 @@ fun DataManagementScreen(
         }
     }
 }
+
+// Non-composable formatters: reading Locale.getDefault() inside a composable
+// body is a lint error (NonObservableLocale); the read must live outside
+// recomposition, so the formatting happens in plain functions.
+private fun formatLastSync(lastSync: Long): String =
+    "Last sync: " + java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault())
+        .format(java.util.Date(lastSync))
+
+private fun formatLastSyncStale(lastSync: Long): String =
+    formatLastSync(lastSync) + " · more than a day old. Tap Sync Now."

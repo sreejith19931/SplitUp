@@ -33,6 +33,9 @@ class ApprovalActionWorker(
         const val ACTION_DECLINE = "ACTION_DECLINE_REQUEST"
     }
 
+    // Runtime-guarded per call (canPostNotifications); lint cannot see across
+    // the helper boundary, so the annotation documents that the check exists.
+    @android.annotation.SuppressLint("MissingPermission")
     override suspend fun doWork(): Result {
         val action = inputData.getString(KEY_ACTION)
         val reqId = inputData.getString(KEY_REQUEST_ID) ?: return Result.success()
@@ -95,7 +98,7 @@ class ApprovalActionWorker(
                         // the request doesn't retry forever or vanish as approved.
                         dao.updateApprovalRequestStatus(req.id, "FAILED")
                         CloudSyncApprovals.updateApprovalRequestStatusInCloud(req.id, "FAILED")
-                        notificationManager.notify(
+                        if (canPostNotifications()) notificationManager.notify(
                             System.currentTimeMillis().toInt(),
                             NotificationCompat.Builder(applicationContext, SplitUpMessagingService.CHANNEL_GROUP_APPROVALS)
                                 .setSmallIcon(com.finance.splitup.R.mipmap.ic_launcher_round)
@@ -111,7 +114,7 @@ class ApprovalActionWorker(
                     dao.updateApprovalRequestStatus(req.id, "APPROVED")
                     CloudSyncApprovals.updateApprovalRequestStatusInCloud(req.id, "APPROVED")
 
-                    notificationManager.notify(
+                    if (canPostNotifications()) notificationManager.notify(
                         System.currentTimeMillis().toInt(),
                         NotificationCompat.Builder(applicationContext, SplitUpMessagingService.CHANNEL_GROUP_APPROVALS)
                             .setSmallIcon(com.finance.splitup.R.mipmap.ic_launcher_round)
@@ -128,7 +131,7 @@ class ApprovalActionWorker(
                     dao.updateApprovalRequestStatus(req.id, "REJECTED")
                     CloudSyncApprovals.updateApprovalRequestStatusInCloud(req.id, "REJECTED")
 
-                    notificationManager.notify(
+                    if (canPostNotifications()) notificationManager.notify(
                         System.currentTimeMillis().toInt(),
                         NotificationCompat.Builder(applicationContext, SplitUpMessagingService.CHANNEL_GROUP_APPROVALS)
                             .setSmallIcon(com.finance.splitup.R.mipmap.ic_launcher_round)
@@ -181,6 +184,16 @@ class ApprovalActionWorker(
     }
 
     /** Mirrors FinanceViewModel.isUserMatch/isGroupOwner using only FirebaseAuth. */
+    /** POST_NOTIFICATIONS is runtime-granted on API 33+; posting without it
+     *  throws a SecurityException that would fail the worker. */
+    private fun canPostNotifications(): Boolean =
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                applicationContext,
+                android.Manifest.permission.POST_NOTIFICATIONS
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        } else true
+
     private fun isCurrentUserGroupOwner(group: com.finance.splitup.data.Group): Boolean {
         if (group.createdBy.isBlank() || group.createdBy.equals("You", ignoreCase = true)) return true
         val user = try { FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null } ?: return false

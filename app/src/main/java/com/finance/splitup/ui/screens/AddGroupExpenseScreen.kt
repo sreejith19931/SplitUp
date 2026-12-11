@@ -22,7 +22,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
@@ -34,6 +37,17 @@ import com.finance.splitup.viewmodel.FinanceViewModel
 import java.util.Locale
 import kotlin.math.abs
 import com.finance.splitup.ui.theme.SplitUpType
+
+/**
+ * The split-mode control has two segments side by side, so it cannot grow past
+ * its width. "Split Equally" and "Exact amounts" stay on one line at a large
+ * text setting, and the scale is capped here in case the labels still do not
+ * fit (the same fix as the bottom-bar labels).
+ */
+internal const val SPLIT_SEGMENT_MAX_TEXT_SCALE = 1.2f
+
+internal fun splitSegmentTextScale(fontScale: Float): Float =
+    if (fontScale > SPLIT_SEGMENT_MAX_TEXT_SCALE) SPLIT_SEGMENT_MAX_TEXT_SCALE else fontScale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -542,22 +556,39 @@ fun AddGroupExpenseScreen(
             // Split Mode Toggle
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Split Method", style = SplitUpType.SectionTitle)
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SegmentedButton(
-                        selected = splitMode == "EQUAL",
-                        onClick = { splitMode = "EQUAL" },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        icon = { SegmentedButtonDefaults.Icon(active = splitMode == "EQUAL") }
-                    ) {
-                        Text("Split Equally")
-                    }
-                    SegmentedButton(
-                        selected = splitMode == "CUSTOM",
-                        onClick = { splitMode = "CUSTOM" },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        icon = { SegmentedButtonDefaults.Icon(active = splitMode == "CUSTOM") }
-                    ) {
-                        Text("Split by Exact Amounts")
+                // The two segments share one line: the labels never wrap, and
+                // the text scale is capped so both still fit at 2.0x text.
+                val density = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density.density, fontScale = splitSegmentTextScale(density.fontScale))
+                ) {
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        SegmentedButton(
+                            selected = splitMode == "EQUAL",
+                            onClick = { splitMode = "EQUAL" },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                            icon = { SegmentedButtonDefaults.Icon(active = splitMode == "EQUAL") }
+                        ) {
+                            Text(
+                                "Split Equally",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        SegmentedButton(
+                            selected = splitMode == "CUSTOM",
+                            onClick = { splitMode = "CUSTOM" },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                            icon = { SegmentedButtonDefaults.Icon(active = splitMode == "CUSTOM") }
+                        ) {
+                            Text(
+                                "Exact amounts",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }

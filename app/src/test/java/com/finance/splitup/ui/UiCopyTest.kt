@@ -5,6 +5,7 @@ import com.finance.splitup.ui.screens.clearAllConfirmBody
 import com.finance.splitup.ui.screens.clearAllConfirmTitle
 import com.finance.splitup.ui.screens.joinNameList
 import com.finance.splitup.ui.screens.memberCountLabel
+import com.finance.splitup.ui.screens.splitSegmentTextScale
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -45,6 +46,16 @@ class UiCopyTest {
             "This removes every alert from the list. Pending approval requests are not touched.",
             clearAllConfirmBody(0)
         )
+    }
+
+    @Test
+    fun splitSegmentTextScaleIsCappedSoBothLabelsFit() {
+        // At 2.0x the two segments did not fit on one line, so the scale is
+        // capped. A normal setting is left alone.
+        assertEquals(1.2f, splitSegmentTextScale(2.0f), 0.001f)
+        assertEquals(1.2f, splitSegmentTextScale(1.3f), 0.001f)
+        assertEquals(1.0f, splitSegmentTextScale(1.0f), 0.001f)
+        assertEquals(1.2f, splitSegmentTextScale(1.2f), 0.001f)
     }
 
     @Test

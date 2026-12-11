@@ -10,6 +10,9 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -588,7 +591,7 @@ fun SplitUpApp(
             if (isTopLevelRoute) {
                 item(
                     icon = { Icon(Icons.Rounded.Home, contentDescription = "Dashboard") },
-                    label = { Text("Dashboard", fontWeight = FontWeight.Bold) },
+                    label = { NavLabel("Dashboard") },
                     selected = currentRoute is DashboardRoute,
                     onClick = {
                         if (currentRoute !is DashboardRoute) {
@@ -600,7 +603,7 @@ fun SplitUpApp(
                 )
                 item(
                     icon = { Icon(Icons.Rounded.Person, contentDescription = "Personal") },
-                    label = { Text("Personal", fontWeight = FontWeight.Bold) },
+                    label = { NavLabel("Personal") },
                     selected = currentRoute is PersonalExpensesRoute,
                     onClick = {
                         if (currentRoute !is PersonalExpensesRoute) {
@@ -612,7 +615,7 @@ fun SplitUpApp(
                 )
                 item(
                     icon = { Icon(Icons.Rounded.Groups, contentDescription = "Groups") },
-                    label = { Text("Groups", fontWeight = FontWeight.Bold) },
+                    label = { NavLabel("Groups") },
                     selected = currentRoute is GroupsRoute,
                     onClick = {
                         if (currentRoute !is GroupsRoute) {
@@ -624,7 +627,7 @@ fun SplitUpApp(
                 )
                 item(
                     icon = { Icon(Icons.Rounded.Settings, contentDescription = "Settings") },
-                    label = { Text("Settings", fontWeight = FontWeight.Bold) },
+                    label = { NavLabel("Settings") },
                     selected = currentRoute is SettingsRoute,
                     onClick = {
                         if (currentRoute !is SettingsRoute) {
@@ -1576,3 +1579,23 @@ fun BiometricLockOverlay(onUnlocked: () -> Unit) {
     }
 }
 
+
+/**
+ * A bottom-bar label. The bar has a fixed height, so at a very large text
+ * setting the label wrapped and the second line was cut ("Dashboa / rd").
+ * The scale is capped and the label stays on one line.
+ */
+@Composable
+private fun NavLabel(text: String) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(
+        LocalDensity provides Density(density.density, fontScale = density.fontScale.coerceAtMost(1.2f))
+    ) {
+        Text(
+            text = text,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}

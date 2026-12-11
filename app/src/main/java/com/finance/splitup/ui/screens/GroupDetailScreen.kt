@@ -422,8 +422,11 @@ fun GroupDetailContent(
                 .padding(innerPadding)
                 .padding(horizontal = 12.dp, vertical = 2.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
-            // #25: keep the last row clear of the floating add button.
-            contentPadding = PaddingValues(bottom = 80.dp)
+            // #25: keep the last row clear of the floating add button. The
+            // button is 56dp with a 16dp margin; the extra room keeps the last
+            // row, the Settle up button and the Owed to You pill scrollable above
+            // it at a large text setting.
+            contentPadding = PaddingValues(bottom = 112.dp)
         ) {
             if (isPendingUser) {
                 item {

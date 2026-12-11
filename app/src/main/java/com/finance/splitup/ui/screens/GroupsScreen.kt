@@ -189,7 +189,11 @@ fun GroupsScreen(
                                 .fillMaxSize()
                                 .padding(horizontal = 10.dp, vertical = 2.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
-                            contentPadding = PaddingValues(bottom = 24.dp)
+                            // The floating add button sits over the list. The last row
+                            // must be able to scroll clear of it at a large text
+                            // setting, so the list carries the button's height and
+                            // margin as bottom padding.
+                            contentPadding = PaddingValues(bottom = 96.dp)
                         ) {
                             item {
                                 val currencySymbol = com.finance.splitup.data.Currencies.getSymbol(viewModel.defaultCurrency)

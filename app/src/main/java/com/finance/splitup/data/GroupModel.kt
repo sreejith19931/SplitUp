@@ -98,8 +98,11 @@ data class Group(
         if (pendingMembers.isEmpty() || members.isEmpty()) return emptyList()
         val rows = members + pendingMembers
         val aligned = memberEmails.map { it.trim().lowercase() }
-        val paired = if (aligned.size == rows.size) aligned
-        else rows.map { GroupMemberEmails.of(this, it).lowercase() }
+        // Only the aligned array can tell two rows apart. A name pairing would
+        // hand the invite's own address to the owner row, and a brand-new group
+        // that stores just the invite address lost its invite row that way.
+        if (aligned.size != rows.size) return emptyList()
+        val paired = aligned
         val memberAddresses = paired.take(members.size).filter { it.contains('@') }.toSet()
         if (memberAddresses.isEmpty()) return emptyList()
         val pendingAddresses = paired.drop(members.size)

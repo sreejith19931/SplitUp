@@ -119,14 +119,18 @@ fun isSelfDisplayName(name: String, selfName: String, selfEmail: String = ""): B
     if (name.isBlank()) return false
     if (name.equals("You", ignoreCase = true)) return true
     val n = name.trim().lowercase()
+    val raw = name.trim()
     val s = selfName.trim()
+    // Name checks are EXACT. Two accounts can carry the same name differing in
+    // one letter's case, and a case-folded match turned a payment between them
+    // into "You to You" (two-phone QA, 11 Dec).
     if (s.isNotBlank()) {
-        if (n == s.lowercase()) return true
+        if (raw == s) return true
         val parts = s.split(Regex("\\s+"))
         if (parts.size >= 2 && parts.last().isNotEmpty()) {
-            val shortForm = "${parts.first()} ${parts.last().first()}".lowercase()
-            if (n == shortForm) return true
-        } else if (parts.isNotEmpty() && parts.first().isNotEmpty() && n == parts.first().lowercase()) {
+            val shortForm = "${parts.first()} ${parts.last().first()}"
+            if (raw == shortForm) return true
+        } else if (parts.isNotEmpty() && parts.first().isNotEmpty() && raw == parts.first()) {
             // Single-word names: "Sreejith" is still self
             if (s.contains(' ') == false) return true
         }

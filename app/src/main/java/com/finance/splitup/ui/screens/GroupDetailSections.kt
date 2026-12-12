@@ -557,10 +557,12 @@ fun MemberSearchAndAddDialog(
 @Composable
 fun GroupQrCodeDialog(
     group: Group,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /** The token link from the view model. Null keeps the old link. */
+    inviteUrl: String? = null
 ) {
     val context = LocalContext.current
-    val inviteUrl = "https://splitupfin.vercel.app/invite?groupId=${group.id}"
+    val inviteUrl = inviteUrl ?: "https://splitupfin.vercel.app/invite?groupId=${group.id}"
     val qrBitmap = remember(inviteUrl) {
         try {
             val writer = QRCodeWriter()

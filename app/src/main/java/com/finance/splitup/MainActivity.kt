@@ -270,6 +270,61 @@ fun SplitUpApp(
     val context = LocalContext.current
 
     var isSplashFinished by remember { mutableStateOf(false) }
+    val inviteSignInFirst = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.invite_sign_in_first)
+    val inviteExpiredText = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.invite_preview_expired)
+    val inviteTitleText = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.invite_preview_title, "")
+
+            // Invite links: the preview opens only for a signed-in person. A
+            // signed-out person is asked to sign in first, and the invite is
+            // opened again as soon as the account is ready.
+            var pendingInvite by remember { mutableStateOf<Pair<String, String>?>(null) }
+            var invitePreview by remember { mutableStateOf<com.finance.splitup.data.InvitePreview?>(null) }
+            var inviteToken by remember { mutableStateOf<String?>(null) }
+            var inviteFailed by remember { mutableStateOf(false) }
+
+            LaunchedEffect(authState, pendingInvite) {
+                val pending = pendingInvite ?: return@LaunchedEffect
+                if (authState is com.finance.splitup.viewmodel.AuthState.Authenticated) {
+                    pendingInvite = null
+                    viewModel.openInvite(pending.first, pending.second) { preview ->
+                        if (preview != null) {
+                            invitePreview = preview
+                            inviteToken = pending.second
+                        } else {
+                            inviteFailed = true
+                        }
+                    }
+                }
+            }
+
+            invitePreview?.let { preview ->
+                com.finance.splitup.ui.components.InvitePreviewDialog(
+                    preview = preview,
+                    onJoin = {
+                        val token = inviteToken
+                        invitePreview = null
+                        if (token != null) {
+                            viewModel.requestToJoin(preview, token) { _, message ->
+                                com.finance.splitup.data.UiMessage.showLong(message)
+                            }
+                        }
+                    },
+                    onDismiss = { invitePreview = null }
+                )
+            }
+
+            if (inviteFailed) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { inviteFailed = false },
+                    title = { androidx.compose.material3.Text(inviteTitleText) },
+                    text = { androidx.compose.material3.Text(inviteExpiredText) },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = { inviteFailed = false }) {
+                            androidx.compose.material3.Text("OK")
+                        }
+                    }
+                )
+            }
 
     if (!isSplashFinished) {
         Surface(
@@ -376,6 +431,26 @@ fun SplitUpApp(
             // intent and would otherwise re-join and re-notify.
             intent.data = null
             intent.replaceExtras(android.os.Bundle())
+
+            val token = data.getQueryParameter("token")
+            if (!groupId.isNullOrBlank() && !token.isNullOrBlank()) {
+                // The token is the invite. A signed-out person must sign in or
+                // sign up first; the pending invite opens after that.
+                if (authState is com.finance.splitup.viewmodel.AuthState.Authenticated) {
+                    viewModel.openInvite(groupId, token) { preview ->
+                        if (preview != null) {
+                            invitePreview = preview
+                            inviteToken = token
+                        } else {
+                            inviteFailed = true
+                        }
+                    }
+                } else {
+                    pendingInvite = groupId to token
+                    com.finance.splitup.data.UiMessage.showLong(inviteSignInFirst)
+                }
+                return@LaunchedEffect
+            }
 
             if (!groupId.isNullOrBlank() && groupId != "invite" && groupId != "group" && groupId != "user" && groupId != "join") {
                 viewModel.joinGroupViaInvite(

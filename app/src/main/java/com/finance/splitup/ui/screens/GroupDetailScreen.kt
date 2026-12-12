@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.ui.res.stringResource
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -175,6 +176,19 @@ fun GroupDetailContent(
     val haptic = LocalHapticFeedback.current
     var showQrDialog by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    var showTransferDialog by remember { mutableStateOf(false) }
+    // The invite link carries a single-use token. It is created when an invite
+    // surface opens, never stored in the group.
+    var inviteUrl by remember { mutableStateOf<String?>(null) }
+    val joinRequestsByGroup by viewModel.joinRequests.collectAsState()
+    val groupJoinRequests = joinRequestsByGroup[group.id].orEmpty()
+    val inviteNeedsConnection = stringResource(com.finance.splitup.R.string.invite_needs_connection)
+
+    LaunchedEffect(showQrDialog, customMemberForWhatsAppInvite) {
+        if ((showQrDialog || customMemberForWhatsAppInvite != null) && inviteUrl == null) {
+            viewModel.createInviteLink(group.id) { link -> inviteUrl = link }
+        }
+    }
     var selectedGroupTab by remember { mutableStateOf(initialTab) }
     val userProfile by viewModel.userProfile.collectAsState()
     val activityLogs by viewModel.getActivityLogs(group.id).collectAsState(initial = emptyList())
@@ -193,6 +207,7 @@ fun GroupDetailContent(
     // when the page opens, so the required approver always sees them here
     // even if the push notification and the global poll both missed them.
     LaunchedEffect(group.id) {
+        if (isOwner) viewModel.loadJoinRequests(group.id)
         viewModel.refreshGroupApprovalRequests(group.id)
         // Also catch up the shared activity log (survives reinstalls,
         // shows other members' actions).
@@ -300,12 +315,18 @@ fun GroupDetailContent(
                                 text = { Text("Share invite link") },
                                 onClick = {
                                     showMenu = false
-                                    val inviteText = "Join my SplitUp group '${group.name}'! Invite link: https://splitupfin.vercel.app/invite?groupId=${group.id}"
-                                    val intent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, inviteText)
+                                    viewModel.createInviteLink(group.id) { link ->
+                                        if (link == null) {
+                                            UiMessage.show(inviteNeedsConnection)
+                                        } else {
+                                            val inviteText = "Join my SplitUp group '${group.name}'! Invite link: $link"
+                                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_TEXT, inviteText)
+                                            }
+                                            context.startActivity(Intent.createChooser(intent, "Share Group Invite"))
+                                        }
                                     }
-                                    context.startActivity(Intent.createChooser(intent, "Share Group Invite"))
                                 },
                                 leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) }
                             )
@@ -388,6 +409,14 @@ fun GroupDetailContent(
                                 )
                             } else {
                                 DropdownMenuItem(
+                                    text = { Text(stringResource(com.finance.splitup.R.string.group_menu_transfer)) },
+                                    onClick = {
+                                        showMenu = false
+                                        showTransferDialog = true
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.SwapHoriz, contentDescription = null) }
+                                )
+                                DropdownMenuItem(
                                     text = { Text("Delete Group", color = MaterialTheme.colorScheme.error) },
                                     onClick = {
                                         showMenu = false
@@ -463,6 +492,16 @@ fun GroupDetailContent(
                             }
                         }
                     }
+                }
+            }
+
+            if (isOwner && groupJoinRequests.isNotEmpty()) {
+                item {
+                    JoinRequestsCard(
+                        requests = groupJoinRequests,
+                        onAdd = { request -> viewModel.approveJoinRequest(request) },
+                        onDismiss = { request -> viewModel.dismissJoinRequest(request) }
+                    )
                 }
             }
 
@@ -1370,7 +1409,8 @@ fun GroupDetailContent(
     if (showQrDialog) {
         GroupQrCodeDialog(
             group = group,
-            onDismiss = { showQrDialog = false }
+            onDismiss = { showQrDialog = false },
+            inviteUrl = inviteUrl
         )
     }
 
@@ -1406,7 +1446,8 @@ fun GroupDetailContent(
             memberName = customMemberForWhatsAppInvite!!,
             groupName = group.name,
             groupId = group.id,
-            onDismiss = { customMemberForWhatsAppInvite = null }
+            onDismiss = { customMemberForWhatsAppInvite = null },
+            inviteUrl = inviteUrl
         )
     }
 
@@ -1464,6 +1505,20 @@ fun GroupDetailContent(
         SettlementCelebrationDialog(
             isSettlementPendingApproval = isSettlementPendingApproval,
             onDismiss = { showSettlementCelebration = false }
+        )
+    }
+
+    if (showTransferDialog) {
+        OwnershipTransferDialog(
+            group = group,
+            selfEmail = selfEmail,
+            onDismiss = { showTransferDialog = false },
+            onPick = { email ->
+                showTransferDialog = false
+                viewModel.transferOwnership(group.id, email) { _, message ->
+                    UiMessage.show(message)
+                }
+            }
         )
     }
 
@@ -1530,4 +1585,84 @@ fun GroupDetailContent(
             }
         )
     }
+}
+
+/** Owner side of the invite: one tap adds the member, one tap dismisses. */
+@Composable
+private fun JoinRequestsCard(
+    requests: List<com.finance.splitup.data.JoinRequest>,
+    onAdd: (com.finance.splitup.data.JoinRequest) -> Unit,
+    onDismiss: (com.finance.splitup.data.JoinRequest) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            requests.forEach { request ->
+                val label = request.name.ifBlank { request.email }
+                Text(
+                    text = stringResource(com.finance.splitup.R.string.join_request_title, label),
+                    style = SplitUpType.CardTitle,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { onAdd(request) },
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(stringResource(com.finance.splitup.R.string.join_request_add))
+                    }
+                    TextButton(onClick = { onDismiss(request) }) {
+                        Text(stringResource(com.finance.splitup.R.string.join_request_dismiss))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Picks the next owner from the members that have an email address. */
+@Composable
+private fun OwnershipTransferDialog(
+    group: Group,
+    selfEmail: String,
+    onDismiss: () -> Unit,
+    onPick: (String) -> Unit
+) {
+    val rows = remember(group, selfEmail) {
+        com.finance.splitup.data.GroupMemberEmails.byMember(group)
+            .filter { (_, email) -> email.isNotBlank() && !email.equals(selfEmail, ignoreCase = true) }
+            .toList()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(com.finance.splitup.R.string.transfer_title, group.name)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(com.finance.splitup.R.string.transfer_body))
+                if (rows.isEmpty()) {
+                    Text(
+                        stringResource(com.finance.splitup.R.string.transfer_no_member),
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                rows.forEach { (name, email) ->
+                    TextButton(onClick = { onPick(email) }) {
+                        Text("$name · $email")
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(com.finance.splitup.R.string.invite_preview_cancel))
+            }
+        }
+    )
 }

@@ -569,11 +569,13 @@ fun WhatsAppInviteDialog(
     memberName: String,
     groupName: String,
     groupId: String,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /** The token link from the view model. Null keeps the old link. */
+    inviteUrl: String? = null
 ) {
     val context = LocalContext.current
     val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
-    val inviteUrl = "https://splitupfin.vercel.app/invite?groupId=$groupId"
+    val inviteUrl = inviteUrl ?: "https://splitupfin.vercel.app/invite?groupId=$groupId"
     val inviteMessage = "Hey $memberName! I added you to our SplitUp group '$groupName'. Join here: $inviteUrl"
     // Finding #63: the link appears once, in one clear line.
 

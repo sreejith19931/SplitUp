@@ -11,6 +11,30 @@
     <string name="edit_group_member_invited">(Invited)</string>
     <string name="edit_group_member_namesake_hint">Another member has the same name. The email tells them apart.</string>
 
+    <!-- Invite preview: what an invited person sees before asking to join -->
+    <string name="invite_preview_title">Join %1$s?</string>
+    <string name="invite_preview_body">%1$s invited you. %2$d members are in this group.</string>
+    <string name="invite_preview_ask">Ask to join</string>
+    <string name="invite_preview_cancel">Not now</string>
+    <string name="invite_preview_expired">This invite has expired or was already used. Ask the owner for a new link.</string>
+    <string name="invite_sign_in_first">Sign in or sign up first, then open the invite again.</string>
+    <string name="invite_request_sent">Request sent. The owner will add you.</string>
+    <string name="invite_request_failed">Could not send the request. Try again.</string>
+    <string name="invite_needs_connection">An invite needs a connection. Try again when online.</string>
+
+    <!-- Owner side: a join request and the ownership transfer -->
+    <string name="join_request_title">%1$s wants to join</string>
+    <string name="join_request_add">Add</string>
+    <string name="join_request_dismiss">Dismiss</string>
+    <string name="transfer_title">Who should own %1$s?</string>
+    <string name="transfer_body">Choose a member with an email address. The group and its history stay.</string>
+    <string name="transfer_confirm">Make owner</string>
+    <string name="transfer_no_member">No other member has an email address. Delete the group instead.</string>
+    <string name="transfer_done">%1$s is now the owner.</string>
+    <string name="transfer_failed">Could not change the owner. Try again.</string>
+    <string name="leave_owner_no_member">You own this group and no other member has an email address. Delete the group instead.</string>
+    <string name="group_menu_transfer">Transfer ownership</string>
+
     <!-- Edit expense dialog: the payer is one person from a list -->
     <string name="edit_expense_paid_by">Paid by</string>
     <string name="edit_expense_paid_by_pick">Choose who paid</string>

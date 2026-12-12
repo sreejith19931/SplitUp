@@ -1970,14 +1970,41 @@ class FinanceViewModel(
         }
     }
 
-    /** Gap #11: a member can leave without deleting the group for the others. */
+    /**
+     * Gap #11 plus ownership transfer: a member leaves; an owner hands the
+     * group to another member first, or deletes it when there is nobody to
+     * hand it to.
+     */
     fun leaveGroup(groupId: String) {
         val group = groups.value.find { it.id == groupId }
             ?: _groupsFallback.value.find { it.id == groupId }
         if (group != null && isGroupOwner(group)) {
-            com.finance.splitup.data.UiMessage.show("You own this group. Delete it instead.")
-            return
+            when (val decision = com.finance.splitup.data.OwnershipTransfer.decide(group, currentUserEmail, null)) {
+                is com.finance.splitup.data.TransferDecision.Transfer -> {
+                    viewModelScope.launch {
+                        val moved = applyOwnershipTransfer(group, decision.target)
+                        if (!moved) {
+                            com.finance.splitup.data.UiMessage.show(
+                                getApplication<Application>().getString(com.finance.splitup.R.string.transfer_failed)
+                            )
+                            return@launch
+                        }
+                        leaveGroupAsMember(groupId)
+                    }
+                    return
+                }
+                else -> {
+                    com.finance.splitup.data.UiMessage.show(
+                        getApplication<Application>().getString(com.finance.splitup.R.string.leave_owner_no_member)
+                    )
+                    return
+                }
+            }
         }
+        leaveGroupAsMember(groupId)
+    }
+
+    private fun leaveGroupAsMember(groupId: String) {
         viewModelScope.launch {
             try {
                 repository?.deleteGroup(groupId)
@@ -1991,6 +2018,232 @@ class FinanceViewModel(
                 com.finance.splitup.data.UiMessage.show("Could not leave the group. Try again when online.")
             }
             triggerImmediateSync()
+        }
+    }
+
+    // ---------- Ownership transfer ----------
+
+    /**
+     * One path for Leave group, Delete Account and the group menu. The group
+     * and its history stay; only the owner fields change.
+     */
+    fun transferOwnership(
+        groupId: String,
+        newOwnerEmail: String,
+        onDone: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val group = groups.value.find { it.id == groupId }
+            ?: _groupsFallback.value.find { it.id == groupId }
+        if (group == null) {
+            onDone(false, getApplication<Application>().getString(com.finance.splitup.R.string.transfer_failed))
+            return
+        }
+        when (val decision = com.finance.splitup.data.OwnershipTransfer.decide(group, currentUserEmail, newOwnerEmail)) {
+            is com.finance.splitup.data.TransferDecision.Transfer -> viewModelScope.launch {
+                val ok = applyOwnershipTransfer(group, decision.target)
+                onDone(
+                    ok,
+                    if (ok) getApplication<Application>()
+                        .getString(com.finance.splitup.R.string.transfer_done, decision.target.name)
+                    else getApplication<Application>().getString(com.finance.splitup.R.string.transfer_failed)
+                )
+            }
+            else -> onDone(
+                false,
+                getApplication<Application>().getString(com.finance.splitup.R.string.transfer_no_member)
+            )
+        }
+    }
+
+    private suspend fun applyOwnershipTransfer(
+        group: Group,
+        target: com.finance.splitup.data.TransferTarget
+    ): Boolean {
+        return try {
+            val updated = group.copy(
+                ownerEmail = target.email,
+                createdBy = target.name,
+                updatedAt = System.currentTimeMillis()
+            )
+            persistAndSyncGroup(group.id, updated)
+            withdrawPendingRequestsForGroup(group.id)
+            logActivity(
+                group.id, currentUserName, "OWNER_CHANGED",
+                "${currentUserName} made ${target.name} the owner"
+            )
+            true
+        } catch (e: Exception) {
+            android.util.Log.e("FinanceViewModel", "Ownership transfer failed for ${group.id}", e)
+            false
+        }
+    }
+
+    /** A new owner must not approve a change that was asked of the old one. */
+    private suspend fun withdrawPendingRequestsForGroup(groupId: String) {
+        val repo = repository ?: return
+        try {
+            repo.getAllApprovalRequests()
+                .filter { it.groupId == groupId && it.status == "PENDING" }
+                .forEach { request ->
+                    repo.updateApprovalRequestStatus(request.id, "WITHDRAWN")
+                    com.finance.splitup.data.CloudSyncApprovals
+                        .updateApprovalRequestStatusInCloud(request.id, "WITHDRAWN")
+                }
+        } catch (e: Exception) {
+            android.util.Log.w("FinanceViewModel", "Could not withdraw pending requests for $groupId", e)
+        }
+    }
+
+    /**
+     * Delete Account: every owned group is transferred or deleted first.
+     * Returns one plain sentence per group that could not be handled.
+     */
+    suspend fun prepareAccountDeletion(ownerEmail: String = currentUserEmail): List<String> {
+        val owned = com.finance.splitup.data.OwnershipTransfer.ownedGroups(groups.value, ownerEmail)
+        val failures = mutableListOf<String>()
+        for (group in owned) {
+            when (val decision = com.finance.splitup.data.OwnershipTransfer.decide(group, ownerEmail, null)) {
+                is com.finance.splitup.data.TransferDecision.Transfer -> {
+                    if (!applyOwnershipTransfer(group, decision.target)) {
+                        failures += com.finance.splitup.data.OwnershipTransfer
+                            .deletionBlockMessage(group.name, "the owner could not be changed")
+                    }
+                }
+                else -> failures += com.finance.splitup.data.OwnershipTransfer
+                    .deletionBlockMessage(group.name, "no other member has an email address")
+            }
+        }
+        return failures
+    }
+
+    // ---------- Invite preview and join requests ----------
+
+    private val _joinRequests = MutableStateFlow<Map<String, List<com.finance.splitup.data.JoinRequest>>>(emptyMap())
+    val joinRequests: StateFlow<Map<String, List<com.finance.splitup.data.JoinRequest>>> =
+        _joinRequests.asStateFlow()
+
+    /** Creates a fresh single-use token and returns the link the owner shares. */
+    fun createInviteLink(groupId: String, onReady: (String?) -> Unit) {
+        val group = groups.value.find { it.id == groupId }
+            ?: _groupsFallback.value.find { it.id == groupId }
+        if (group == null) {
+            onReady(null)
+            return
+        }
+        viewModelScope.launch {
+            val token = com.finance.splitup.data.GroupInvites.newToken()
+            val preview = com.finance.splitup.data.GroupInvites.previewOf(
+                group, token, System.currentTimeMillis(), currentUserName
+            )
+            val written = com.finance.splitup.data.CloudSyncManager.createInvitePreview(preview, token)
+            onReady(
+                if (written) com.finance.splitup.data.GroupInvites.link(groupId, token)
+                else null
+            )
+        }
+    }
+
+    /** Reads the preview for a signed-in person. Null means expired, used or unknown. */
+    fun openInvite(groupId: String, token: String, onResult: (com.finance.splitup.data.InvitePreview?) -> Unit) {
+        viewModelScope.launch {
+            onResult(com.finance.splitup.data.CloudSyncManager.fetchInvitePreview(groupId, token))
+        }
+    }
+
+    /** The invited person asks to join; the owner applies it. */
+    fun requestToJoin(
+        preview: com.finance.splitup.data.InvitePreview,
+        token: String,
+        onDone: (Boolean, String) -> Unit
+    ) {
+        val user = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
+        if (user == null) {
+            onDone(false, getApplication<Application>().getString(com.finance.splitup.R.string.invite_sign_in_first))
+            return
+        }
+        viewModelScope.launch {
+            val request = com.finance.splitup.data.JoinRequest(
+                groupId = preview.groupId,
+                uid = user.uid,
+                email = user.email.orEmpty().lowercase().trim(),
+                name = currentUserName,
+                requestedAt = System.currentTimeMillis(),
+                token = token
+            )
+            val sent = com.finance.splitup.data.CloudSyncManager.requestToJoin(request)
+            onDone(
+                sent,
+                getApplication<Application>().getString(
+                    if (sent) com.finance.splitup.R.string.invite_request_sent
+                    else com.finance.splitup.R.string.invite_request_failed
+                )
+            )
+        }
+    }
+
+    fun loadJoinRequests(groupId: String) {
+        val group = groups.value.find { it.id == groupId } ?: return
+        if (!isGroupOwner(group)) return
+        viewModelScope.launch {
+            // Expired invites are removed when the owner opens the group.
+            com.finance.splitup.data.CloudSyncManager.deleteExpiredInvites(groupId)
+            val requests = com.finance.splitup.data.CloudSyncManager.fetchJoinRequests(groupId)
+            _joinRequests.update { it + (groupId to requests) }
+        }
+    }
+
+    /** One tap on the owner's device adds the member and uses up the token. */
+    fun approveJoinRequest(request: com.finance.splitup.data.JoinRequest, onDone: (Boolean) -> Unit = {}) {
+        val group = groups.value.find { it.id == request.groupId }
+            ?: _groupsFallback.value.find { it.id == request.groupId }
+        if (group == null || !isGroupOwner(group)) {
+            onDone(false)
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val name = request.name.ifBlank { request.email.substringBefore("@") }
+                val members = com.finance.splitup.data.GroupInvites.membersAfterJoin(group, request)
+                val emails = if (group.memberEmails.none { it.equals(request.email, ignoreCase = true) }) {
+                    group.memberEmails + request.email.lowercase().trim()
+                } else group.memberEmails
+                val uids = if (request.uid.isNotBlank() && !group.memberUids.contains(request.uid)) {
+                    group.memberUids + request.uid
+                } else group.memberUids
+                val updated = group.copy(
+                    members = members,
+                    memberEmails = emails,
+                    memberUids = uids,
+                    updatedAt = System.currentTimeMillis()
+                )
+                persistAndSyncGroup(group.id, updated)
+                com.finance.splitup.data.CloudSyncManager.deleteJoinRequest(group.id, request.uid)
+                // The invite is single use: accepted means removed.
+                if (request.token.isNotBlank()) {
+                    com.finance.splitup.data.CloudSyncManager.deleteInvitePreview(group.id, request.token)
+                }
+                logActivity(group.id, currentUserName, "MEMBER_JOINED", "$name joined the group")
+                _joinRequests.update { current ->
+                    current + (group.id to current[group.id].orEmpty().filterNot { it.uid == request.uid })
+                }
+                onDone(true)
+            } catch (e: Exception) {
+                android.util.Log.e("FinanceViewModel", "Could not apply the join request", e)
+                onDone(false)
+            }
+        }
+    }
+
+    fun dismissJoinRequest(request: com.finance.splitup.data.JoinRequest) {
+        viewModelScope.launch {
+            com.finance.splitup.data.CloudSyncManager.deleteJoinRequest(request.groupId, request.uid)
+            // A refused invite is removed too, so the link cannot be used again.
+            if (request.token.isNotBlank()) {
+                com.finance.splitup.data.CloudSyncManager.deleteInvitePreview(request.groupId, request.token)
+            }
+            _joinRequests.update { current ->
+                current + (request.groupId to current[request.groupId].orEmpty().filterNot { it.uid == request.uid })
+            }
         }
     }
 

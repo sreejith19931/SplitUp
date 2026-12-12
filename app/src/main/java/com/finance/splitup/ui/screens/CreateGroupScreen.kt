@@ -53,6 +53,14 @@ fun CreateGroupScreen(
     // real group id.
     var inviteNames by remember { mutableStateOf(emptyList<String>()) }
     var createdGroupId by remember { mutableStateOf<String?>(null) }
+    // The invite link carries a single-use token, so it is created after the
+    // group exists and the owner is signed in.
+    var createdInviteUrl by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(createdGroupId) {
+        val id = createdGroupId ?: return@LaunchedEffect
+        viewModel.createInviteLink(id) { link -> createdInviteUrl = link }
+    }
 
     val context = LocalContext.current
     val contactPermissionState = rememberPermissionState(permission = android.Manifest.permission.READ_CONTACTS)
@@ -455,6 +463,7 @@ fun CreateGroupScreen(
                     memberNames = inviteNames,
                     groupName = groupName.ifBlank { "New Group" },
                     groupId = createdId,
+                    inviteUrl = createdInviteUrl,
                     onDone = {
                         createdGroupId = null
                         onGroupCreated(createdId)
@@ -544,12 +553,14 @@ private fun GroupCreatedInviteDialog(
     memberNames: List<String>,
     groupName: String,
     groupId: String,
-    onDone: () -> Unit
+    onDone: () -> Unit,
+    /** The token link from the view model. Null keeps the old link. */
+    inviteUrl: String? = null
 ) {
     val context = LocalContext.current
     val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
     val names = memberNames.distinct()
-    val inviteUrl = "https://splitupfin.vercel.app/invite?groupId=$groupId"
+    val inviteUrl = inviteUrl ?: "https://splitupfin.vercel.app/invite?groupId=$groupId"
     val greeting = names.firstOrNull()?.let { "Hey $it" } ?: "Hey"
     val inviteMessage = "$greeting! I added you to our SplitUp group '$groupName'. Join here: $inviteUrl"
     val who = when (names.size) {

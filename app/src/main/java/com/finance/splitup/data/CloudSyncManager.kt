@@ -1732,6 +1732,168 @@ object CloudSyncManager {
         }
     }
 
+    // ---------- Invite preview and join requests ----------
+
+    /**
+     * Writes the small preview document an invited person may read. It holds
+     * the group name, the owner's name and the member count only.
+     */
+    suspend fun createInvitePreview(preview: InvitePreview, token: String): Boolean {
+        val db = firestore ?: return false
+        return try {
+            withTimeout(SYNC_TIMEOUT_MS) {
+                db.collection("groups").document(preview.groupId)
+                    .collection("invite").document(token)
+                    .set(
+                        mapOf(
+                            "groupId" to preview.groupId,
+                            "groupName" to preview.groupName,
+                            "ownerName" to preview.ownerName,
+                            "memberCount" to preview.memberCount,
+                            "createdAt" to preview.createdAt,
+                            "expiresAt" to preview.expiresAt,
+                            "used" to false
+                        )
+                    ).await()
+            }
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to create the invite preview for ${preview.groupId}", e)
+            false
+        }
+    }
+
+    /** Reads the preview. Null when the token is unknown, used or expired. */
+    suspend fun fetchInvitePreview(groupId: String, token: String, now: Long = System.currentTimeMillis()): InvitePreview? {
+        val db = firestore ?: return null
+        return try {
+            withTimeout(SYNC_TIMEOUT_MS) {
+                val doc = db.collection("groups").document(groupId)
+                    .collection("invite").document(token).get().await()
+                if (!doc.exists()) return@withTimeout null
+                val preview = InvitePreview(
+                    groupId = doc.getString("groupId") ?: groupId,
+                    groupName = doc.getString("groupName").orEmpty(),
+                    ownerName = doc.getString("ownerName").orEmpty(),
+                    memberCount = (doc.getLong("memberCount") ?: 0L).toInt(),
+                    createdAt = doc.getLong("createdAt") ?: 0L,
+                    expiresAt = doc.getLong("expiresAt") ?: 0L,
+                    used = doc.getBoolean("used") ?: false
+                )
+                if (preview.isValid(now)) preview else null
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Invite preview $groupId/$token could not be read", e)
+            null
+        }
+    }
+
+    /** Marks the token used, so the same link cannot be applied twice. */
+    suspend fun markInviteUsed(groupId: String, token: String) {
+        val db = firestore ?: return
+        try {
+            withTimeout(SYNC_TIMEOUT_MS) {
+                db.collection("groups").document(groupId)
+                    .collection("invite").document(token)
+                    .update("used", true).await()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to mark invite $groupId/$token used", e)
+        }
+    }
+
+    /** Removes the invites that are past their 7 days or already used. */
+    suspend fun deleteExpiredInvites(groupId: String, now: Long = System.currentTimeMillis()) {
+        val db = firestore ?: return
+        try {
+            withTimeout(SYNC_TIMEOUT_MS) {
+                val docs = db.collection("groups").document(groupId)
+                    .collection("invite").get().await()
+                for (doc in docs.documents) {
+                    val expiresAt = doc.getLong("expiresAt") ?: 0L
+                    val used = doc.getBoolean("used") ?: false
+                    if (used || expiresAt <= now) doc.reference.delete().await()
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not clear expired invites for $groupId", e)
+        }
+    }
+
+    suspend fun deleteInvitePreview(groupId: String, token: String) {
+        val db = firestore ?: return
+        try {
+            withTimeout(SYNC_TIMEOUT_MS) {
+                db.collection("groups").document(groupId)
+                    .collection("invite").document(token).delete().await()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to delete invite $groupId/$token", e)
+        }
+    }
+
+    /** The invited person writes one request; the owner applies it. */
+    suspend fun requestToJoin(request: JoinRequest): Boolean {
+        val db = firestore ?: return false
+        return try {
+            withTimeout(SYNC_TIMEOUT_MS) {
+                db.collection("groups").document(request.groupId)
+                    .collection("join_requests").document(request.uid)
+                    .set(
+                        mapOf(
+                            "groupId" to request.groupId,
+                            "uid" to request.uid,
+                            "email" to request.email.lowercase().trim(),
+                            "name" to request.name,
+                            "requestedAt" to request.requestedAt,
+                            "token" to request.token
+                        )
+                    ).await()
+            }
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to send a join request for ${request.groupId}", e)
+            false
+        }
+    }
+
+    /** The owner reads the requests on their own device. */
+    suspend fun fetchJoinRequests(groupId: String): List<JoinRequest> {
+        val db = firestore ?: return emptyList()
+        return try {
+            withTimeout(SYNC_TIMEOUT_MS) {
+                db.collection("groups").document(groupId)
+                    .collection("join_requests").get().await().documents.mapNotNull { doc ->
+                        val uid = doc.getString("uid") ?: doc.id
+                        val email = doc.getString("email") ?: return@mapNotNull null
+                        JoinRequest(
+                            groupId = doc.getString("groupId") ?: groupId,
+                            uid = uid,
+                            email = email,
+                            name = doc.getString("name").orEmpty(),
+                            requestedAt = doc.getLong("requestedAt") ?: 0L,
+                            token = doc.getString("token").orEmpty()
+                        )
+                    }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Join requests for $groupId could not be read", e)
+            emptyList()
+        }
+    }
+
+    suspend fun deleteJoinRequest(groupId: String, uid: String) {
+        val db = firestore ?: return
+        try {
+            withTimeout(SYNC_TIMEOUT_MS) {
+                db.collection("groups").document(groupId)
+                    .collection("join_requests").document(uid).delete().await()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to delete the join request $groupId/$uid", e)
+        }
+    }
+
     /**
      * Restore safety: reads the cloud timestamps and deletion marks for the
      * rows in a backup file, before the file is written to the phone.

@@ -1,3 +1,13 @@
+// DEPLOY ORDER — READ THIS FIRST
+//
+// These rules must be deployed only after every tester is on the app build
+// that writes and reads the invite preview (groups/{groupId}/invite/{token}).
+// Deploy them earlier and every invite link stops working: the app still tries
+// to read the whole group document, and a non-member is now refused.
+//
+// Deploy steps: ship the app, confirm an invite link opens the preview on a
+// phone, then run `firebase deploy --only firestore:rules`.
+
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -61,17 +71,35 @@ service cloud.firestore {
     // ---------- Shared groups ----------
 
     match /groups/{groupId} {
-      // Members may always read. Any signed-in user may also read: invite links
-      // (WhatsApp/QR) act as capability tokens — the recipient must be able to
-      // read the group to preview and accept the invitation. Group ids are
-      // random UUIDs, so knowing an id implies holding the invite link.
-      allow read: if isSignedIn();
+      // Members only. An invited person never reads this document: the invite
+      // link opens the small preview in groups/{groupId}/invite/{token}, which
+      // carries no emails, no amounts and no expense data.
+      allow read: if isMemberIn(resource.data);
       // Creator must include themselves as a member of the new group.
       allow create: if isMemberIn(request.resource.data);
       // Updates must come from an existing member (checked on the pre-write state,
       // so members can also remove themselves from the member list).
       allow update: if isMemberIn(resource.data) || isMemberIn(request.resource.data);
       allow delete: if isMemberIn(resource.data);
+
+      // Invite preview. The only document a non-member may read. It holds the
+      // group name, the owner's display name, the member count, the token
+      // lifetime and a used flag — nothing else. Only a member writes it.
+      match /invite/{tokenId} {
+        allow read: if isSignedIn();
+        allow create, update, delete: if isGroupMember(groupId);
+      }
+
+      // Join requests. A signed-in user asks to join with their own uid; only a
+      // member (the owner) reads the request and applies it from their device.
+      // The request is never updated: it is applied and deleted, or ignored.
+      match /join_requests/{requestId} {
+        allow create: if isSignedIn()
+          && request.resource.data.uid == uid()
+          && request.resource.data.keys().hasAll(['groupId', 'uid', 'email', 'name', 'requestedAt']);
+        allow read, delete: if isGroupMember(groupId);
+        allow update: if false;
+      }
 
       // Group expense subcollection: same membership gate via the parent group.
       match /expenses/{expenseId} {

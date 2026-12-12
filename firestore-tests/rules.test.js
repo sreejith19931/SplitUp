@@ -1,5 +1,8 @@
 // Firestore rules tests (gap #38).
 // Run with: npm test  (starts the emulator from the project-root firebase.json)
+//
+// The group read rule is member-only. An invited person reads only
+// groups/{groupId}/invite/{token}; a join is a request the owner applies.
 const fs = require("fs");
 const path = require("path");
 const assert = require("assert");
@@ -39,6 +42,22 @@ beforeEach(async () => {
       ownerEmail: "owner@x.com",
       updatedAt: 1,
     });
+    await setDoc(doc(db, "groups/g1/invite/tok1"), {
+      groupId: "g1",
+      groupName: "Trip",
+      ownerName: "Sreejith",
+      memberCount: 2,
+      createdAt: 1,
+      expiresAt: 2,
+      used: false,
+    });
+    await setDoc(doc(db, "groups/g1/join_requests/req1"), {
+      groupId: "g1",
+      uid: "uid-friend",
+      email: "friend@x.com",
+      name: "Pooja",
+      requestedAt: 1,
+    });
     await setDoc(doc(db, "approval_requests/r1"), {
       status: "PENDING",
       ownerEmail: "owner@x.com",
@@ -58,8 +77,14 @@ function asStranger() {
   return env.authenticatedContext("uid-stranger", { email: "stranger@x.com" }).firestore();
 }
 
-it("a signed-in non-member can read a group by id (invite capability)", async () => {
-  await assertSucceeds(getDoc(doc(asStranger(), "groups/g1")));
+// ---------- Group document: members only ----------
+
+it("a member can read the group", async () => {
+  await assertSucceeds(getDoc(doc(asOwner(), "groups/g1")));
+});
+
+it("a signed-in non-member cannot read a group by id", async () => {
+  await assertFails(getDoc(doc(asStranger(), "groups/g1")));
 });
 
 it("a non-member cannot write a group", async () => {
@@ -69,6 +94,84 @@ it("a non-member cannot write a group", async () => {
 it("a member can update the group", async () => {
   await assertSucceeds(updateDoc(doc(asOwner(), "groups/g1"), { name: "Trip 2026" }));
 });
+
+// ---------- Invite preview ----------
+
+it("a stranger can read an invite preview", async () => {
+  await assertSucceeds(getDoc(doc(asStranger(), "groups/g1/invite/tok1")));
+});
+
+it("a stranger cannot create an invite document", async () => {
+  await assertFails(
+    setDoc(doc(asStranger(), "groups/g1/invite/tok2"), {
+      groupId: "g1",
+      groupName: "Trip",
+      ownerName: "Sreejith",
+      memberCount: 2,
+      createdAt: 1,
+      expiresAt: 2,
+      used: false,
+    })
+  );
+});
+
+it("a stranger cannot overwrite an invite document", async () => {
+  await assertFails(updateDoc(doc(asStranger(), "groups/g1/invite/tok1"), { used: true }));
+});
+
+it("a member can create an invite document", async () => {
+  await assertSucceeds(
+    setDoc(doc(asOwner(), "groups/g1/invite/tok3"), {
+      groupId: "g1",
+      groupName: "Trip",
+      ownerName: "Sreejith",
+      memberCount: 2,
+      createdAt: 1,
+      expiresAt: 2,
+      used: false,
+    })
+  );
+});
+
+// ---------- Join requests ----------
+
+it("a stranger cannot read join requests", async () => {
+  await assertFails(getDoc(doc(asStranger(), "groups/g1/join_requests/req1")));
+});
+
+it("the owner can read join requests", async () => {
+  await assertSucceeds(getDoc(doc(asOwner(), "groups/g1/join_requests/req1")));
+});
+
+it("a signed-in user can create their own join request", async () => {
+  await assertSucceeds(
+    setDoc(doc(asStranger(), "groups/g1/join_requests/uid-stranger"), {
+      groupId: "g1",
+      uid: "uid-stranger",
+      email: "stranger@x.com",
+      name: "Stranger",
+      requestedAt: 2,
+    })
+  );
+});
+
+it("a user cannot create a join request for another uid", async () => {
+  await assertFails(
+    setDoc(doc(asStranger(), "groups/g1/join_requests/uid-other"), {
+      groupId: "g1",
+      uid: "uid-other",
+      email: "stranger@x.com",
+      name: "Stranger",
+      requestedAt: 2,
+    })
+  );
+});
+
+it("a user cannot update a join request", async () => {
+  await assertFails(updateDoc(doc(asOwner(), "groups/g1/join_requests/req1"), { name: "Changed" }));
+});
+
+// ---------- Unchanged rules ----------
 
 it("a user cannot write another user's private data", async () => {
   await assertFails(setDoc(doc(asFriend(), "users/uid-owner/expenses/e1"), { amount: 1 }));

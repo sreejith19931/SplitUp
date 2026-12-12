@@ -31,10 +31,7 @@ object CurrencyApiService {
 
     // Persisted-rate storage: keeps the freshest known FX rates across process
     // restarts so balance/settlement math doesn't fall back to static defaults.
-    // Stored in the plain sync-prefs file (non-sensitive numeric data).
-    private const val FX_PREFS = "splitup_sync_prefs"
-    private const val FX_KEY_PREFIX = "fx_rate_"
-    private const val FX_UPDATED_KEY = "fx_rates_updated_at"
+    // Stored through SyncPrefs, the one owner of that file.
     private val FX_CODES = listOf("USD", "GBP", "INR", "CAD", "AUD", "JPY", "CHF", "SGD", "AED", "CNY")
 
     private val _lastUpdatedTime = MutableStateFlow<Long>(System.currentTimeMillis())
@@ -75,17 +72,18 @@ object CurrencyApiService {
     fun restorePersistedRates() {
         val ctx = com.finance.splitup.SplitUpApplication.appContext ?: return
         try {
-            val prefs = ctx.getSharedPreferences(FX_PREFS, Context.MODE_PRIVATE)
+            val prefs = SyncPrefs.get(ctx)
             var restored = 0
             for (code in FX_CODES) {
-                val value = prefs.getString(FX_KEY_PREFIX + code, null)?.toDoubleOrNull()
+                val value = SyncPrefs.rate(prefs, code)
                 if (value != null && value > 0.0) {
                     setRate(code, value)
                     restored++
                 }
             }
             if (restored > 0) {
-                _lastUpdatedTime.value = prefs.getLong(FX_UPDATED_KEY, System.currentTimeMillis())
+                _lastUpdatedTime.value = SyncPrefs.ratesUpdatedAt(prefs).takeIf { it > 0L }
+                    ?: System.currentTimeMillis()
                 Log.d(TAG, "Restored $restored persisted FX rates from previous session")
             }
         } catch (e: Exception) {
@@ -111,11 +109,11 @@ object CurrencyApiService {
     private fun persistRates() {
         val ctx = com.finance.splitup.SplitUpApplication.appContext ?: return
         try {
-            val prefs = ctx.getSharedPreferences(FX_PREFS, Context.MODE_PRIVATE).edit()
-            prefs.putLong(FX_UPDATED_KEY, System.currentTimeMillis())
+            val prefs = SyncPrefs.get(ctx).edit()
+            prefs.putLong(SyncPrefs.KEY_FX_UPDATED, System.currentTimeMillis())
             for (code in FX_CODES) {
                 val value = setRateGetter(code) ?: continue
-                if (value > 0.0) prefs.putString(FX_KEY_PREFIX + code, value.toString())
+                if (value > 0.0) prefs.putString(SyncPrefs.KEY_FX_PREFIX + code, value.toString())
             }
             prefs.apply()
         } catch (e: Exception) {

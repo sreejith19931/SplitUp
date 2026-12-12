@@ -36,7 +36,6 @@ object CloudSyncManager {
      *  grow without bound. */
     internal const val HOUSEKEEPING_KEEP_MS = 24L * 60 * 60 * 1000
     internal const val ACTIVITY_LOG_CATCHUP_LIMIT = 100L
-    private const val PREFS_NAME = "splitup_sync_prefs"
     private const val KEY_LAST_SYNCED_AT = "last_synced_at"
     // Full-fetch safety net: legacy rows with updatedAt == 0 never match the
     // delta query, so a full download used to run after EVERY quiet delta
@@ -967,7 +966,7 @@ object CloudSyncManager {
         try {
             withTimeout(SYNC_TIMEOUT_MS) {
                 val uid = user.uid
-                val prefs = context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val prefs = context?.let { SyncPrefs.get(it) }
                 val localExpenseCount = repository.getExpenseCount()
                 // If local DB was wiped (count == 0), ignore lastSyncedAt to ensure full recovery from cloud
                 val lastSyncedAt = if (localExpenseCount == 0) 0L else (prefs?.getLong(KEY_LAST_SYNCED_AT, 0L) ?: 0L)
@@ -1193,23 +1192,21 @@ object CloudSyncManager {
 
                 if (repository != null) {
                     if (context != null) {
-                    // Use the plain sync-prefs file: splitup_prefs is EncryptedSharedPreferences
-                    // (encrypted key/value format) and must never be read or written with
-                    // plain SharedPreferences — mixing corrupts the file and triggers wipes.
-                    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    val lastUid = prefs.getString("last_sync_uid", null)
+                    // One owner for this file: SyncPrefs opens it through
+                    // EncryptedPrefs, so a plain read or write never mixes with
+                    // the encrypted values.
+                    val prefs = SyncPrefs.get(context)
+                    val lastUid = SyncPrefs.lastSyncUid(prefs)
                     // A guest who just signed up keeps their local data and transfers it to the new
                     // account: the flag below is set by MainActivity when leaving LocalDemo, so the
                     // uid-change wipe (meant for switching between two real accounts) must not run.
-                    val guestTransfer = prefs.getBoolean("pending_guest_transfer", false)
+                    val guestTransfer = SyncPrefs.isGuestTransferPending(prefs)
                     if (lastUid != null && lastUid != uid && !guestTransfer) {
                         repository.clearAllLocalData()
-                        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().apply()
+                        SyncPrefs.clear(prefs)
                     }
-                        prefs.edit()
-                            .putString("last_sync_uid", uid)
-                            .putBoolean("pending_guest_transfer", false)
-                            .apply()
+                    SyncPrefs.setLastSyncUid(prefs, uid)
+                    SyncPrefs.setGuestTransferPending(prefs, false)
                     }
 
                     // Push local dirty changes first
@@ -1567,7 +1564,7 @@ object CloudSyncManager {
 
     fun isGroupLocallyTombstoned(context: Context, groupId: String): Boolean {
         try {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val prefs = SyncPrefs.get(context)
             val set = prefs.getStringSet(KEY_DELETED_GROUP_IDS, emptySet()) ?: emptySet()
             return set.contains(groupId)
         } catch (_: Exception) {
@@ -1585,7 +1582,7 @@ object CloudSyncManager {
      */
     fun clearGroupLocalTombstone(context: Context, groupId: String) {
         try {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val prefs = SyncPrefs.get(context)
             val set = (prefs.getStringSet(KEY_DELETED_GROUP_IDS, emptySet()) ?: emptySet()).toMutableSet()
             if (set.remove(groupId)) {
                 prefs.edit().putStringSet(KEY_DELETED_GROUP_IDS, set).apply()
@@ -1598,7 +1595,7 @@ object CloudSyncManager {
 
     fun markGroupLocallyTombstoned(context: Context, groupId: String) {
         try {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val prefs = SyncPrefs.get(context)
             val set = (prefs.getStringSet(KEY_DELETED_GROUP_IDS, emptySet()) ?: emptySet()).toMutableSet()
             set.add(groupId)
             prefs.edit().putStringSet(KEY_DELETED_GROUP_IDS, set).apply()

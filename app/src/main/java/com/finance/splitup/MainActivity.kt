@@ -172,8 +172,9 @@ class MainActivity : FragmentActivity() {
                     authState !is com.finance.splitup.viewmodel.AuthState.LocalDemo
                 ) {
                     try {
-                        context.getSharedPreferences("splitup_sync_prefs", android.content.Context.MODE_PRIVATE)
-                            .edit().putBoolean("pending_guest_transfer", true).apply()
+                        com.finance.splitup.data.SyncPrefs.setGuestTransferPending(
+                            com.finance.splitup.data.SyncPrefs.get(context), true
+                        )
                     } catch (_: Exception) {}
                 }
                 previousAuthState = authState
@@ -1566,7 +1567,7 @@ fun BiometricLockOverlay(onUnlocked: () -> Unit) {
                                 try { prefs.edit().clear().apply() } catch (_: Exception) { }
                                 try {
                                     com.finance.splitup.data.EncryptedPrefs
-                                        .getPreferences(context, "splitup_sync_prefs").edit().clear().apply()
+                                        .getPreferences(context, com.finance.splitup.data.SyncPrefs.FILE).edit().clear().apply()
                                 } catch (_: Exception) { }
                                 try { com.google.firebase.auth.FirebaseAuth.getInstance().signOut() } catch (_: Exception) { }
                                 onUnlocked()

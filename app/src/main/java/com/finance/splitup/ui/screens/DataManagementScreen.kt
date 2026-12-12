@@ -203,7 +203,7 @@ fun DataManagementScreen(
                     // Gap #23: stale data must not look the same as fresh data.
                     val lastSync = remember(isSyncingNow, hasUnsyncedChanges) {
                         val prefs = com.finance.splitup.data.EncryptedPrefs
-                            .getPreferences(context, "splitup_sync_prefs")
+                            .getPreferences(context, com.finance.splitup.data.SyncPrefs.FILE)
                         prefs.getLong("last_synced_at", 0L)
                     }
                     // Gap #24: say when the copy on this phone is old.

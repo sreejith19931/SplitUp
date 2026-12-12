@@ -434,7 +434,7 @@ class FinanceViewModel(
         clearDismissedNotifications()
         try {
             val app = getApplication<Application>()
-            app.getSharedPreferences("splitup_sync_prefs", android.content.Context.MODE_PRIVATE).edit().clear().apply()
+            com.finance.splitup.data.SyncPrefs.clear(com.finance.splitup.data.SyncPrefs.get(app))
         } catch (_: Exception) {}
         if (repository != null) {
             viewModelScope.launch {
@@ -467,7 +467,7 @@ class FinanceViewModel(
 
         try {
             val app = getApplication<Application>()
-            app.getSharedPreferences("splitup_sync_prefs", android.content.Context.MODE_PRIVATE).edit().clear().apply()
+            com.finance.splitup.data.SyncPrefs.clear(com.finance.splitup.data.SyncPrefs.get(app))
             prefs?.edit()?.clear()?.apply()
             // A full wipe must also drop detected payments awaiting review and
             // receipt images — both survive Room's clearAllLocalData otherwise.
@@ -2942,7 +2942,7 @@ class FinanceViewModel(
                     .await()
                 // Mark this phone as up to date so it does not sign itself out.
                 com.finance.splitup.data.EncryptedPrefs
-                    .getPreferences(getApplication(), "splitup_sync_prefs")
+                    .getPreferences(getApplication(), com.finance.splitup.data.SyncPrefs.FILE)
                     .edit().putLong("sign_out_epoch", now).apply()
                 onDone(true)
             } catch (e: Exception) {
@@ -2962,7 +2962,7 @@ class FinanceViewModel(
         viewModelScope.launch {
             try {
                 val prefs = com.finance.splitup.data.EncryptedPrefs
-                    .getPreferences(getApplication(), "splitup_sync_prefs")
+                    .getPreferences(getApplication(), com.finance.splitup.data.SyncPrefs.FILE)
                 val localEpoch = prefs.getLong("sign_out_epoch", 0L)
                 val snap = com.google.firebase.firestore.FirebaseFirestore.getInstance()
                     .collection("users").document(user.uid).get().await()

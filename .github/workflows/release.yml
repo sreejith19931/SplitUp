@@ -81,6 +81,13 @@ jobs:
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs app/build/outputs/apk/release/*.apk
 
+      # R8 can strip a constructor that Android needs to build a class by
+      # reflection. That shipped in 1.7.1 and crashed the app on start, so the
+      # release refuses to publish until the APK's own method list proves every
+      # constructor is still there.
+      - name: Check reflected constructors survive R8
+        run: bash scripts/check_release_reflection.sh
+
       - name: Create GitHub Release & Attach Artifacts
         uses: softprops/action-gh-release@v2
         with:

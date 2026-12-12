@@ -380,7 +380,15 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 //    call below would then be denied by the rules — permanently
                 //    orphaning the user's data (a Play review failure and a
                 //    privacy-policy violation).
-                com.finance.splitup.data.CloudSyncManager.deleteUserCloudData(uid)
+                val cloudWipe = com.finance.splitup.data.CloudSyncManager.deleteUserCloudData(uid)
+                if (!cloudWipe.ok) {
+                    // Item 3: the auth user stays while cloud records remain.
+                    // Deleting it would revoke the token and strand that data
+                    // with no way for the user to remove it.
+                    _authState.value = AuthState.Authenticated(user)
+                    onError(com.finance.splitup.data.AccountDeletion.notDeletedMessage(cloudWipe))
+                    return@launch
+                }
                 com.finance.splitup.data.CloudSyncManager.stopListeningForIncomingNotifications()
 
                 // 2. Delete the Firebase Auth account. Some providers require a

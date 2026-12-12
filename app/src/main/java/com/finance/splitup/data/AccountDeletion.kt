@@ -52,4 +52,14 @@ object AccountDeletion {
         step(GROUPS) { eraser.leaveGroupsAndCleanup(uid, email) }
         return AccountDeletionResult(failures)
     }
+
+    /**
+     * Plain words for a delete that stopped. The account still exists, so the
+     * message must not suggest that any part of it was removed.
+     */
+    fun notDeletedMessage(result: AccountDeletionResult): String {
+        val where = result.failedSteps.joinToString(" and ")
+        return "Your account was not deleted. SplitUp could not remove $where from the cloud. " +
+            "Nothing was removed. Check your internet connection and try again."
+    }
 }

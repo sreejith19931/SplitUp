@@ -84,6 +84,19 @@ class AccountDeletionTest {
     }
 
     @Test
+    fun theStoppedDeleteSaysTheAccountWasNotDeleted() = runTest {
+        val fake = FakeEraser(failing = setOf(AccountDeletion.GROUPS))
+        val result = AccountDeletion.run("uid-1", "me@x.com", fake)
+
+        val message = AccountDeletion.notDeletedMessage(result)
+        assertTrue(message, message.contains("was not deleted"))
+        assertTrue(message, message.contains(AccountDeletion.GROUPS))
+        assertTrue(message, message.contains("try again"))
+        // It must not claim that anything was removed.
+        assertFalse(message, message.contains("deleted successfully"))
+    }
+
+    @Test
     fun aBlankEmailStillClearsPrivateDataAndGroups() = runTest {
         val fake = FakeEraser()
         val result = AccountDeletion.run("uid-1", null, fake)

@@ -322,7 +322,30 @@ object CloudSyncManager {
         } else {
             aligned
         }
-        return merged.copy(memberEmails = emails)
+        return merged.copy(
+            memberEmails = emails,
+            // A push may add account ids but never drop one another phone wrote.
+            memberAccounts = mergeMemberAccounts(local.memberAccounts, cloud?.memberAccounts.orEmpty())
+        )
+    }
+
+    /**
+     * The account ids of both copies, one entry per account. An entry with an id
+     * beats the same person without one, so a name that was mapped on either
+     * phone stays mapped.
+     */
+    internal fun mergeMemberAccounts(
+        local: List<GroupMember>,
+        cloud: List<GroupMember>
+    ): List<GroupMember> {
+        val both = local + cloud
+        val mapped = both.filter { it.uid.isNotBlank() }.distinctBy { it.uid }
+        val mappedNames = mapped.map { it.name.trim().lowercase() }.toSet()
+        val unmapped = both
+            .filter { it.uid.isBlank() && it.name.isNotBlank() }
+            .filterNot { it.name.trim().lowercase() in mappedNames }
+            .distinctBy { it.name.trim().lowercase() }
+        return mapped + unmapped
     }
 
     /**

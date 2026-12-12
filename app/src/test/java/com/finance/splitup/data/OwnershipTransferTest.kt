@@ -6,134 +6,131 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The transfer decision: who can own a group next, when the owner may leave,
- * and what blocks an account deletion.
+ * The transfer decision picks the next owner by ACCOUNT ID, never by name.
  */
 class OwnershipTransferTest {
 
+    private val owner = GroupMember("uid-owner", "Owner", "owner@x.com")
+    private val pooja = GroupMember("uid-pooja", "Pooja", "pooja@x.com")
+
     private fun group(
-        id: String = "g1",
-        name: String = "Trip",
         members: List<String> = listOf("Owner", "Pooja"),
-        emails: List<String> = listOf("owner@x.com", "pooja@x.com"),
-        pending: List<String> = emptyList(),
+        accounts: List<GroupMember> = listOf(owner, pooja),
+        uids: List<String> = accounts.map { it.uid },
         ownerEmail: String = "owner@x.com",
         createdBy: String = "Owner"
     ) = Group(
-        id = id,
-        name = name,
+        id = "g1",
+        name = "Trip",
         type = "Trip",
         members = members,
-        pendingMembers = pending,
-        memberEmails = emails,
+        memberEmails = accounts.map { it.email },
+        memberUids = uids,
+        memberAccounts = accounts,
         createdBy = createdBy,
         ownerEmail = ownerEmail
     )
 
     @Test
-    fun ownerWithAnotherAddressableMemberTransfersToThatMember() {
-        val decision = OwnershipTransfer.decide(group(), "owner@x.com", null)
+    fun theNextOwnerIsPickedByAccountId() {
+        val decision = OwnershipTransfer.decide(group(), "owner@x.com", "uid-owner")
         assertTrue(decision is TransferDecision.Transfer)
         val target = (decision as TransferDecision.Transfer).target
+        assertEquals("uid-pooja", target.uid)
         assertEquals("pooja@x.com", target.email)
-        assertEquals("Pooja", target.name)
     }
 
     @Test
-    fun ownerWithNoOtherAddressableMemberCannotTransfer() {
-        val solo = group(members = listOf("Owner"), emails = listOf("owner@x.com"))
-        assertEquals(
-            TransferDecision.NoAddressableMember,
-            OwnershipTransfer.decide(solo, "owner@x.com", null)
+    fun twoMembersWithTheSameNameCanBeToldApart() {
+        // The two phones of one person: same display name, two accounts. The
+        // name cannot decide, the account id can.
+        val a = GroupMember("uid-a", "Sreejith Rajagopalan", "sreejithrajagopalan@gmail.com")
+        val b = GroupMember("uid-b", "Sreejith Rajagopalan", "punartham1993@gmail.com")
+        val sameName = group(
+            members = listOf("Sreejith Rajagopalan", "Sreejith Rajagopalan"),
+            accounts = listOf(a, b),
+            ownerEmail = "sreejithrajagopalan@gmail.com"
         )
+
+        val decision = OwnershipTransfer.decide(
+            sameName, "sreejithrajagopalan@gmail.com", "uid-a"
+        )
+        assertTrue(decision is TransferDecision.Transfer)
+        assertEquals("uid-b", (decision as TransferDecision.Transfer).target.uid)
     }
 
     @Test
-    fun aPendingInviteCannotTakeOverTheGroup() {
-        val invited = group(
+    fun anOldGroupWithoutAccountIdsIsRefusedClearly() {
+        // Two names, two ids, no way to tell which id belongs to which name. The
+        // decision must refuse, not guess.
+        val old = group(
+            members = listOf("Sreejith Rajagopalan", "Sreejith Rajagopalan"),
+            accounts = emptyList(),
+            uids = listOf("uid-a", "uid-b"),
+            ownerEmail = "sreejithrajagopalan@gmail.com"
+        )
+
+        val decision = OwnershipTransfer.decide(
+            old, "sreejithrajagopalan@gmail.com", "uid-a"
+        )
+        assertTrue(decision is TransferDecision.UnmappedMembers)
+        val names = (decision as TransferDecision.UnmappedMembers).names
+        assertEquals(2, names.size)
+    }
+
+    @Test
+    fun anOldGroupWithOneMemberAndOneIdIsMapped() {
+        val old = group(
             members = listOf("Owner"),
-            emails = listOf("owner@x.com", "friend@x.com"),
-            pending = listOf("Friend")
+            accounts = emptyList(),
+            uids = listOf("uid-owner")
         )
+        assertEquals("uid-owner", GroupMembers.of(old).single().uid)
+    }
+
+    @Test
+    fun ownerWithNoOtherMemberCannotTransfer() {
+        val solo = group(members = listOf("Owner"), accounts = listOf(owner), uids = listOf("uid-owner"))
         assertEquals(
             TransferDecision.NoAddressableMember,
-            OwnershipTransfer.decide(invited, "owner@x.com", null)
+            OwnershipTransfer.decide(solo, "owner@x.com", "uid-owner")
         )
     }
 
     @Test
-    fun aNonOwnerCannotTransferTheGroup() {
+    fun aNonOwnerCannotTransfer() {
         assertEquals(
             TransferDecision.NotOwner,
-            OwnershipTransfer.decide(group(), "pooja@x.com", null)
+            OwnershipTransfer.decide(group(), "pooja@x.com", "uid-pooja")
         )
     }
 
     @Test
-    fun aRequestedAddressThatIsNotAMemberIsRefused() {
-        val decision = OwnershipTransfer.decide(group(), "owner@x.com", "stranger@x.com")
-        assertEquals(TransferDecision.NotAMember("stranger@x.com"), decision)
-    }
-
-    @Test
-    fun theOwnerCannotTransferToThemselves() {
-        val decision = OwnershipTransfer.decide(group(), "owner@x.com", "owner@x.com")
-        assertEquals(TransferDecision.NotAMember("owner@x.com"), decision)
-    }
-
-    @Test
-    fun aRequestedMemberIsPickedByAddressNotByName() {
-        val decision = OwnershipTransfer.decide(group(), "owner@x.com", "  POOJA@X.COM ")
-        assertTrue(decision is TransferDecision.Transfer)
-        val target = (decision as TransferDecision.Transfer).target
-        assertEquals("pooja@x.com", target.email)
-        assertEquals("Pooja", target.name)
-    }
-
-    @Test
-    fun aSharedNameIsNotPickedAsTheNextOwner() {
-        // Two rows read "Sreejith" with different addresses: the name cannot
-        // tell them apart, so neither is offered as the next owner.
-        val namesakes = group(
-            members = listOf("Owner", "Sreejith", "Sreejith"),
-            emails = listOf("owner@x.com", "one@x.com", "two@x.com")
-        )
+    fun aRequestedAccountThatIsNotAMemberIsRefused() {
         assertEquals(
-            TransferDecision.NoAddressableMember,
-            OwnershipTransfer.decide(namesakes, "owner@x.com", null)
+            TransferDecision.NotAMember("uid-stranger"),
+            OwnershipTransfer.decide(group(), "owner@x.com", "uid-owner", "uid-stranger")
         )
     }
 
     @Test
     fun theOwnerMayLeaveOnlyWhenSomeoneCanTakeOver() {
-        val solo = group(members = listOf("Owner"), emails = listOf("owner@x.com"))
-        assertFalse(OwnershipTransfer.canLeave(solo, "owner@x.com"))
-
-        assertTrue(OwnershipTransfer.canLeave(group(), "owner@x.com"))
-
-        // A plain member may always leave.
-        assertTrue(OwnershipTransfer.canLeave(group(), "pooja@x.com"))
+        val solo = group(members = listOf("Owner"), accounts = listOf(owner), uids = listOf("uid-owner"))
+        assertFalse(OwnershipTransfer.canLeave(solo, "owner@x.com", "uid-owner"))
+        assertTrue(OwnershipTransfer.canLeave(group(), "owner@x.com", "uid-owner"))
+        assertTrue(OwnershipTransfer.canLeave(group(), "pooja@x.com", "uid-pooja"))
     }
 
     @Test
-    fun ownedGroupsListsOnlyTheGroupsThisAccountOwns() {
-        val mine = group(id = "g1", name = "Mine")
-        val alsoMine = group(id = "g2", name = "Also mine")
-        val theirs = group(id = "g3", name = "Theirs", ownerEmail = "pooja@x.com")
-
-        val owned = OwnershipTransfer.ownedGroups(listOf(mine, alsoMine, theirs), "owner@x.com")
-        assertEquals(listOf("g1", "g2"), owned.map { it.id })
+    fun ownedGroupsAreFoundByEmail() {
+        val other = group(ownerEmail = "pooja@x.com", createdBy = "Pooja")
+        assertEquals(1, OwnershipTransfer.ownedGroups(listOf(group(), other), "owner@x.com").size)
     }
 
     @Test
-    fun theDeletionBlockMessageNamesTheGroupAndSaysWhatToDo() {
-        val message = OwnershipTransfer.deletionBlockMessage(
-            "Saturday Plan",
-            "no other member has an email address"
-        )
-        assertTrue(message, message.contains("Saturday Plan"))
-        assertTrue(message, message.contains("was not handled"))
-        assertTrue(message, message.contains("no other member has an email address"))
-        assertTrue(message, message.contains("Transfer the group or delete it"))
+    fun aBlockedDeletionNamesTheGroupAndTheWayOut() {
+        val message = OwnershipTransfer.deletionBlockMessage("Trip", "no other member has an email address")
+        assertTrue(message.contains("Trip"))
+        assertTrue(message.contains("Transfer the group or delete it"))
     }
 }

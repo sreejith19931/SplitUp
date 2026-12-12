@@ -8,6 +8,7 @@ import com.finance.splitup.data.Expense
 import com.finance.splitup.data.ExpenseCategories
 import com.finance.splitup.data.Group
 import com.finance.splitup.data.GroupExpense
+import com.finance.splitup.data.GroupMember
 import com.finance.splitup.data.ReceiptLineItem
 import kotlinx.serialization.Serializable
 import com.squareup.moshi.Moshi
@@ -42,6 +43,28 @@ class Converters {
         if (value.isBlank()) return emptyList()
         return try {
             lineItemListAdapter.fromJson(value) ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private val memberListType = Types.newParameterizedType(List::class.java, GroupMember::class.java)
+    private val memberListAdapter = moshi.adapter<List<GroupMember>>(memberListType)
+
+    @TypeConverter
+    fun fromGroupMemberList(value: List<GroupMember>): String {
+        return try {
+            memberListAdapter.toJson(value) ?: "[]"
+        } catch (_: Exception) {
+            "[]"
+        }
+    }
+
+    @TypeConverter
+    fun toGroupMemberList(value: String): List<GroupMember> {
+        if (value.isBlank()) return emptyList()
+        return try {
+            memberListAdapter.fromJson(value) ?: emptyList()
         } catch (_: Exception) {
             emptyList()
         }
@@ -141,6 +164,8 @@ data class GroupEntity(
     val pendingMembers: List<String> = emptyList(),
     val memberUids: List<String> = emptyList(),
     val memberEmails: List<String> = emptyList(),
+    // Members keyed by account id. Empty on groups saved by older builds.
+    val memberAccounts: List<GroupMember> = emptyList(),
     val expenses: List<GroupExpense> = emptyList(),
     val createdBy: String = "",
     // Gap #12/#13: the owner's account email, so ownership never depends on a
@@ -160,7 +185,7 @@ data class GroupEntity(
 ) {
     fun toDomain() = Group(
         id = id, name = name, type = type, members = members, pendingMembers = pendingMembers,
-        memberUids = memberUids, memberEmails = memberEmails, expenses = expenses,
+        memberUids = memberUids, memberEmails = memberEmails, memberAccounts = memberAccounts, expenses = expenses,
         createdBy = createdBy, ownerEmail = ownerEmail, updatedAt = updatedAt, emoji = emoji,
         colorHex = colorHex, isArchived = isArchived, requireApproval = requireApproval,
         deletedExpenseIds = deletedExpenseIds, removedMemberKeys = removedMemberKeys
@@ -169,7 +194,7 @@ data class GroupEntity(
         fun fromDomain(group: Group, isDirty: Boolean = true) = GroupEntity(
             id = group.id, name = group.name, type = group.type, members = group.members,
             pendingMembers = group.pendingMembers, memberUids = group.memberUids,
-            memberEmails = group.memberEmails, expenses = group.expenses,
+            memberEmails = group.memberEmails, memberAccounts = group.memberAccounts, expenses = group.expenses,
             createdBy = group.createdBy, ownerEmail = group.ownerEmail, updatedAt = group.updatedAt,
             emoji = group.emoji, colorHex = group.colorHex, isArchived = group.isArchived,
             requireApproval = group.requireApproval, deletedExpenseIds = group.deletedExpenseIds,

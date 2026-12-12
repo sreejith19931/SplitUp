@@ -1,6 +1,7 @@
 package com.finance.splitup.viewmodel
 
 import com.finance.splitup.data.Group
+import com.finance.splitup.data.GroupMember
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -32,12 +33,17 @@ class AccountDeletionBlockTest {
         Dispatchers.resetMain()
     }
 
+    // The group stores each member's account id: the transfer is picked by id.
     private fun ownedGroup(members: List<String>, emails: List<String>) = Group(
         id = "g1",
         name = "Saturday Plan",
         type = "Trip",
         members = members,
         memberEmails = emails,
+        memberUids = emails.map { "uid-" + it.substringBefore('@') },
+        memberAccounts = members.zip(emails) { name, email ->
+            GroupMember("uid-" + email.substringBefore('@'), name, email)
+        },
         createdBy = "Sreejith",
         ownerEmail = "me@x.com"
     )

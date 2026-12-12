@@ -7,20 +7,28 @@ package com.finance.splitup.data
  * remove a member. When the owner leaves or deletes the account, the group must
  * get a new owner first, or every change waits for someone who will never
  * answer. This object holds the decision only: no network, no Android.
+ *
+ * The next owner is picked by ACCOUNT ID. A display name is not an identity:
+ * two accounts can share one name, and pairing by name handed the group to the
+ * wrong one (two-phone test, 12 Dec). Older groups that carry no account ids are
+ * refused with a clear reason instead of a guess.
  */
-data class TransferTarget(val email: String, val name: String)
+data class TransferTarget(val uid: String, val email: String, val name: String)
 
 sealed class TransferDecision {
     data class Transfer(val target: TransferTarget) : TransferDecision()
 
-    /** No other joined member has an address, so nobody can take over. */
+    /** No joined member has an account id and an address, so nobody can take over. */
     object NoAddressableMember : TransferDecision()
+
+    /** The group is older than account ids: its members cannot be told apart. */
+    data class UnmappedMembers(val names: List<String>) : TransferDecision()
 
     /** The caller is not the owner of this group. */
     object NotOwner : TransferDecision()
 
-    /** The requested address does not belong to a joined member. */
-    data class NotAMember(val email: String) : TransferDecision()
+    /** The requested account is not a joined member of this group. */
+    data class NotAMember(val uid: String) : TransferDecision()
 }
 
 object OwnershipTransfer {
@@ -28,38 +36,45 @@ object OwnershipTransfer {
     /**
      * Picks the next owner.
      *
-     * With no [requestedEmail], the first joined member in list order that has
-     * a usable address becomes the target. A pending invite cannot own a group,
-     * and a shared display name is skipped: two namesakes cannot be told apart
-     * by name, and a wrong pairing would hand the group to the wrong account.
+     * With no [requestedUid], the first joined member in list order that has an
+     * account id and a usable address becomes the target. With [requestedUid],
+     * that exact account must be a joined member.
      */
-    fun decide(group: Group, currentEmail: String, requestedEmail: String?): TransferDecision {
+    fun decide(
+        group: Group,
+        currentEmail: String,
+        currentUid: String,
+        requestedUid: String? = null
+    ): TransferDecision {
         val me = currentEmail.trim().lowercase()
         if (me.isBlank() || !GroupOwnership.isOwner(group, null, me, null)) {
             return TransferDecision.NotOwner
         }
 
-        val paired = GroupMemberEmails.byMember(group)
-        val wanted = requestedEmail?.trim()?.lowercase().orEmpty()
+        val members = GroupMembers.of(group)
+        // The caller is never a candidate: not by account id, and not by the
+        // owner address (the caller may have no id in this process, e.g. a
+        // signed-out retry).
+        val others = members.filter { !it.email.trim().equals(me, ignoreCase = true) }
 
-        if (wanted.isNotBlank()) {
-            if (wanted == me) return TransferDecision.NotAMember(wanted)
-            val name = group.members.firstOrNull { member ->
-                !GroupMemberEmails.sharedName(group, member) &&
-                    paired[member]?.trim()?.lowercase() == wanted
-            } ?: return TransferDecision.NotAMember(wanted)
-            return TransferDecision.Transfer(TransferTarget(wanted, name))
+        if (!requestedUid.isNullOrBlank()) {
+            val target = others.firstOrNull { member ->
+                member.uid == requestedUid && GroupMembers.canOwn(member, currentUid)
+            } ?: return TransferDecision.NotAMember(requestedUid)
+            return TransferDecision.Transfer(
+                TransferTarget(target.uid, target.email.trim().lowercase(), target.name)
+            )
         }
 
-        val name = group.members.firstOrNull { member ->
-            val email = paired[member]?.trim()?.lowercase().orEmpty()
-            email.isNotBlank() && email.contains('@') && email != me &&
-                !GroupMemberEmails.sharedName(group, member)
-        } ?: return TransferDecision.NoAddressableMember
+        GroupMembers.nextOwner(others, currentUid)?.let { target ->
+            return TransferDecision.Transfer(
+                TransferTarget(target.uid, target.email.trim().lowercase(), target.name)
+            )
+        }
 
-        return TransferDecision.Transfer(
-            TransferTarget(paired.getValue(name).trim().lowercase(), name)
-        )
+        val stuck = GroupMembers.unmapped(others).map { it.name.ifBlank { it.email } }
+        return if (stuck.isNotEmpty()) TransferDecision.UnmappedMembers(stuck)
+        else TransferDecision.NoAddressableMember
     }
 
     /**
@@ -69,10 +84,10 @@ object OwnershipTransfer {
      * joined member can take over; otherwise the group would be left with an
      * owner who is gone.
      */
-    fun canLeave(group: Group, currentEmail: String): Boolean {
+    fun canLeave(group: Group, currentEmail: String, currentUid: String): Boolean {
         val me = currentEmail.trim().lowercase()
         if (!GroupOwnership.isOwner(group, null, me, null)) return true
-        return decide(group, me, null) is TransferDecision.Transfer
+        return decide(group, me, currentUid, null) is TransferDecision.Transfer
     }
 
     /** The groups this account owns, in the order given. */

@@ -1717,6 +1717,17 @@ class FinanceViewModel @JvmOverloads constructor(
             members = finalMembers,
             pendingMembers = finalPending,
             memberEmails = alignedEmails,
+            // The identity of each member, written from the first save. The
+            // creator has an account id; the others get one when they join.
+            memberAccounts = finalMembers.mapIndexed { index, memberName ->
+                if (memberName == selfName) {
+                    com.finance.splitup.data.GroupMembers.entry(currentUid, selfName, selfEmail)
+                } else {
+                    com.finance.splitup.data.GroupMembers.entry(
+                        "", memberName, alignedEmails.getOrNull(index).orEmpty()
+                    )
+                }
+            },
             expenses = emptyList(),
             createdBy = selfName,
             ownerEmail = selfEmail,
@@ -1733,12 +1744,15 @@ class FinanceViewModel @JvmOverloads constructor(
      *  updates the offline fallback list. The single funnel for every
      *  "changed the group" mutation — call after building updatedGroup. */
     internal suspend fun persistAndSyncGroup(groupId: String, updatedGroup: Group) {
+        // The first save of an older group writes the member list keyed by
+        // account id. Loading never forces a write; saving does.
+        val groupToSave = com.finance.splitup.data.GroupMembers.withAccounts(updatedGroup)
         if (repository != null) {
-            repository.insertGroup(updatedGroup)
-            com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(updatedGroup, repository, getApplication())
+            repository.insertGroup(groupToSave)
+            com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(groupToSave, repository, getApplication())
         } else {
             _groupsFallback.update { current ->
-                current.map { if (it.id == groupId) updatedGroup else it }
+                current.map { if (it.id == groupId) groupToSave else it }
             }
         }
     }
@@ -1979,7 +1993,7 @@ class FinanceViewModel @JvmOverloads constructor(
         val group = groups.value.find { it.id == groupId }
             ?: _groupsFallback.value.find { it.id == groupId }
         if (group != null && isGroupOwner(group)) {
-            when (val decision = com.finance.splitup.data.OwnershipTransfer.decide(group, currentUserEmail, null)) {
+            when (val decision = com.finance.splitup.data.OwnershipTransfer.decide(group, currentUserEmail, currentUid, null)) {
                 is com.finance.splitup.data.TransferDecision.Transfer -> {
                     viewModelScope.launch {
                         val moved = applyOwnershipTransfer(group, decision.target)
@@ -1991,6 +2005,12 @@ class FinanceViewModel @JvmOverloads constructor(
                         }
                         leaveGroupAsMember(groupId)
                     }
+                    return
+                }
+                is com.finance.splitup.data.TransferDecision.UnmappedMembers -> {
+                    com.finance.splitup.data.UiMessage.show(
+                        getApplication<Application>().getString(com.finance.splitup.R.string.leave_owner_unmapped)
+                    )
                     return
                 }
                 else -> {
@@ -2029,7 +2049,7 @@ class FinanceViewModel @JvmOverloads constructor(
      */
     fun transferOwnership(
         groupId: String,
-        newOwnerEmail: String,
+        newOwnerUid: String,
         onDone: (Boolean, String) -> Unit = { _, _ -> }
     ) {
         val group = groups.value.find { it.id == groupId }
@@ -2038,7 +2058,7 @@ class FinanceViewModel @JvmOverloads constructor(
             onDone(false, getApplication<Application>().getString(com.finance.splitup.R.string.transfer_failed))
             return
         }
-        when (val decision = com.finance.splitup.data.OwnershipTransfer.decide(group, currentUserEmail, newOwnerEmail)) {
+        when (val decision = com.finance.splitup.data.OwnershipTransfer.decide(group, currentUserEmail, currentUid, newOwnerUid)) {
             is com.finance.splitup.data.TransferDecision.Transfer -> viewModelScope.launch {
                 val ok = applyOwnershipTransfer(group, decision.target)
                 onDone(
@@ -2048,6 +2068,14 @@ class FinanceViewModel @JvmOverloads constructor(
                     else getApplication<Application>().getString(com.finance.splitup.R.string.transfer_failed)
                 )
             }
+            is com.finance.splitup.data.TransferDecision.UnmappedMembers -> onDone(
+                false,
+                getApplication<Application>().getString(com.finance.splitup.R.string.transfer_unmapped)
+            )
+            is com.finance.splitup.data.TransferDecision.NotAMember -> onDone(
+                false,
+                getApplication<Application>().getString(com.finance.splitup.R.string.transfer_not_member)
+            )
             else -> onDone(
                 false,
                 getApplication<Application>().getString(com.finance.splitup.R.string.transfer_no_member)
@@ -2098,17 +2126,25 @@ class FinanceViewModel @JvmOverloads constructor(
      * Delete Account: every owned group is transferred or deleted first.
      * Returns one plain sentence per group that could not be handled.
      */
-    suspend fun prepareAccountDeletion(ownerEmail: String = currentUserEmail): List<String> {
+    suspend fun prepareAccountDeletion(
+        ownerEmail: String = currentUserEmail,
+        ownerUid: String = currentUid
+    ): List<String> {
         val owned = com.finance.splitup.data.OwnershipTransfer.ownedGroups(groups.value, ownerEmail)
         val failures = mutableListOf<String>()
         for (group in owned) {
-            when (val decision = com.finance.splitup.data.OwnershipTransfer.decide(group, ownerEmail, null)) {
+            when (val decision = com.finance.splitup.data.OwnershipTransfer.decide(group, ownerEmail, ownerUid, null)) {
                 is com.finance.splitup.data.TransferDecision.Transfer -> {
                     if (!applyOwnershipTransfer(group, decision.target)) {
                         failures += com.finance.splitup.data.OwnershipTransfer
                             .deletionBlockMessage(group.name, "the owner could not be changed")
                     }
                 }
+                is com.finance.splitup.data.TransferDecision.UnmappedMembers -> failures +=
+                    com.finance.splitup.data.OwnershipTransfer.deletionBlockMessage(
+                        group.name,
+                        "the members have no account id yet, so the next owner cannot be chosen"
+                    )
                 else -> failures += com.finance.splitup.data.OwnershipTransfer
                     .deletionBlockMessage(group.name, "no other member has an email address")
             }
@@ -2229,10 +2265,18 @@ class FinanceViewModel @JvmOverloads constructor(
                 val uids = if (request.uid.isNotBlank() && !group.memberUids.contains(request.uid)) {
                     group.memberUids + request.uid
                 } else group.memberUids
+                // The member that joins gets an account id at once, so this
+                // group can be handed over by id and never by name.
+                val accounts = (com.finance.splitup.data.GroupMembers.of(group)
+                    .filterNot { it.uid.isNotBlank() && it.uid == request.uid }) +
+                    com.finance.splitup.data.GroupMembers.entry(
+                        request.uid, name, request.email
+                    )
                 val updated = group.copy(
                     members = members,
                     memberEmails = emails,
                     memberUids = uids,
+                    memberAccounts = accounts,
                     updatedAt = System.currentTimeMillis()
                 )
                 persistAndSyncGroup(group.id, updated)

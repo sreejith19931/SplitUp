@@ -56,6 +56,7 @@
     <string name="transfer_no_member">Kein anderes Mitglied hat eine E-Mail-Adresse. Lösche stattdessen die Gruppe.</string>
     <string name="transfer_unmapped">Diese Gruppe wurde angelegt, bevor Mitglieder Konto-IDs hatten. Bitte jedes Mitglied über den Einladungslink erneut beitreten lassen und es dann erneut versuchen. Oder lösche die Gruppe.</string>
     <string name="transfer_not_member">Dieses Mitglied ist nicht in dieser Gruppe.</string>
+    <string name="transfer_no_id_yet">Kein anderes Mitglied ist bisher mit einem Konto beigetreten. Bitte über den Einladungslink beitreten lassen und es dann erneut versuchen. Oder lösche die Gruppe.</string>
     <string name="leave_owner_no_member">Du besitzt diese Gruppe und kein anderes Mitglied hat eine E-Mail-Adresse. Lösche stattdessen die Gruppe.</string>
     <string name="leave_owner_unmapped">In dieser Gruppe fehlen noch Konto-IDs. Bitte die Mitglieder über den Einladungslink erneut beitreten lassen oder lösche die Gruppe.</string>
 </resources>

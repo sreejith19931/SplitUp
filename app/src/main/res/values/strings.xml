@@ -42,6 +42,7 @@
     <string name="transfer_no_member">No other member has an email address. Delete the group instead.</string>
     <string name="transfer_unmapped">This group was made before members had account ids. Ask each member to join again through the invite link, then try again. Or delete the group.</string>
     <string name="transfer_not_member">That member is not in this group.</string>
+    <string name="transfer_no_id_yet">No other member has joined with an account yet. Ask them to join through the invite link, then try again. Or delete the group.</string>
     <string name="leave_owner_unmapped">This group has members without an account id yet. Ask them to join again through the invite link, or delete the group.</string>
     <string name="transfer_done">%1$s is now the owner.</string>
     <string name="transfer_failed">Could not change the owner. Try again.</string>

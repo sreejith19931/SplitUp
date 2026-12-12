@@ -1523,11 +1523,11 @@ fun GroupDetailContent(
     if (showTransferDialog) {
         OwnershipTransferDialog(
             group = group,
-            selfEmail = selfEmail,
+            selfUid = viewModel.currentUid,
             onDismiss = { showTransferDialog = false },
-            onPick = { email ->
+            onPick = { uid ->
                 showTransferDialog = false
-                viewModel.transferOwnership(group.id, email) { _, message ->
+                viewModel.transferOwnership(group.id, uid) { _, message ->
                     UiMessage.show(message)
                 }
             }
@@ -1638,19 +1638,22 @@ private fun JoinRequestsCard(
     }
 }
 
-/** Picks the next owner from the members that have an email address. */
+/**
+ * Picks the next owner by ACCOUNT ID. A display name is not an identity, so the
+ * list shows the account behind each row and a group without ids is refused.
+ */
 @Composable
 private fun OwnershipTransferDialog(
     group: Group,
-    selfEmail: String,
+    selfUid: String,
     onDismiss: () -> Unit,
     onPick: (String) -> Unit
 ) {
-    val rows = remember(group, selfEmail) {
-        com.finance.splitup.data.GroupMemberEmails.byMember(group)
-            .filter { (_, email) -> email.isNotBlank() && !email.equals(selfEmail, ignoreCase = true) }
-            .toList()
+    val members = remember(group, selfUid) { com.finance.splitup.data.GroupMembers.of(group) }
+    val rows = remember(members, selfUid) {
+        members.filter { com.finance.splitup.data.GroupMembers.canOwn(it, selfUid) }
     }
+    val unmapped = remember(members) { com.finance.splitup.data.GroupMembers.unmapped(members) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(com.finance.splitup.R.string.transfer_title, group.name)) },
@@ -1658,14 +1661,23 @@ private fun OwnershipTransferDialog(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(com.finance.splitup.R.string.transfer_body))
                 if (rows.isEmpty()) {
+                    // Three reasons, three sentences: nobody has an address, an
+                    // older group has no account ids at all, or the invited
+                    // member has not joined with an account yet.
                     Text(
-                        stringResource(com.finance.splitup.R.string.transfer_no_member),
+                        stringResource(
+                            when {
+                                unmapped.isEmpty() -> com.finance.splitup.R.string.transfer_no_member
+                                group.memberAccounts.isEmpty() -> com.finance.splitup.R.string.transfer_unmapped
+                                else -> com.finance.splitup.R.string.transfer_no_id_yet
+                            }
+                        ),
                         color = MaterialTheme.colorScheme.error
                     )
                 }
-                rows.forEach { (name, email) ->
-                    TextButton(onClick = { onPick(email) }) {
-                        Text("$name · $email")
+                rows.forEach { member ->
+                    TextButton(onClick = { onPick(member.uid) }) {
+                        Text("${member.name} · ${member.email}")
                     }
                 }
             }

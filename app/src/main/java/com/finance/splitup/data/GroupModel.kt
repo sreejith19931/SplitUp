@@ -36,6 +36,9 @@ data class Group(
     val pendingMembers: List<String> = emptyList(),
     val memberUids: List<String> = emptyList(),
     val memberEmails: List<String> = emptyList(),
+    // The member list keyed by account id. New groups write this from the first
+    // save; older groups leave it empty and are mapped by GroupMembers.of().
+    val memberAccounts: List<GroupMember> = emptyList(),
     val expenses: List<GroupExpense> = emptyList(),
     val createdBy: String = "",
     // Gap #12/#13: the owner is identified by account, not by display name.

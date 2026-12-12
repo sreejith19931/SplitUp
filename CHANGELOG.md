@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.7.1] - 2026-12-11 (versionCode 27)
+
+### Fixed
+- Approvals are decided by account, not by display name. A request is addressed to the member who can approve it, so two accounts with the same name no longer receive or block each other's requests.
+- The payer of a shared expense is picked by member row, not by a name match.
+
+## [1.7.0] - 2026-12-11 (versionCode 26)
+
+### Changed
+- Adding a member is a tap on a member chip. Typing names with commas is gone.
+- The paid-by field on the shared expense editor is a drop-down.
+- Filter chips stay above the group list, and the group list is drawn again under them.
+- The + in the landscape group pane opens the add-expense form.
+
+### Fixed
+- Two accounts with the same display name keep separate member rows: the creator, the payer and the invite each resolve by account, and only your own row reads "You".
+- A removed invite stays removed and its link is revoked.
+- A shared display name carries no address, so an invite keeps its own row.
+- The invited account sees the invite banner.
+- A join that a stale phone has not pulled is kept, and its leftover invite is dropped.
+- At a large text setting the wordmark, the bottom-bar labels, the group header, the split labels and the last list row stay whole and clear of the floating button.
+
 ## [1.6.4-alpha] - 2026-12-10
 
 ### Fixed

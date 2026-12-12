@@ -153,11 +153,7 @@ class RecurringExpenseWorker(
                 putExtra("extra_target_screen", "personal_expenses")
                 putExtra("extra_category", item.category)
             }
-            val flags = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
-            } else {
-                android.app.PendingIntent.FLAG_UPDATE_CURRENT
-            }
+            val flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
             val pendingIntent = android.app.PendingIntent.getActivity(
                 applicationContext,
                 ("auto_log_${item.id}").hashCode(),
@@ -266,11 +262,7 @@ class RecurringExpenseWorker(
                 flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra("extra_target_screen", "personal_expenses")
             }
-            val flags = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
-            } else {
-                android.app.PendingIntent.FLAG_UPDATE_CURRENT
-            }
+            val flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
             val pendingIntent = android.app.PendingIntent.getActivity(
                 applicationContext,
                 ("reminder$" + title + message).hashCode(),

@@ -1,7 +1,7 @@
 # Play Console — Closed Testing Submission Answers
 
 Everything below is copy-paste material for Play Console → Policy → App content.
-Project: com.finance.splitup · package verified against `app/build.gradle.kts` (targetSdk 37, versionCode 24, versionName 1.6.3-alpha — update these numbers before each submission).
+Project: com.finance.splitup · package verified against `app/build.gradle.kts` (targetSdk 37, versionCode 27, versionName 1.7.1 — update these numbers before each submission).
 
 ---
 
@@ -83,4 +83,4 @@ feature toggle.
 - [ ] Notification access declaration: paste §2 in Console
 - [ ] Reviewer test account credentials into "App access"
 - [ ] Closed testing release notes (list of what testers should try)
-- [ ] versionCode bump + versionName for the closed-testing upload
+- [ ] versionCode bump + versionName for the next upload (the 1.7.1 build is versionCode 27)

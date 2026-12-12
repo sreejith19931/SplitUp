@@ -350,16 +350,14 @@ class PaymentNotificationListenerService : NotificationListenerService() {
     ) {
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Payment Detection Notifications",
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                description = "Alerts for automatically detected payment app transactions"
-            }
-            notificationManager.createNotificationChannel(channel)
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            "Payment Detection Notifications",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = "Alerts for automatically detected payment app transactions"
         }
+        notificationManager.createNotificationChannel(channel)
 
         // Route to the review inbox: reliable even for the collapsed group
         // summary (which carries no per-item extras) and lists ALL detections.
@@ -510,7 +508,6 @@ class PaymentNotificationListenerService : NotificationListenerService() {
     }
 
     private fun postGroupSummary(context: Context, summaryText: String, notificationManager: NotificationManager) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return // pre-N: no groups
         val targetIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra("extra_target_screen", "payment_review")

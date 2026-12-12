@@ -19,7 +19,7 @@
 - Receipts: currency for every offered code; the scanned photo stays with the expense.
 - Sync: merge conflicts are reported, future clocks are clamped, stale data is flagged.
 - Security: "Sign out other devices".
-- Version code 25.
+- Version code 27.
 ---
 
 ## ✨ Key Features

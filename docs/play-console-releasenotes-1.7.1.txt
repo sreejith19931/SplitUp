@@ -1,0 +1,7 @@
+SplitUp 1.7.1 (versionCode 27)
+
+• Approvals are decided by account, not by display name, so a request reaches the member who can approve it.
+• Two accounts with the same display name keep separate member rows: the payer and the "You" label stay correct.
+• Adding a member is a tap on a member chip, and the paid-by field is a drop-down.
+• A removed invite stays removed and its link stops working.
+• Large text settings no longer cut the wordmark, the bottom-bar labels or the group header.

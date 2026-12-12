@@ -1,8 +1,0 @@
-Group recovery fix — your groups are safe:
-
-• Fixed: a "deleted" mark on one phone could delete a shared group for everyone
-• Fixed: a group could copy itself on every sync and fill your list with copies
-• Saturday Plan is restored for all members
-• Each synced group now keeps its real id, so copies cannot come back
-
-Please check your groups and report anything unusual to us.

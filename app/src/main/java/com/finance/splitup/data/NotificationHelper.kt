@@ -35,8 +35,7 @@ object NotificationHelper {
     const val CHANNEL_SECURITY_ALERTS = "splitup_security_alerts"
 
     fun createAllNotificationChannels(manager: NotificationManager) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channels = listOf(
+        val channels = listOf(
                 NotificationChannel(
                     CHANNEL_GROUP_ACTIVITY,
                     "Group Activity & Shared Expenses",
@@ -84,10 +83,9 @@ object NotificationHelper {
                     description = "Alerts for password updates and account security changes"
                     enableVibration(true)
                 }
-            )
-            for (ch in channels) {
-                manager.createNotificationChannel(ch)
-            }
+        )
+        for (ch in channels) {
+            manager.createNotificationChannel(ch)
         }
     }
 

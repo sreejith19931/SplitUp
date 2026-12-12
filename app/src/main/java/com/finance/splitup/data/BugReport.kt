@@ -34,6 +34,11 @@ object BugReport {
 
     private val EMAIL = Regex("""[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}""")
 
+    /** A UUID is an id, not an amount: "4cad" in it is not a currency code. */
+    private val UUID = Regex("""[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}""")
+
+    private val UUID_SLOT = Regex("\u0000(\\d+)\u0000")
+
     /** serial=SN123456, "Serial No: AB12CD34", android_id=... */
     private val SERIAL_LABEL = Regex(
         """(?i)\b(?:serial(?:\s*(?:no\.?|number))?|android_id)\s*[=:]?\s*[A-Za-z0-9]{4,}"""
@@ -65,7 +70,14 @@ object BugReport {
         var nameHits = 0
         var groupHits = 0
 
-        var text = PATH.replace(input) { pathHits++; PATH_MARK }
+        // Hold the ids aside while the amount rules run, then put them back.
+        val ids = mutableListOf<String>()
+        var text = UUID.replace(input) { found ->
+            ids += found.value
+            "\u0000${ids.size - 1}\u0000"
+        }
+
+        text = PATH.replace(text) { pathHits++; PATH_MARK }
 
         text = EMAIL.replace(text) { emailHits++; EMAIL_MARK }
 
@@ -85,6 +97,12 @@ object BugReport {
         text = SYMBOL_AMOUNT.replace(text) { amountHits++; AMOUNT_MARK }
         text = CODE_AMOUNT.replace(text) { amountHits++; AMOUNT_MARK }
         text = CODE_AFTER_AMOUNT.replace(text) { amountHits++; AMOUNT_MARK }
+
+        if (ids.isNotEmpty()) {
+            text = UUID_SLOT.replace(text) { slot ->
+                ids.getOrNull(slot.groupValues[1].toIntOrNull() ?: -1) ?: slot.value
+            }
+        }
 
         return Redacted(text = text, summary = summaryLine(pathHits, emailHits, nameHits, groupHits, amountHits, serialHits))
     }

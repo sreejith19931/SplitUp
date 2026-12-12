@@ -47,6 +47,16 @@ class BugReportTest {
     }
 
     @Test
+    fun anIdIsNotAnAmount() {
+        // "4cad" inside this id matched the CAD amount rule before the fix.
+        val text = "Deleted tombstones: [078828ac-1a9a-4cad-8753-a4ce3f1123fd] and the total was 45 EUR"
+        val out = BugReport.redact(text)
+        assertTrue(out.text.contains("078828ac-1a9a-4cad-8753-a4ce3f1123fd"))
+        assertFalse(out.text.contains("45 EUR"))
+        assertTrue(out.summary.contains("1 amount"))
+    }
+
+    @Test
     fun groupNameIsRemoved() {
         val out = BugReport.redact("Opened group Goa Trip", groupNames = listOf("Goa Trip"))
         assertFalse(out.text.contains("Goa Trip"))

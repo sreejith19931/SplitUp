@@ -15,6 +15,17 @@ class CloudSyncWorker(
 
     companion object {
         private const val TAG = "CloudSyncWorker"
+
+        /**
+         * This worker runs without the activity, so it cannot use the encrypted
+         * preferences. It keeps its own plain file. Writing plain values into
+         * "splitup_sync_prefs" put unencrypted keys next to the keys that
+         * EncryptedPrefs opens with a Keystore key.
+         */
+        const val PREFS_NAME = "splitup_worker_prefs"
+
+        /** The encrypted file this worker must not touch. */
+        const val ENCRYPTED_PREFS_NAME = "splitup_sync_prefs"
     }
 
     override suspend fun doWork(): Result {
@@ -22,7 +33,7 @@ class CloudSyncWorker(
             val database = AppDatabase.getDatabase(applicationContext)
             val repository = OfflineFirstFinanceRepository(database.financeDao())
 
-            val prefs = applicationContext.getSharedPreferences("splitup_sync_prefs", Context.MODE_PRIVATE)
+            val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             var lastCheckTime = prefs.getLong("last_notification_check_time", 0L)
             if (lastCheckTime == 0L) {
                 lastCheckTime = System.currentTimeMillis()

@@ -1799,15 +1799,43 @@ object CloudSyncManager {
         }
     }
 
-    suspend fun deleteUserCloudData(uid: String) {
-        val db = firestore ?: return
+    /**
+     * Deletes every cloud record of the account: private data, the public
+     * lookup entry, the approval requests and the shared group memberships,
+     * plus the subcollections of a group that only this account owned.
+     *
+     * Returns the steps that failed. The caller must not delete the auth user
+     * when a step failed, or the records left behind can never be removed from
+     * the app again.
+     */
+    suspend fun deleteUserCloudData(uid: String): AccountDeletionResult {
+        val db = firestore ?: return AccountDeletionResult(
+            mapOf(AccountDeletion.PRIVATE_DATA to listOf("no cloud connection"))
+        )
+        val userRef = db.collection("users").document(uid)
+        val userDoc = try { userRef.get().await() } catch (_: Exception) { null }
+        val userEmail = userDoc?.getString("email")?.lowercase()?.trim()
+            ?: auth?.currentUser?.email?.lowercase()?.trim()
+
+        val eraser = object : AccountEraser {
+            override suspend fun deletePrivateData(uid: String, email: String?) = deletePrivateDataFor(uid)
+            override suspend fun deleteLookup(uid: String, email: String?) = deleteLookupFor(email)
+            override suspend fun deleteApprovalRequests(uid: String, email: String?) = deleteApprovalRequestsFor(email)
+            override suspend fun leaveGroupsAndCleanup(uid: String, email: String?) = leaveSharedGroupsFor(uid, email)
+        }
+        return AccountDeletion.run(uid, userEmail, eraser)
+    }
+
+    private suspend fun deletePrivateDataFor(uid: String): List<String> {
+        val db = firestore ?: return listOf("no cloud connection")
+        val failures = mutableListOf<String>()
+        val userRef = db.collection("users").document(uid)
+        val collections = listOf(
+            "expenses", "incomes", "groups", "budgets",
+            "recurring_expenses", "investments", "incoming_notifications"
+        )
         try {
             withTimeout(SYNC_TIMEOUT_MS * 2) {
-                val userRef = db.collection("users").document(uid)
-                val userDoc = try { userRef.get().await() } catch (_: Exception) { null }
-                val userEmail = userDoc?.getString("email")?.lowercase() ?: auth?.currentUser?.email?.lowercase()
-
-                val collections = listOf("expenses", "incomes", "groups", "budgets", "recurring_expenses", "incoming_notifications")
                 for (colName in collections) {
                     try {
                         val snapshot = userRef.collection(colName).get().await()
@@ -1816,76 +1844,144 @@ object CloudSyncManager {
                         }
                     } catch (e: Exception) {
                         Log.e(TAG, "Failed deleting subcollection $colName for $uid", e)
+                        failures += "users/$uid/$colName"
                     }
                 }
-
-                // Remove user / delete shared groups in root /groups collection by UID and Email
+                // The account document holds the name, email and payment handles.
                 try {
-                    val sharedGroups = db.collection("groups").whereArrayContains("memberUids", uid).get().await()
-                    for (groupDoc in sharedGroups.documents) {
-                        try {
-                            val group = groupDoc.toObject(Group::class.java)?.withDocumentId(groupDoc.id)
-                            if (group != null) {
-                                val selfNames = listOfNotNull(auth?.currentUser?.displayName)
-                                val updatedUids = group.memberUids.filter { it != uid }
-                                val updatedEmails = if (!userEmail.isNullOrBlank()) group.memberEmails.filter { !it.equals(userEmail, ignoreCase = true) } else group.memberEmails
-                                if (hasNoOtherMembers(group, uid, userEmail, selfNames)) {
-                                    groupDoc.reference.delete().await()
-                                } else {
-                                    groupDoc.reference.update(
-                                        mapOf(
-                                            "memberUids" to updatedUids,
-                                            "memberEmails" to updatedEmails,
-                                            "updatedAt" to System.currentTimeMillis()
-                                        )
-                                    ).await()
-                                }
-                            } else {
-                                // Unreadable group document: leave it untouched. A
-                                // parse failure is not proof that the group has no
-                                // members, and deleting it erased shared history.
-                                Log.w(TAG, "Skipped unreadable shared group ${groupDoc.id} during account deletion")
-                            }
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Failed deleting root group ${groupDoc.id}", e)
-                        }
-                    }
-
-                    if (!userEmail.isNullOrBlank()) {
-                        val sharedByEmail = db.collection("groups").whereArrayContains("memberEmails", userEmail).get().await()
-                        for (groupDoc in sharedByEmail.documents) {
-                            try {
-                                val group = groupDoc.toObject(Group::class.java)?.withDocumentId(groupDoc.id)
-                                if (group != null) {
-                                    val updatedUids = group.memberUids.filter { it != uid }
-                                    val updatedEmails = group.memberEmails.filter { !it.equals(userEmail, ignoreCase = true) }
-                                    if (hasNoOtherMembers(group, uid, userEmail, listOfNotNull(auth?.currentUser?.displayName))) {
-                                        groupDoc.reference.delete().await()
-                                    } else {
-                                        groupDoc.reference.update(
-                                            mapOf(
-                                                "memberUids" to updatedUids,
-                                                "memberEmails" to updatedEmails,
-                                                "updatedAt" to System.currentTimeMillis()
-                                            )
-                                        ).await()
-                                    }
-                                } else {
-                                    Log.w(TAG, "Skipped unreadable shared group ${groupDoc.id} during account deletion")
-                                }
-                            } catch (e: Exception) {
-                                Log.e(TAG, "Failed deleting root group by email ${groupDoc.id}", e)
-                            }
-                        }
-                    }
+                    userRef.delete().await()
                 } catch (e: Exception) {
-                    Log.e(TAG, "Failed removing user $uid from shared groups during deletion", e)
+                    Log.e(TAG, "Failed deleting the account document for $uid", e)
+                    failures += "users/$uid"
                 }
-
-                userRef.delete().await()
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed deleteUserCloudData for $uid", e)
+            Log.e(TAG, "Failed deleting private data for $uid", e)
+            failures += "users/$uid"
+        }
+        return failures
+    }
+
+    /** Removes the public lookup entry that Find Friends reads by email. */
+    private suspend fun deleteLookupFor(email: String?): List<String> {
+        val db = firestore ?: return listOf("no cloud connection")
+        val address = email?.lowercase()?.trim().orEmpty()
+        if (address.isBlank()) return emptyList()
+        val failures = mutableListOf<String>()
+        try {
+            withTimeout(SYNC_TIMEOUT_MS) {
+                db.collection("user_lookup").document(address).delete().await()
+                // Older installs wrote a document keyed by something other than
+                // the email, so also remove any document that carries it.
+                val matches = db.collection("user_lookup").whereEqualTo("email", address).get().await()
+                for (doc in matches.documents) {
+                    doc.reference.delete().await()
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed deleting the lookup entry for $address", e)
+            failures += "user_lookup/$address"
+        }
+        return failures
+    }
+
+    /** Removes the requests this account sent and the ones addressed to it. */
+    private suspend fun deleteApprovalRequestsFor(email: String?): List<String> {
+        val db = firestore ?: return listOf("no cloud connection")
+        val address = email?.lowercase()?.trim().orEmpty()
+        if (address.isBlank()) return emptyList()
+        val failures = mutableListOf<String>()
+        for (field in listOf("requestedByEmail", "ownerEmail")) {
+            try {
+                withTimeout(SYNC_TIMEOUT_MS) {
+                    val matches = db.collection("approval_requests").whereEqualTo(field, address).get().await()
+                    for (doc in matches.documents) {
+                        doc.reference.delete().await()
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed deleting approval requests by $field for $address", e)
+                failures += "approval_requests/$field"
+            }
+        }
+        return failures
+    }
+
+    /**
+     * A shared group keeps its history for the other members; a group that only
+     * this account owned is deleted with its expense and activity subcollections.
+     */
+    private suspend fun leaveSharedGroupsFor(uid: String, email: String?): List<String> {
+        val db = firestore ?: return listOf("no cloud connection")
+        val failures = mutableListOf<String>()
+        val selfNames = listOfNotNull(auth?.currentUser?.displayName)
+        val address = email?.lowercase()?.trim().orEmpty()
+
+        val docs = mutableListOf<com.google.firebase.firestore.DocumentSnapshot>()
+        try {
+            withTimeout(SYNC_TIMEOUT_MS) {
+                docs += db.collection("groups").whereArrayContains("memberUids", uid).get().await().documents
+                if (address.isNotBlank()) {
+                    docs += db.collection("groups")
+                        .whereArrayContains("memberEmails", address).get().await().documents
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed reading shared groups for $uid", e)
+            return failures + "groups/lookup"
+        }
+
+        for (doc in docs.distinctBy { it.id }) {
+            val group = try {
+                doc.toObject(Group::class.java)?.withDocumentId(doc.id)
+            } catch (e: Exception) {
+                Log.e(TAG, "Unreadable shared group ${doc.id} during account deletion", e)
+                null
+            }
+            if (group == null) {
+                // Without a readable member list the account cannot be removed
+                // safely from this group, so the caller stops before the auth
+                // user is deleted and this group stays reported.
+                failures += "groups/${doc.id}"
+                continue
+            }
+            try {
+                withTimeout(SYNC_TIMEOUT_MS) {
+                    if (hasNoOtherMembers(group, uid, email, selfNames)) {
+                        deleteGroupSubcollections(doc.id)
+                        doc.reference.delete().await()
+                    } else {
+                        doc.reference.update(
+                            mapOf(
+                                "memberUids" to group.memberUids.filter { it != uid },
+                                "memberEmails" to if (address.isNotBlank()) {
+                                    group.memberEmails.filter { !it.equals(address, ignoreCase = true) }
+                                } else group.memberEmails,
+                                "updatedAt" to System.currentTimeMillis()
+                            )
+                        ).await()
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed removing $uid from group ${doc.id}", e)
+                failures += "groups/${doc.id}"
+            }
+        }
+        return failures
+    }
+
+    /**
+     * Firestore does not delete subcollections with their parent document.
+     * Called before the group document goes, while membership still passes the
+     * rules check.
+     */
+    private suspend fun deleteGroupSubcollections(groupId: String) {
+        val db = firestore ?: return
+        for (colName in listOf("expenses", "activityLogs")) {
+            val docs = db.collection("groups").document(groupId).collection(colName).get().await()
+            for (doc in docs.documents) {
+                doc.reference.delete().await()
+            }
         }
     }
 

@@ -1,0 +1,95 @@
+package com.finance.splitup.data
+
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The delete path: every cloud area is cleared, and one failed area is
+ * reported so the caller can stop before the auth user is deleted.
+ */
+class AccountDeletionTest {
+
+    private class FakeEraser(
+        private val failing: Set<String> = emptySet(),
+        private val throwing: String? = null
+    ) : AccountEraser {
+        val calls = mutableListOf<String>()
+        var emailSeen: String? = null
+
+        override suspend fun deletePrivateData(uid: String, email: String?): List<String> {
+            calls += AccountDeletion.PRIVATE_DATA
+            emailSeen = email
+            if (throwing == AccountDeletion.PRIVATE_DATA) error("network down")
+            return if (AccountDeletion.PRIVATE_DATA in failing) listOf("users/$uid/expenses") else emptyList()
+        }
+
+        override suspend fun deleteLookup(uid: String, email: String?): List<String> {
+            calls += AccountDeletion.LOOKUP
+            return if (AccountDeletion.LOOKUP in failing) listOf("user_lookup") else emptyList()
+        }
+
+        override suspend fun deleteApprovalRequests(uid: String, email: String?): List<String> {
+            calls += AccountDeletion.APPROVALS
+            return if (AccountDeletion.APPROVALS in failing) listOf("approval_requests") else emptyList()
+        }
+
+        override suspend fun leaveGroupsAndCleanup(uid: String, email: String?): List<String> {
+            calls += AccountDeletion.GROUPS
+            return if (AccountDeletion.GROUPS in failing) listOf("groups") else emptyList()
+        }
+    }
+
+    @Test
+    fun everyCloudAreaIsCleared() = runTest {
+        val fake = FakeEraser()
+        val result = AccountDeletion.run("uid-1", "me@x.com", fake)
+
+        assertTrue(result.ok)
+        assertEquals(
+            listOf(
+                AccountDeletion.PRIVATE_DATA,
+                AccountDeletion.LOOKUP,
+                AccountDeletion.APPROVALS,
+                AccountDeletion.GROUPS
+            ),
+            fake.calls
+        )
+        // The lookup and the approval requests are found by the account email.
+        assertEquals("me@x.com", fake.emailSeen)
+    }
+
+    @Test
+    fun oneFailedAreaIsReportedAndTheOtherAreasStillRun() = runTest {
+        val fake = FakeEraser(failing = setOf(AccountDeletion.LOOKUP))
+        val result = AccountDeletion.run("uid-1", "me@x.com", fake)
+
+        assertFalse(result.ok)
+        assertEquals(listOf(AccountDeletion.LOOKUP), result.failedSteps)
+        assertEquals(4, fake.calls.size)
+    }
+
+    @Test
+    fun anExceptionIsReportedInsteadOfCrashingTheDelete() = runTest {
+        val fake = FakeEraser(throwing = AccountDeletion.PRIVATE_DATA)
+        val result = AccountDeletion.run("uid-1", "me@x.com", fake)
+
+        assertFalse(result.ok)
+        assertEquals(listOf(AccountDeletion.PRIVATE_DATA), result.failedSteps)
+        assertEquals("network down", result.firstProblem)
+        // The rest was still attempted.
+        assertEquals(4, fake.calls.size)
+    }
+
+    @Test
+    fun aBlankEmailStillClearsPrivateDataAndGroups() = runTest {
+        val fake = FakeEraser()
+        val result = AccountDeletion.run("uid-1", null, fake)
+
+        assertTrue(result.ok)
+        assertTrue(fake.calls.contains(AccountDeletion.PRIVATE_DATA))
+        assertTrue(fake.calls.contains(AccountDeletion.GROUPS))
+    }
+}

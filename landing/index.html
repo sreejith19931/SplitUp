@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SplitUp — Simple Group Expense Splitting & Finance Manager for Android</title>
-    <meta name="description" content="SplitUp helps roommates, group travelers, and friends track group bills, split expenses, scan receipts with OCR, and convert currencies offline and in real-time.">
+    <title>SplitUp — Split Shared Bills With Friends, Free on Android</title>
+    <meta name="description" content="SplitUp is a free Android app to split shared bills with friends and family. Add a bill, see one clear list of who owes what. Works offline. Download v1.7.1 (68.5 MB).">
 
     <!-- Social sharing preview cards -->
     <meta property="og:type" content="website">
@@ -13,12 +13,15 @@
     <meta property="og:description" content="Split group bills with smart balance simplification, scan receipts with on-device OCR, convert currencies live, and settle up in 3 taps. Free & open source for Android.">
     <meta property="og:url" content="https://splitupfin.vercel.app/">
     <meta property="og:image" content="https://splitupfin.vercel.app/og-card.png">
+    <meta property="og:image:alt" content="SplitUp app icon and name on a dark background">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="SplitUp — No awkward calculations. Just settled up.">
-    <meta name="twitter:description" content="Split group bills, scan receipts, convert currencies. Free & open source for Android. Coming soon to Google Play.">
+    <meta name="twitter:description" content="Split shared bills with friends and family. Free Android app, works offline, no ads. Download v1.7.1 or join the Google Play closed test.">
     <meta name="twitter:image" content="https://splitupfin.vercel.app/og-card.png">
+    <meta name="twitter:image:alt" content="SplitUp app icon and name on a dark background">
+    <meta name="theme-color" content="#0B0F17">
     <link rel="canonical" href="https://splitupfin.vercel.app/">
     <link rel="icon" href="./logo.svg" type="image/svg+xml">
 
@@ -29,8 +32,11 @@
       "@type": "SoftwareApplication",
       "name": "SplitUp",
       "applicationCategory": "FinanceApplication",
-      "operatingSystem": "Android",
-      "description": "Group expense splitting with smart balance simplification, on-device receipt OCR, live currency conversion, and encrypted offline-first storage. Free and open source.",
+      "operatingSystem": "Android 8.0+",
+      "softwareVersion": "1.7.1",
+      "fileSize": "68.5MB",
+      "downloadUrl": "https://github.com/sreejith19931/SplitUp/releases/download/v1.7.1/SplitUp.v1.7.1.apk",
+      "description": "Split shared bills with friends and family. Groups, balances, offline-first storage, on-device receipt OCR. Free, no ads, MIT licence.",
       "url": "https://splitupfin.vercel.app/",
       "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
       "author": { "@type": "Organization", "name": "SplitUp", "url": "https://github.com/sreejith19931/SplitUp" }
@@ -42,8 +48,10 @@
       "@type": "FAQPage",
       "mainEntity": [
         { "@type": "Question", "name": "Is SplitUp really free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes — 100% free, forever, with no ads and no premium tier. It is fully open source under the MIT License." } },
-        { "@type": "Question", "name": "Where can I download it?", "acceptedAnswer": { "@type": "Answer", "text": "From GitHub Releases. A public Google Play Store listing is being prepared." } },
-        { "@type": "Question", "name": "Does my data leave my phone?", "acceptedAnswer": { "@type": "Answer", "text": "No, not unless you choose to. Everything is stored encrypted on your device and cloud sync is entirely optional." } },
+        { "@type": "Question", "name": "Where can I download it?", "acceptedAnswer": { "@type": "Answer", "text": "Download the v1.7.1 APK (68.5 MB) from GitHub Releases, or join the Google Play closed test." } },
+        { "@type": "Question", "name": "Which Android version does it need?", "acceptedAnswer": { "@type": "Answer", "text": "Android 8.0 (API 26) or newer. The download is 68.5 MB." } },
+        { "@type": "Question", "name": "How do I join the closed test?", "acceptedAnswer": { "@type": "Answer", "text": "Join the splitup-testers Google Group, then add SplitUp from the Play test link when the test opens. Google Play asks for 12 testers for 14 days." } },
+        { "@type": "Question", "name": "Does my data leave my phone?", "acceptedAnswer": { "@type": "Answer", "text": "No, not unless you choose to. Expenses are stored on your device. Sync is optional and needs a Google sign-in." } },
         { "@type": "Question", "name": "Does receipt scanning need internet?", "acceptedAnswer": { "@type": "Answer", "text": "No. Text recognition runs entirely on-device with Google ML Kit." } }
       ]
     }
@@ -374,6 +382,80 @@
 
         .hero-social-proof .star {
             color: #FACC15;
+        }
+
+        .hero-facts {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 0.35rem 1.1rem;
+            margin-top: 1.2rem;
+            font-size: 0.85rem;
+            color: var(--text-bright);
+        }
+
+        .hero-facts span {
+            white-space: nowrap;
+        }
+
+        .bill-example {
+            max-width: 760px;
+            margin: 0 auto 3.5rem;
+            background-color: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 18px;
+            padding: 1.75rem;
+        }
+
+        .bill-example h2 {
+            font-size: 1.35rem;
+            font-weight: 800;
+            margin-bottom: 0.4rem;
+        }
+
+        .bill-example-lead {
+            color: var(--text-body);
+            font-size: 0.95rem;
+            margin-bottom: 1.1rem;
+        }
+
+        .bill-lines {
+            display: flex;
+            flex-direction: column;
+            gap: 0.6rem;
+        }
+
+        .bill-line {
+            display: flex;
+            align-items: center;
+            gap: 0.55rem;
+            background: rgba(56, 189, 248, 0.07);
+            border: 1px solid rgba(56, 189, 248, 0.25);
+            border-radius: 12px;
+            padding: 0.7rem 1rem;
+            font-weight: 700;
+            font-size: 0.98rem;
+        }
+
+        .bill-arrow {
+            color: var(--brand-cyan);
+        }
+
+        .bill-amount {
+            margin-left: auto;
+            color: #34D399;
+        }
+
+        .bill-example-note {
+            color: var(--text-body);
+            font-size: 0.88rem;
+            margin-top: 1rem;
+        }
+
+        @media (max-width: 640px) {
+            .bill-example {
+                padding: 1.25rem;
+            }
         }
 
         .hero h1 {
@@ -751,6 +833,11 @@
             .release-card {
                 padding: 1.5rem;
             }
+            .release-header {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 0.6rem;
+            }
             .section-title {
                 font-size: 1.5rem;
             }
@@ -776,8 +863,8 @@
                 <span>SplitUp</span>
             </a>
             <div class="nav-actions">
-                <a href="https://github.com/sreejith19931/SplitUp" target="_blank" class="btn btn-secondary">GitHub</a>
-                <a href="https://github.com/sreejith19931/SplitUp/releases" target="_blank" class="btn btn-primary">Get App</a>
+                <a href="/test" class="btn btn-secondary">Join the test</a>
+                <a href="https://github.com/sreejith19931/SplitUp/releases/download/v1.7.1/SplitUp.v1.7.1.apk" class="btn btn-primary">Download</a>
             </div>
         </div>
     </nav>
@@ -786,23 +873,28 @@
         <img src="./logo.svg" alt="SplitUp App Logo" class="hero-logo-svg">
 
         <div class="version-badge">
-            ⚡ <span id="hero-version">SplitUp v1.3 is out</span>
+            ⚡ <span id="hero-version">SplitUp v1.7.1 is out</span>
         </div>
-        <div class="play-teaser-chip" title="Public Google Play launch is being prepared">
-            🔔 <span>Coming soon to Google Play</span>
+        <div class="play-teaser-chip" title="The Google Play closed test has not started yet">
+            🔔 <span>Play closed test — join the list</span>
         </div>
-        <h1>No awkward calculations. <span>Just settled up.</span></h1>
-        <p>Built for roommate bills, group trips, and dinner splits. Track who paid what, scan receipts, convert currencies, and keep your group finances clear.</p>
+        <h1>Split a shared bill. <span>See who owes what.</span></h1>
+        <p>SplitUp is a free Android app that splits shared costs with friends and family. Make a group, add a bill, and each person sees one clear list of who pays whom. It works offline.</p>
         <div class="hero-actions">
-            <a href="https://github.com/sreejith19931/SplitUp/releases" target="_blank" class="btn btn-primary"><span id="hero-download-text">Download Android APK (v1.7.1)</span></a>
-            <a href="https://github.com/sreejith19931/SplitUp" target="_blank" class="btn btn-secondary">View Source Code</a>
+            <a href="https://github.com/sreejith19931/SplitUp/releases/download/v1.7.1/SplitUp.v1.7.1.apk" id="hero-download" class="btn btn-primary"><span id="hero-download-text">Download v1.7.1 APK</span></a>
+            <a href="/test" class="btn btn-secondary">Join the closed test</a>
+        </div>
+        <div class="hero-facts">
+            <span>Free, no ads, no in-app purchases</span>
+            <span>68.5 MB</span>
+            <span>Android 8.0 and newer</span>
         </div>
         <div class="hero-social-proof">
-            <span><span class="star">★</span> <span id="gh-stars">—</span> stars on GitHub</span>
+            <span>Open source</span>
             <span aria-hidden="true">·</span>
             <span>MIT License</span>
             <span aria-hidden="true">·</span>
-            <span>Free forever</span>
+            <span>No account needed</span>
         </div>
     </section>
 
@@ -822,14 +914,25 @@
                     </svg>
                 </div>
                 <div class="play-teaser-text">
-                    <h3>Coming soon to Google Play</h3>
-                    <p>The public Play Store launch is being prepared. Right now SplitUp ships first on GitHub — grab the latest build today, free and open source, and be among the first when the Play listing goes live.</p>
+                    <h3>Help SplitUp get on Google Play</h3>
+                    <p>Google Play asks for 12 testers who keep the app installed for 14 days before a new app can go public. The closed test has not started yet. Join the tester group and you get the Play link when it opens. You need a Google account.</p>
                 </div>
                 <div class="play-teaser-actions">
-                    <a href="https://github.com/sreejith19931/SplitUp/releases" target="_blank" class="btn btn-primary">Get the Latest Build</a>
-                    <a href="https://github.com/sreejith19931/SplitUp" target="_blank" class="btn btn-secondary">★ Watch for Launch News</a>
+                    <a href="/test" class="btn btn-primary">Join the closed test</a>
+                    <a href="https://github.com/sreejith19931/SplitUp/releases/download/v1.7.1/SplitUp.v1.7.1.apk" class="btn btn-secondary">Download the APK now</a>
                 </div>
             </div>
+        </div>
+
+        <!-- Two-line example -->
+        <div class="bill-example">
+            <h2>A shared bill, in two lines</h2>
+            <p class="bill-example-lead">Dinner costs €90. Sreejith pays. Split three ways.</p>
+            <div class="bill-lines">
+                <div class="bill-line"><span class="bill-who">Anita</span><span class="bill-arrow">→</span><span class="bill-to">Sreejith</span><span class="bill-amount">€30</span></div>
+                <div class="bill-line"><span class="bill-who">Rahul</span><span class="bill-arrow">→</span><span class="bill-to">Sreejith</span><span class="bill-amount">€30</span></div>
+            </div>
+            <p class="bill-example-note">Both people open the same group and see the same two lines. When Anita pays, her line goes to zero. Nothing leaves the phone unless you turn on sync.</p>
         </div>
 
         <!-- What's New Section -->
@@ -844,22 +947,29 @@
                 <div class="release-item">
                     <span class="release-icon">✦</span>
                     <div class="release-text">
-                        <strong>Spending Insights & Trends</strong>
-                        Added InsightsScreen with monthly overview, category breakdown, and financial trend analysis.
+                        <strong>The right person approves</strong>
+                        An approval request goes to the account that can approve it, not to everyone with the same display name.
                     </div>
                 </div>
                 <div class="release-item">
                     <span class="release-icon">✦</span>
                     <div class="release-text">
-                        <strong>App-Wide UI Polish</strong>
-                        Pulsing loading animations, celebratory settlement dialogs, and smooth Navigation 3 transitions.
+                        <strong>One row per person</strong>
+                        Two accounts with the same name stay separate, so the payer and the "You" label stay correct.
                     </div>
                 </div>
                 <div class="release-item">
                     <span class="release-icon">✦</span>
                     <div class="release-text">
-                        <strong>Universal App Links & Vercel Domain</strong>
-                        Upgraded to splitupfin.vercel.app with Android App Links verification and web sharing.
+                        <strong>Faster add and pay</strong>
+                        Add a member with a tap on their chip. Pick who paid from a drop-down.
+                    </div>
+                </div>
+                <div class="release-item">
+                    <span class="release-icon">✦</span>
+                    <div class="release-text">
+                        <strong>A removed invite stays closed</strong>
+                        When you remove an invite, its link stops working.
                     </div>
                 </div>
             </div>
@@ -884,7 +994,7 @@
                     </svg>
                 </div>
                 <h3>Receipt Scanning</h3>
-                <p>Photograph paper receipts to instantly extract items and prices using fast, private on-device ML Kit OCR.</p>
+                <p>Photograph a paper receipt and SplitUp reads the items and prices. The text is read on the phone, so the photo stays private.</p>
             </div>
             <div class="feature-card">
                 <div class="feature-icon-wrapper">
@@ -901,8 +1011,8 @@
                         <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path>
                     </svg>
                 </div>
-                <h3>Offline-First &amp; Encrypted</h3>
-                <p>Your data stays on your device in encrypted storage with optional encrypted multi-user cloud sync.</p>
+                <h3>Works Offline</h3>
+                <p>Your expenses stay on your phone. Sync with your own account is optional, and the app works with no signal.</p>
             </div>
         </div>
 
@@ -920,12 +1030,12 @@
                 <div class="howitworks-step">
                     <div class="howitworks-num">2</div>
                     <h3>Scan &amp; split</h3>
-                    <p>Photograph the receipt — OCR reads the items and prices, then everyone's share is one tap away.</p>
+                    <p>Photograph the receipt. SplitUp reads the items and prices on the phone, then you split with a tap.</p>
                 </div>
                 <div class="howitworks-step">
                     <div class="howitworks-num">3</div>
                     <h3>Settle up</h3>
-                    <p>SplitUp simplifies every balance into the fewest possible payments. No spreadsheets, no Venmo spiral.</p>
+                    <p>SplitUp turns every balance into the fewest possible payments, so the group needs two or three transfers, not ten.</p>
                 </div>
             </div>
         </div>
@@ -955,9 +1065,9 @@
                 </div>
                 <div class="screenshot-card">
                     <div class="screenshot-frame">
-                        <img src="./screenshots/Insights.webp" alt="Getting Started Onboarding" loading="lazy" width="720" height="1447">
+                        <img src="./screenshots/Insights.webp" alt="Spending insights screen" loading="lazy" width="720" height="1447">
                     </div>
-                    <span class="screenshot-label">Get Started</span>
+                    <span class="screenshot-label">Insights</span>
                 </div>
                 <div class="screenshot-card">
                     <div class="screenshot-frame">
@@ -974,23 +1084,31 @@
             <div class="faq-list">
                 <details class="faq-item">
                     <summary>Is SplitUp really free?</summary>
-                    <p>Yes — 100% free, forever, with no ads and no premium tier. It's fully open source under the MIT License, so you can even inspect exactly how it works.</p>
+                    <p>Yes. There are no ads, no in-app purchases and no premium tier. The app is open source under the MIT License.</p>
                 </details>
                 <details class="faq-item">
                     <summary>Where can I download it?</summary>
-                    <p>Right now, straight from GitHub Releases (link above). A public Google Play Store listing is being prepared — watch the repo to hear about it first.</p>
+                    <p>The v1.7.1 APK (68.5 MB) is on GitHub Releases — use the download button at the top of this page. Android 8.0 or newer is needed. If you already have SplitUp, the new file installs over it and keeps your data.</p>
+                </details>
+                <details class="faq-item">
+                    <summary>How do I join the Google Play closed test?</summary>
+                    <p>Join the <a href="https://groups.google.com/g/splitup-testers" target="_blank" rel="noopener">splitup-testers Google Group</a> with the Google account on your phone, then wait for the Play test link. The test needs 12 testers for 14 days. <a href="/test">Full steps</a>.</p>
                 </details>
                 <details class="faq-item">
                     <summary>Does my data leave my phone?</summary>
-                    <p>No, not unless you choose to. Everything is stored encrypted on your device. Cloud sync is entirely optional, per-account, and only syncs your own data with your own sign-in.</p>
+                    <p>No, not unless you choose to. Your expenses stay on your phone. Sync is off by default and needs your own Google sign-in.</p>
+                </details>
+                <details class="faq-item">
+                    <summary>Which permissions does it ask for?</summary>
+                    <p>Camera, to read a receipt photo on the phone. Contacts, to find friends who already use SplitUp. Notifications, to remind you. Each one is optional: notification reading for bank alerts is a separate switch that is off by default. No permission is needed for the basic split.</p>
                 </details>
                 <details class="faq-item">
                     <summary>Does receipt scanning need internet?</summary>
-                    <p>No. Text recognition runs entirely on-device with Google ML Kit — your receipt photos never leave your phone.</p>
+                    <p>No. Text recognition runs on the phone with Google ML Kit. Your receipt photos do not leave the phone.</p>
                 </details>
                 <details class="faq-item">
                     <summary>How are currencies handled?</summary>
-                    <p>Live exchange rates are fetched automatically with a built-in offline fallback, so mixed-currency groups always settle fairly.</p>
+                    <p>Live exchange rates are fetched when the phone is online, with an offline fallback, so a mixed-currency group still settles.</p>
                 </details>
                 <details class="faq-item">
                     <summary>Is an iOS version planned?</summary>
@@ -1002,9 +1120,15 @@
     </div>
 
     <footer>
-        <p>Built for Android using Jetpack Compose & Material 3. Open Source under the MIT License.</p>
+        <p><strong>Your privacy in one line:</strong> your expenses are kept on your phone. Nothing leaves the phone unless you turn on sync with your own Google account. <a href="/privacy">Read the full privacy policy</a>.</p>
+        <p style="margin-top: 0.6rem;">Made by Sreejith Rajagopalan · MIT License · No ads · <a href="mailto:sreejith19931@gmail.com">sreejith19931@gmail.com</a></p>
         <p style="margin-top: 0.6rem;">
-            <a href="https://github.com/sreejith19931/SplitUp" target="_blank">GitHub</a> |
+            <a href="/test">Join the closed test</a> |
+            <a href="https://github.com/sreejith19931/SplitUp/releases/download/v1.7.1/SplitUp.v1.7.1.apk">Download v1.7.1</a> |
+            <a href="https://github.com/sreejith19931/SplitUp/issues" target="_blank">Report a problem</a> |
+            <a href="https://github.com/sreejith19931/SplitUp" target="_blank">GitHub</a>
+        </p>
+        <p style="margin-top: 0.6rem;">
             <a href="/privacy">Privacy Policy</a> |
             <a href="/terms">Terms of Service</a> |
             <a href="/delete-account">Account Deletion</a>
@@ -1043,7 +1167,7 @@
                                 <p>${inviteDesc}</p>
                                 <div class="invite-card-actions">
                                     <a href="${openAppUrl}" class="btn btn-primary">Open in SplitUp App</a>
-                                    <a href="https://github.com/sreejith19931/SplitUp/releases" class="btn btn-secondary">Get the App — Play Store coming soon</a>
+                                    <a href="https://github.com/sreejith19931/SplitUp/releases/download/v1.7.1/SplitUp.v1.7.1.apk" class="btn btn-secondary">Download SplitUp v1.7.1</a>
                                 </div>
                             </div>
                         </div>
@@ -1072,23 +1196,24 @@
                     const release = results[0];
                     const repo = results[1];
 
-                    // Live star count for the hero social-proof line.
-                    if (repo && typeof repo.stargazers_count === 'number') {
-                        const starsEl = document.getElementById('gh-stars');
-                        if (starsEl) {
-                            const n = repo.stargazers_count;
-                            starsEl.textContent = n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n);
-                        }
-                    }
-
                     if (!release || !release.tag_name) return;
                     const ver = release.tag_name.replace(/^v/, '');
                     const heroVersion = document.getElementById('hero-version');
                     const heroDownload = document.getElementById('hero-download-text');
                     const whatsNew = document.getElementById('whats-new-title');
                     if (heroVersion) heroVersion.textContent = 'SplitUp v' + ver + ' is out';
-                    if (heroDownload) heroDownload.textContent = 'Download Android APK (v' + ver + ')';
+                    if (heroDownload) heroDownload.textContent = 'Download v' + ver + ' APK';
                     if (whatsNew) whatsNew.textContent = "What's New in v" + ver;
+
+                    // Point the download button at the APK of the latest release,
+                    // not the releases index page.
+                    if (Array.isArray(release.assets)) {
+                        const apk = release.assets.filter(function(a) { return /\.apk$/i.test(a.name); })[0];
+                        const heroLink = document.getElementById('hero-download');
+                        if (apk && apk.browser_download_url && heroLink) {
+                            heroLink.href = apk.browser_download_url;
+                        }
+                    }
 
                     // Render release notes (top 4 bullet items) when available.
                     if (release.body) {

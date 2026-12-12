@@ -1,63 +1,80 @@
 # SplitUp 💸
 
-**SplitUp** is a modern, feature-rich Android application built with **Jetpack Compose** designed for effortless expense splitting, group expense tracking, and personal finance management.
+**Split a shared bill with friends and family. See who owes what.**
+
+SplitUp is a free Android app. Make a group, add a bill, and each person gets one clear list of who pays whom. It works offline.
 
 [![Android](https://img.shields.io/badge/Platform-Android-3DDC84?style=flat&logo=android&logoColor=white)](https://developer.android.com)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.0+-7f52ff?style=flat&logo=kotlin&logoColor=white)](https://kotlinlang.org)
-[![Jetpack Compose](https://img.shields.io/badge/Jetpack_Compose-UI-4285F4?style=flat&logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
 [![Version](https://img.shields.io/badge/Version-1.7.1-blue.svg)](https://github.com/sreejith19931/SplitUp/releases)
 [![Website](https://img.shields.io/badge/Website-splitupfin.vercel.app-000000?style=flat&logo=vercel)](https://splitupfin.vercel.app)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 ---
 
+## ⬇️ Download
+
+| | |
+|---|---|
+| Latest version | 1.7.1 (version code 27) |
+| File | [SplitUp v1.7.1.apk](https://github.com/sreejith19931/SplitUp/releases/download/v1.7.1/SplitUp.v1.7.1.apk) — 68.5 MB |
+| Price | Free. No ads, no in-app purchases, no account needed |
+| Android | 8.0 (API 26) or newer |
+| Licence | MIT |
+| Google Play | Closed test not started yet — [join the tester group](https://groups.google.com/g/splitup-testers) |
+
+**Install:** open the APK on the phone. When Android asks, allow your browser to install unknown apps, then open the file. If SplitUp is already installed, the new file installs over it and keeps your data.
+
+## 🧪 Help test the Google Play release
+
+Google Play asks for **12 testers who keep the app installed for 14 days** before a new app can go public. That is the last step before SplitUp is on the Play Store.
+
+1. Join the Google Group [splitup-testers](https://groups.google.com/g/splitup-testers). Use the Google account on your Android phone.
+2. Wait for the Play test link. It comes when the test opens.
+3. Open the link on the phone, tap **Become a tester**, then install SplitUp from Google Play.
+4. Keep it installed for 14 days and use it as you normally would.
+
+Full steps: **https://splitupfin.vercel.app/test**
+
+Please try these first: make a group with one other person, add a shared bill, check that both phones show the same balance, pay one line, and try **transfer ownership**.
+
+## 📱 Screenshots
+
+| Groups | Insights | Personal Expenses | Settings | Dashboard |
+| :---: | :---: | :---: | :---: | :---: |
+| ![Groups](screenshots/Groups.png) | ![Insights](screenshots/Analysis.png) | ![Personal Expenses](screenshots/PersonalExpenses.png) | ![Settings](screenshots/Settings.png) | ![Dashboard](screenshots/Dashboard.png) |
+
 ## ⚡ What's New in v1.7.1
 
-- Lock: no built-in PIN, saved lockout with backoff, "Forgot PIN? Reset app data", screenshots blocked, weak PINs refused.
-- Groups: owner is an account, not a display name; only the owner can delete or remove members; members can leave.
-- Backup: real restore result, merge by age, investments in the file, investment CSV import.
-- Receipts: currency for every offered code; the scanned photo stays with the expense.
-- Sync: merge conflicts are reported, future clocks are clamped, stale data is flagged.
-- Security: "Sign out other devices".
-- Version code 27.
----
-
-## ✨ Key Features
-
-- **Group Expense Splitting**: Create groups, add shared expenses, split bills equally or custom amounts, and track who owes whom with smart balance simplification.
-- **Personal & Group Finance**: Manage both personal expenses and collaborative group funds in one place.
-- **Receipt Processing & OCR**: Scan receipts using ML Kit OCR to automatically extract expense details and allocate items among friends.
-- **Multi-Currency Support**: Real-time live exchange rates via Frankfurter API & fallback providers for international travel and multi-currency groups.
-- **Cloud Sync & Offline Support**: Seamless real-time synchronization with **Firebase Firestore** with offline caching via **Room Database** and a WorkManager queue for approval actions. Data sync runs in the app session, and a scheduled WorkManager job also checks for changes every 15 minutes.
-- **Security & Biometrics**: Secure your financial data with biometric authentication (Fingerprint / Face unlock) and encrypted preferences.
-- **Export & Reports**: Export your data to CSV or generate detailed PDF expense reports.
-- **Modern Material 3 UI**: Polished adaptive UI supporting light and dark themes with edge-to-edge support and smooth animations.
+- Approvals: a request goes to the account that can approve it, not to everyone with the same display name.
+- Two accounts with the same display name keep separate member rows, so the payer and the "You" label stay correct.
+- Adding a member is a tap on a member chip, and the paid-by field is a drop-down.
+- A removed invite stays removed and its link stops working.
+- Large text settings no longer cut the wordmark, the bottom-bar labels or the group header.
 
 ---
 
-## 🛠️ Tech Stack & Architecture
+## ✨ What it does
 
-- **UI Framework**: [Jetpack Compose](https://developer.android.com/jetpack/compose) & [Material 3](https://m3.material.io/)
-- **Architecture**: MVVM with Clean Architecture principles (Repositories, Use Cases, StateFlow)
-- **Local Persistence**: [Android Room](https://developer.android.com/training/data-storage/room) & DataStore Preferences
-- **Backend & Auth**: [Firebase Firestore](https://firebase.google.com/docs/firestore), Firebase Auth, & Google Credential Manager
-- **Networking**: [Retrofit](https://square.github.io/retrofit/) & [Moshi](https://square.github.io/moshi/)
-- **Asynchronous Operations**: [Kotlin Coroutines & Flow](https://kotlinlang.org/docs/coroutines-guide.html)
-- **Scanning & OCR**: [Google ML Kit Text Recognition](https://developers.google.com/ml-kit/vision/text-recognition) & Barcode Scanning
+- **Groups and balances**: create a group, add shared expenses, split equally or with custom amounts, and see who owes whom with balance simplification.
+- **Personal and group money**: keep personal expenses and shared group costs in one app.
+- **Receipts**: photograph a receipt and the app reads the items and prices on the phone, then you split them.
+- **Several currencies**: live exchange rates when the phone is online, with an offline fallback.
+- **Offline first**: expenses are stored on the phone. Sync is optional and needs a Google sign-in.
+- **Lock**: biometric unlock, a PIN, and a lockout after wrong tries.
+- **Export**: CSV files and PDF reports.
 
----
+## 🔒 Privacy in one line
 
-## 📱 Screenshots & Preview
+Your expenses stay on your phone. Nothing leaves it unless you turn on sync with your own Google account. The full policy is at **https://splitupfin.vercel.app/privacy**.
 
-| Groups | Analysis | Personal Expenses | Settings | Dashboard |
-| :---: | :---: | :---: | :---: | :---: |
-| ![Groups](screenshots/Groups.png) | ![Analysis](screenshots/Analysis.png) | ![Personal Expenses](screenshots/PersonalExpenses.png) | ![Settings](screenshots/Settings.png) | ![Dashboard](screenshots/Dashboard.png) |
+The app asks for three optional permissions: camera (read a receipt photo on the phone), contacts (find friends who already use SplitUp), and notifications. Reading bank alerts is a separate switch and is off by default.
 
----
+## 🐞 Report a problem
 
-## 🚀 Getting Started & Setup
+- Open an [issue](https://github.com/sreejith19931/SplitUp/issues) and say what you did, what happened, and your phone model.
+- Or send an email to **sreejith19931@gmail.com**.
 
-To build and run SplitUp locally:
+## 🛠️ Build from source
 
 1. **Clone the repository**:
    ```bash
@@ -76,19 +93,17 @@ To build and run SplitUp locally:
    - Select **Open Existing Project** and choose the `SplitUp` folder.
    - Let Gradle sync dependencies and run the app on an emulator or physical device.
 
----
+Tech stack: Kotlin, Jetpack Compose and Material 3, MVVM with Room and DataStore, Firebase Auth and Firestore, Retrofit and Moshi, Google ML Kit.
 
 ## 🤝 Contributing
 
-Contributions are welcome! Please feel free to submit a Pull Request or open an Issue for bug reports or feature requests.
+Contributions are welcome. Open an issue first for a large change.
 
 1. Fork the repository
 2. Create your feature branch (`git checkout -b feature/AmazingFeature`)
 3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
 4. Push to the branch (`git push origin feature/AmazingFeature`)
 5. Open a Pull Request
-
----
 
 ## 📄 License
 

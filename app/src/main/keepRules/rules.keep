@@ -42,6 +42,31 @@
 -keep class com.finance.splitup.ui.** { *; }
 -keep public class com.finance.splitup.MainActivity { *; }
 
+# ---------- Classes Android creates by reflection ----------
+# Android builds these with one fixed constructor: a view model with
+# (Application), a worker with (Context, WorkerParameters), a service, a
+# receiver or an activity with (). R8 must not remove or rename that
+# constructor, or the app dies before the first screen.
+#
+# A keep rule can only keep a constructor that Kotlin emitted. A class whose
+# constructor parameters all have defaults emits no (Application) constructor
+# unless it is marked @JvmOverloads. FinanceViewModel crashed this way in
+# 1.7.1. scripts/check_release_reflection.sh checks the release APK for both
+# halves, and the release workflow runs it before publishing.
+-keep class * extends androidx.lifecycle.AndroidViewModel {
+    <init>(android.app.Application);
+    <init>();
+}
+-keep class * extends androidx.lifecycle.ViewModel { <init>(); }
+-keep class * extends androidx.work.ListenableWorker {
+    <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+-keep class * extends android.app.Service { <init>(); }
+-keep class * extends android.content.BroadcastReceiver { <init>(); }
+-keep class * extends android.app.Activity { <init>(); }
+-keep class * extends android.app.Fragment { <init>(); }
+-keep class * extends androidx.fragment.app.Fragment { <init>(); }
+
 # Firebase & ML Kit Component Registrars & Reflection
 -keep class * implements com.google.firebase.components.ComponentRegistrar {
     public <init>();

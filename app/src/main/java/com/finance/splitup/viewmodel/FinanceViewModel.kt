@@ -38,7 +38,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 
-class FinanceViewModel(
+class FinanceViewModel @JvmOverloads constructor(
     application: Application? = null,
     repositoryOverride: FinanceRepository? = null,
     /** Cloud copy timestamps for a restore. Null keeps the restore local-only. */

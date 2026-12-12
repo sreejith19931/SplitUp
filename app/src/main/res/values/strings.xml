@@ -16,6 +16,7 @@
     <string name="invite_preview_body">%1$s invited you. %2$d members are in this group.</string>
     <string name="invite_preview_ask">Ask to join</string>
     <string name="invite_preview_cancel">Not now</string>
+    <string name="invite_preview_ok">OK</string>
     <string name="invite_preview_expired">This invite has expired or was already used. Ask the owner for a new link.</string>
     <string name="invite_sign_in_first">Sign in or sign up first, then open the invite again.</string>
     <string name="invite_request_sent">Request sent. The owner will add you.</string>

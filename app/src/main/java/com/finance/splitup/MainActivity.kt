@@ -273,6 +273,7 @@ fun SplitUpApp(
     val inviteSignInFirst = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.invite_sign_in_first)
     val inviteExpiredText = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.invite_preview_expired)
     val inviteTitleText = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.invite_preview_title, "")
+    val inviteOkText = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.invite_preview_ok)
 
             // Invite links: the preview opens only for a signed-in person. A
             // signed-out person is asked to sign in first, and the invite is
@@ -320,7 +321,7 @@ fun SplitUpApp(
                     text = { androidx.compose.material3.Text(inviteExpiredText) },
                     confirmButton = {
                         androidx.compose.material3.TextButton(onClick = { inviteFailed = false }) {
-                            androidx.compose.material3.Text("OK")
+                            androidx.compose.material3.Text(inviteOkText)
                         }
                     }
                 )

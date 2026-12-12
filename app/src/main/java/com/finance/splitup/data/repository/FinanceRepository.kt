@@ -30,6 +30,8 @@ interface FinanceRepository {
     fun getAllBudgets(): Flow<Map<String, Double>>
     suspend fun getBudgetCount(): Int
     suspend fun upsertBudget(category: String, limit: Double)
+    /** Restore path: writes a budget without the dirty flag, so it never pushes. */
+    suspend fun upsertBudgetClean(category: String, limit: Double)
 
     fun getUserProfile(): Flow<com.finance.splitup.data.db.UserProfileEntity?>
     suspend fun upsertUserProfile(profile: com.finance.splitup.data.db.UserProfileEntity)
@@ -144,6 +146,10 @@ class OfflineFirstFinanceRepository(private val dao: FinanceDao) : FinanceReposi
 
     override suspend fun upsertBudget(category: String, limit: Double) {
         dao.upsertBudget(BudgetEntity(category, limit, updatedAt = System.currentTimeMillis(), isDirty = true))
+    }
+
+    override suspend fun upsertBudgetClean(category: String, limit: Double) {
+        dao.upsertBudget(BudgetEntity(category, limit, updatedAt = System.currentTimeMillis(), isDirty = false))
     }
 
     override fun getUserProfile(): Flow<com.finance.splitup.data.db.UserProfileEntity?> {

@@ -38,11 +38,19 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 
-class FinanceViewModel(application: Application? = null) : AndroidViewModel(application ?: DummyApplication()) {
+class FinanceViewModel(
+    application: Application? = null,
+    repositoryOverride: FinanceRepository? = null,
+    /** Cloud copy timestamps for a restore. Null keeps the restore local-only. */
+    private val restoreCloudSnapshot: (suspend (List<String>) -> com.finance.splitup.data.RestoreCloudSnapshot?)? =
+        if (application != null) {
+            { groupIds -> com.finance.splitup.data.CloudSyncManager.fetchRestoreSnapshot(groupIds) }
+        } else null
+) : AndroidViewModel(application ?: DummyApplication()) {
 
     private class DummyApplication : Application()
 
-    internal val repository: FinanceRepository? = application?.let {
+    internal val repository: FinanceRepository? = repositoryOverride ?: application?.let {
         OfflineFirstFinanceRepository(AppDatabase.getDatabase(it).financeDao())
     }
 
@@ -2770,52 +2778,112 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
         viewModelScope.launch {
             try {
                 var restored = 0
-                var skipped = 0
+                var skippedNewer = 0
+                var skippedDeleted = 0
+                // The cloud timestamps and deletion marks decide what may be
+                // written. A failed read leaves the restore local-only. Nothing
+                // restored here is marked dirty, so it can never push over a
+                // newer cloud row; the next pull still wins on updatedAt.
+                val snapshot: com.finance.splitup.data.RestoreCloudSnapshot? = try {
+                    restoreCloudSnapshot?.invoke(payload.groups.map { it.id })
+                } catch (e: Exception) {
+                    android.util.Log.w("FinanceViewModel", "Restore could not read the cloud copies", e)
+                    null
+                }
+                fun allow(decision: com.finance.splitup.data.RestoreDecision): Boolean = when (decision) {
+                    com.finance.splitup.data.RestoreDecision.RESTORE -> {
+                        restored++
+                        true
+                    }
+                    com.finance.splitup.data.RestoreDecision.SKIP_DELETED -> {
+                        skippedDeleted++
+                        false
+                    }
+                    else -> {
+                        skippedNewer++
+                        false
+                    }
+                }
                 if (repository != null) {
                     for (exp in payload.expenses) {
-                        val existing = repository.getExpenseById(exp.id)
-                        if (existing != null && existing.updatedAt > exp.updatedAt) {
-                            skipped++
-                            continue
-                        }
-                        repository.insertExpense(exp)
-                        restored++
+                        val decision = com.finance.splitup.data.BackupRestorePolicy.decide(
+                            key = com.finance.splitup.data.RestoreKeys.expense(exp.id),
+                            backupUpdatedAt = exp.updatedAt,
+                            localUpdatedAt = repository.getExpenseById(exp.id)?.updatedAt,
+                            snapshot = snapshot
+                        )
+                        if (!allow(decision)) continue
+                        // Clean insert: keeps the file timestamp, never pushes.
+                        repository.insertExpenseClean(exp)
                     }
                     for ((cat, limit) in payload.budgets.entries) {
-                        repository.upsertBudget(cat, limit)
+                        // A budget carries no timestamp in the file, so an
+                        // existing local limit is left alone instead of guessed.
+                        if (budgets.value.containsKey(cat)) {
+                            skippedNewer++
+                            continue
+                        }
+                        repository.upsertBudgetClean(cat, limit)
                         restored++
                     }
                     for (grp in payload.groups) {
-                        if (com.finance.splitup.data.CloudSyncManager
+                        val locallyDeleted = try {
+                            com.finance.splitup.data.CloudSyncManager
                                 .isGroupLocallyTombstoned(getApplication(), grp.id)
-                        ) {
-                            skipped++
+                        } catch (e: Exception) {
+                            // A prefs read failure must not abort the whole restore.
+                            android.util.Log.w("FinanceViewModel", "Local tombstone check failed", e)
+                            false
+                        }
+                        if (locallyDeleted) {
+                            skippedDeleted++
                             continue
                         }
                         val existing = repository.getGroupById(grp.id)
-                        if (existing != null && existing.updatedAt > grp.updatedAt) {
-                            skipped++
-                            continue
-                        }
-                        repository.insertGroup(grp)
-                        restored++
+                        val decision = com.finance.splitup.data.BackupRestorePolicy.decide(
+                            key = com.finance.splitup.data.RestoreKeys.group(grp.id),
+                            backupUpdatedAt = grp.updatedAt,
+                            localUpdatedAt = existing?.updatedAt,
+                            snapshot = snapshot
+                        )
+                        if (!allow(decision)) continue
+                        val keptExpenses = com.finance.splitup.data.BackupRestorePolicy.groupExpensesToRestore(
+                            groupId = grp.id,
+                            backupExpenses = grp.expenses,
+                            localExpenses = existing?.expenses.orEmpty(),
+                            snapshot = snapshot
+                        )
+                        repository.insertGroupClean(grp.copy(expenses = keptExpenses))
                     }
                     for (inc in payload.incomes) {
-                        val existing = repository.getIncomeById(inc.id)
-                        if (existing != null && existing.updatedAt > inc.updatedAt) {
-                            skipped++
-                            continue
-                        }
-                        repository.insertIncome(inc)
-                        restored++
+                        val decision = com.finance.splitup.data.BackupRestorePolicy.decide(
+                            key = com.finance.splitup.data.RestoreKeys.income(inc.id),
+                            backupUpdatedAt = inc.updatedAt,
+                            localUpdatedAt = repository.getIncomeById(inc.id)?.updatedAt,
+                            snapshot = snapshot
+                        )
+                        if (!allow(decision)) continue
+                        repository.insertIncomeClean(inc)
                     }
                     for (rec in payload.recurringExpenses) {
-                        repository.upsertRecurringExpense(rec)
-                        restored++
+                        val decision = com.finance.splitup.data.BackupRestorePolicy.decide(
+                            key = com.finance.splitup.data.RestoreKeys.recurring(rec.id),
+                            backupUpdatedAt = rec.updatedAt,
+                            localUpdatedAt = repository.getRecurringExpenseById(rec.id)?.updatedAt,
+                            snapshot = snapshot
+                        )
+                        if (!allow(decision)) continue
+                        repository.upsertRecurringExpenseClean(rec)
                     }
                     for (inv in payload.investments) {
-                        repository.insertInvestment(inv)
-                        restored++
+                        val decision = com.finance.splitup.data.BackupRestorePolicy.decide(
+                            key = com.finance.splitup.data.RestoreKeys.investment(inv.id),
+                            backupUpdatedAt = inv.updatedAt,
+                            localUpdatedAt = repository.getInvestmentById(inv.id)?.updatedAt,
+                            snapshot = snapshot
+                        )
+                        if (!allow(decision)) continue
+                        repository.insertInvestmentClean(inv)
                     }
                 } else {
                     _expensesFallback.value = mergeById(_expensesFallback.value, payload.expenses, { it.id }, { it.updatedAt })
@@ -2834,7 +2902,8 @@ class FinanceViewModel(application: Application? = null) : AndroidViewModel(appl
                 }
                 val message = buildString {
                     append("Restored $restored item(s)")
-                    if (skipped > 0) append(" · skipped $skipped newer local copies")
+                    if (skippedNewer > 0) append(" · skipped $skippedNewer newer copies")
+                    if (skippedDeleted > 0) append(" · skipped $skippedDeleted deleted items")
                 }
                 android.util.Log.i("FinanceViewModel", "Backup import: $message")
                 onResult(true, message)

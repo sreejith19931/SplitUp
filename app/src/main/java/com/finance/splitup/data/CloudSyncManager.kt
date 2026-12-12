@@ -1735,6 +1735,70 @@ object CloudSyncManager {
         }
     }
 
+    /**
+     * Restore safety: reads the cloud timestamps and deletion marks for the
+     * rows in a backup file, before the file is written to the phone.
+     * Returns null when the cloud cannot be read; the restore then stays
+     * local-only and writes nothing dirty.
+     */
+    suspend fun fetchRestoreSnapshot(groupIds: List<String>): RestoreCloudSnapshot? {
+        val user = auth?.currentUser ?: return null
+        val db = firestore ?: return null
+        return try {
+            withTimeout(SYNC_TIMEOUT_MS) {
+                val updatedAt = mutableMapOf<String, Long>()
+                val deleted = mutableSetOf<String>()
+                val deletedExpenses = mutableMapOf<String, Set<String>>()
+
+                val ownCollections = linkedMapOf<String, (String) -> String>(
+                    "expenses" to RestoreKeys::expense,
+                    "incomes" to RestoreKeys::income,
+                    "investments" to RestoreKeys::investment,
+                    "recurring_expenses" to RestoreKeys::recurring
+                )
+                for ((collection, keyOf) in ownCollections) {
+                    val docs = db.collection("users").document(user.uid)
+                        .collection(collection).get().await()
+                    for (doc in docs.documents) {
+                        val stamp = (doc.get("updatedAt") as? Number)?.toLong() ?: continue
+                        updatedAt[keyOf(doc.id)] = stamp
+                    }
+                }
+
+                val tombstones = db.collection("deleted_groups").get().await()
+                for (doc in tombstones.documents) {
+                    deleted += RestoreKeys.group(doc.id)
+                }
+
+                for (groupId in groupIds) {
+                    val doc = try {
+                        db.collection("groups").document(groupId).get().await()
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Restore snapshot: group $groupId is not readable", e)
+                        continue
+                    }
+                    if (!doc.exists()) continue
+                    val stamp = (doc.get("updatedAt") as? Number)?.toLong()
+                    if (stamp != null) updatedAt[RestoreKeys.group(groupId)] = stamp
+                    val ids = (doc.get("deletedExpenseIds") as? List<*>)
+                        ?.mapNotNull { it as? String }
+                        ?.toSet()
+                        .orEmpty()
+                    if (ids.isNotEmpty()) deletedExpenses[groupId] = ids
+                }
+
+                RestoreCloudSnapshot(
+                    updatedAt = updatedAt,
+                    deleted = deleted,
+                    groupDeletedExpenseIds = deletedExpenses
+                )
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Restore snapshot could not be read; the restore stays local", e)
+            null
+        }
+    }
+
     suspend fun deleteUserCloudData(uid: String) {
         val db = firestore ?: return
         try {

@@ -116,7 +116,7 @@ class CloudSyncWorker(
 
             Result.success()
         } catch (e: Exception) {
-            Log.e(TAG, "CloudSyncWorker background sync failed", e)
+            AppLog.e(TAG, "CloudSyncWorker background sync failed", e)
             Result.retry()
         }
     }

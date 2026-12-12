@@ -40,7 +40,7 @@ suspend fun syncApprovalRequestToCloud(request: com.finance.splitup.data.db.Grou
                 .await()
         }
     } catch (e: Exception) {
-        Log.e(TAG, "Failed syncApprovalRequestToCloud ${request.id}", e)
+        AppLog.e(TAG, "Failed syncApprovalRequestToCloud ${request.id}", e)
     }
 }
 
@@ -54,7 +54,7 @@ suspend fun updateApprovalRequestStatusInCloud(requestId: String, status: String
                 .await()
         }
     } catch (e: Exception) {
-        Log.e(TAG, "Failed updateApprovalRequestStatusInCloud $requestId", e)
+        AppLog.e(TAG, "Failed updateApprovalRequestStatusInCloud $requestId", e)
     }
 }
 
@@ -84,7 +84,7 @@ suspend fun fetchGroupApprovalRequestsFromCloud(groupId: String, repository: Fin
                     .get()
                     .await()
             } catch (e: Exception) {
-                Log.w(TAG, "Group approval fetch (approver) failed for $groupId", e)
+                AppLog.w(TAG, "Group approval fetch (approver) failed for $groupId", e)
                 null
             }
             for (doc in forMe?.documents ?: emptyList()) {
@@ -104,7 +104,7 @@ suspend fun fetchGroupApprovalRequestsFromCloud(groupId: String, repository: Fin
                     .get()
                     .await()
             } catch (e: Exception) {
-                Log.w(TAG, "Group approval fetch (sender) failed for $groupId", e)
+                AppLog.w(TAG, "Group approval fetch (sender) failed for $groupId", e)
                 null
             }
             for (doc in fromMe?.documents ?: emptyList()) {
@@ -120,7 +120,7 @@ suspend fun fetchGroupApprovalRequestsFromCloud(groupId: String, repository: Fin
             }
         }
     } catch (e: Exception) {
-        Log.e(TAG, "fetchGroupApprovalRequestsFromCloud failed for $groupId", e)
+        AppLog.e(TAG, "fetchGroupApprovalRequestsFromCloud failed for $groupId", e)
     }
 }
 
@@ -148,7 +148,7 @@ suspend fun fetchGroupActivityLogsFromCloud(groupId: String, repository: Finance
                     .get()
                     .await()
             } catch (e: Exception) {
-                Log.w(TAG, "Activity log fetch failed for $groupId", e)
+                AppLog.w(TAG, "Activity log fetch failed for $groupId", e)
                 null
             } ?: return@withTimeout
             for (doc in snap.documents) {
@@ -156,12 +156,12 @@ suspend fun fetchGroupActivityLogsFromCloud(groupId: String, repository: Finance
                     val log = doc.toObject(com.finance.splitup.data.db.ActivityLogEntity::class.java) ?: continue
                     repository.insertActivityLog(log)
                 } catch (e: Exception) {
-                    Log.w(TAG, "Skipping unparsable activity log ${doc.id} for $groupId", e)
+                    AppLog.w(TAG, "Skipping unparsable activity log ${doc.id} for $groupId", e)
                 }
             }
         }
     } catch (e: Exception) {
-        Log.e(TAG, "fetchGroupActivityLogsFromCloud failed for $groupId", e)
+        AppLog.e(TAG, "fetchGroupActivityLogsFromCloud failed for $groupId", e)
     }
 }
 
@@ -278,11 +278,11 @@ suspend fun fetchApprovalRequestsFromCloud(repository: FinanceRepository, contex
                     }
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "Approval-request housekeeping sweep failed", e)
+                AppLog.w(TAG, "Approval-request housekeeping sweep failed", e)
             }
         }
     } catch (e: Exception) {
-        Log.e(TAG, "Failed fetchApprovalRequestsFromCloud", e)
+        AppLog.e(TAG, "Failed fetchApprovalRequestsFromCloud", e)
     }
 }
 
@@ -322,7 +322,7 @@ suspend fun sendGroupActivityNotification(
                 }
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed fetching cloud group for member UIDs", e)
+            AppLog.e(TAG, "Failed fetching cloud group for member UIDs", e)
         }
     }
 
@@ -349,7 +349,7 @@ suspend fun sendGroupActivityNotification(
                 }
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed resolving user by email: $email", e)
+            AppLog.e(TAG, "Failed resolving user by email: $email", e)
         }
     }
 
@@ -372,7 +372,7 @@ suspend fun sendGroupActivityNotification(
                     }
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Failed resolving user by name: $name", e)
+                AppLog.e(TAG, "Failed resolving user by name: $name", e)
             }
         }
     }
@@ -404,7 +404,7 @@ suspend fun sendGroupActivityNotification(
                 .add(notificationData)
                 .await()
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to send notification doc to user $targetUid", e)
+            AppLog.e(TAG, "Failed to send notification doc to user $targetUid", e)
         }
     }
 
@@ -529,11 +529,11 @@ private fun sendOneSignalPushNotification(
             val idToken = try {
                 CloudSyncManager.auth?.currentUser?.getIdToken(false)?.await()?.token
             } catch (e: Exception) {
-                Log.w(TAG2, "Push relay skipped: no valid Firebase ID token (signed out?)", e)
+                AppLog.w(TAG2, "Push relay skipped: no valid Firebase ID token (signed out?)", e)
                 null
             }
             if (idToken.isNullOrBlank()) {
-                Log.w(TAG2, "Push relay skipped: sender is not signed in")
+                AppLog.w(TAG2, "Push relay skipped: sender is not signed in")
                 return@launch
             }
 
@@ -564,12 +564,12 @@ private fun sendOneSignalPushNotification(
             val responseCode = conn.responseCode
             if (responseCode !in 200..299) {
                 val err = try { conn.errorStream?.bufferedReader()?.use { it.readText() }?.take(300) } catch (_: Exception) { null }
-                Log.e(TAG2, "Push relay rejected notification: HTTP $responseCode $err")
+                AppLog.e(TAG2, "Push relay rejected notification: HTTP $responseCode $err")
             } else {
-                Log.d(TAG2, "Push relay accepted notification: HTTP $responseCode")
+                AppLog.d(TAG2, "Push relay accepted notification: HTTP $responseCode")
             }
         } catch (e: Exception) {
-            Log.e(TAG2, "Failed sending push via relay", e)
+            AppLog.e(TAG2, "Failed sending push via relay", e)
         }
     }
 }
@@ -656,6 +656,6 @@ internal fun showSystemNotification(context: Context, title: String, body: Strin
         @android.annotation.SuppressLint("MissingPermission")
         androidx.core.app.NotificationManagerCompat.from(context).notify(notificationId, builder.build())
     } catch (e: Exception) {
-        Log.e(TAG2, "Failed to show system notification", e)
+        AppLog.e(TAG2, "Failed to show system notification", e)
     }
 }

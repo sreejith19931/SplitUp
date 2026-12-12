@@ -53,18 +53,18 @@ object CurrencyApiService {
             val response = api.getLatestRates("EUR")
             if (response.rates.isNotEmpty()) {
                 applyRates(response.rates)
-                Log.d(TAG, "Successfully updated live rates from Frankfurter API (Date: ${response.date})")
+                AppLog.d(TAG, "Successfully updated live rates from Frankfurter API (Date: ${response.date})")
                 return
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Frankfurter API failed, trying fallback live exchange rate API", e)
+            AppLog.w(TAG, "Frankfurter API failed, trying fallback live exchange rate API", e)
         }
 
         // Secondary fallback to open.er-api.com if primary API failed
         try {
             fetchFallbackRates()
         } catch (e: Exception) {
-            Log.e(TAG, "Fallback exchange rate API also failed", e)
+            AppLog.e(TAG, "Fallback exchange rate API also failed", e)
         }
     }
 
@@ -84,10 +84,10 @@ object CurrencyApiService {
             if (restored > 0) {
                 _lastUpdatedTime.value = SyncPrefs.ratesUpdatedAt(prefs).takeIf { it > 0L }
                     ?: System.currentTimeMillis()
-                Log.d(TAG, "Restored $restored persisted FX rates from previous session")
+                AppLog.d(TAG, "Restored $restored persisted FX rates from previous session")
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Failed to restore persisted FX rates", e)
+            AppLog.w(TAG, "Failed to restore persisted FX rates", e)
         }
     }
 
@@ -117,7 +117,7 @@ object CurrencyApiService {
             }
             prefs.apply()
         } catch (e: Exception) {
-            Log.w(TAG, "Failed to persist FX rates", e)
+            AppLog.w(TAG, "Failed to persist FX rates", e)
         }
     }
 
@@ -172,7 +172,7 @@ object CurrencyApiService {
                     ratesMap[key] = ratesObj.optDouble(key, 0.0)
                 }
                 applyRates(ratesMap)
-                Log.d(TAG, "Successfully updated live rates from fallback open.er-api")
+                AppLog.d(TAG, "Successfully updated live rates from fallback open.er-api")
             }
         }
     }

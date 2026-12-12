@@ -110,13 +110,13 @@ class MainActivity : FragmentActivity() {
                     var checkDone = false
                     for (attempt in 0 until 5) {
                         try {
-                            android.util.Log.d("MainActivity", "Onboarding check attempt ${attempt + 1} uid=$currentUserId")
+                            com.finance.splitup.data.AppLog.d("MainActivity", "Onboarding check attempt ${attempt + 1} uid=$currentUserId")
                             val userDoc = com.google.firebase.firestore.FirebaseFirestore.getInstance()
                                 .collection("users")
                                 .document(currentUserId)
                                 .get()
                                 .await()
-                            android.util.Log.d("MainActivity", "Onboarding check doc exists=${userDoc.exists()} isOnboardingCompleted=${userDoc.getBoolean("isOnboardingCompleted")} has_completed=${userDoc.getBoolean("has_completed_onboarding")} fields=${userDoc.data?.keys}")
+                            com.finance.splitup.data.AppLog.d("MainActivity", "Onboarding check doc exists=${userDoc.exists()} isOnboardingCompleted=${userDoc.getBoolean("isOnboardingCompleted")} has_completed=${userDoc.getBoolean("has_completed_onboarding")} fields=${userDoc.data?.keys}")
                             if (userDoc.exists() && (userDoc.getBoolean("isOnboardingCompleted") == true || userDoc.getBoolean("has_completed_onboarding") == true)) {
                                 prefs.edit()
                                     .putBoolean("has_completed_onboarding_$currentUserId", true)
@@ -127,11 +127,11 @@ class MainActivity : FragmentActivity() {
                             checkDone = true
                             break
                         } catch (e: Exception) {
-                            android.util.Log.w("MainActivity", "Onboarding check attempt ${attempt + 1} failed", e)
+                            com.finance.splitup.data.AppLog.w("MainActivity", "Onboarding check attempt ${attempt + 1} failed", e)
                             kotlinx.coroutines.delay(1500L * (1 shl attempt))
                         }
                     }
-                    android.util.Log.d("MainActivity", "Onboarding check finished checkDone=$checkDone hasCompletedOnboarding=$hasCompletedOnboarding")
+                    com.finance.splitup.data.AppLog.d("MainActivity", "Onboarding check finished checkDone=$checkDone hasCompletedOnboarding=$hasCompletedOnboarding")
                     // checkDone=false means the network is simply unavailable: treat
                     // like a fresh install (the destructive-write guard inside
                     // onboarding completion still protects existing cloud data).
@@ -410,7 +410,7 @@ fun SplitUpApp(
                     }
                 }
             } catch (e: Exception) {
-                android.util.Log.e("MainActivity", "Failed initializing OneSignal user identity", e)
+                com.finance.splitup.data.AppLog.e("MainActivity", "Failed initializing OneSignal user identity", e)
             }
         }
     }
@@ -1094,6 +1094,7 @@ fun SplitUpApp(
                             onNavigateToAbout = { backStack.add(AboutRoute) },
                             onNavigateToSecurity = { backStack.add(SecuritySettingsRoute) },
                             onNavigateToDataManagement = { backStack.add(DataManagementRoute) },
+                            onNavigateToBugReport = { backStack.add(BugReportRoute) },
                             onNavigateToDashboard = {
                                 backStack.clear()
                                 backStack.add(DashboardRoute)
@@ -1153,6 +1154,20 @@ fun SplitUpApp(
                                 showDemoTour = true
                                 backStack.clear()
                                 backStack.add(DashboardRoute)
+                            }
+                        )
+                    }
+                    is BugReportRoute -> NavEntry(key) {
+                        BugReportScreen(
+                            viewModel = viewModel,
+                            onBack = {
+                                if (backStack.size > 1) {
+                                    backStack.remove(key)
+                                } else {
+                                    backStack.clear()
+                                    backStack.add(DashboardRoute)
+                                    backStack.add(SettingsRoute)
+                                }
                             }
                         )
                     }

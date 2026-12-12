@@ -448,7 +448,7 @@ class PaymentNotificationListenerService : NotificationListenerService() {
                     currency = detected.currency
                 )
             } catch (e: Exception) {
-                android.util.Log.e("PaymentDetection", "Auto-save failed", e)
+                com.finance.splitup.data.AppLog.e("PaymentDetection", "Auto-save failed", e)
                 // Never lose the payment silently: fall back to the review inbox.
                 PendingPaymentStore.add(
                     context,

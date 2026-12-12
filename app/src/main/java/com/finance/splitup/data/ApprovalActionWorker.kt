@@ -3,7 +3,7 @@ package com.finance.splitup.data
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.util.Log
+import com.finance.splitup.data.AppLog
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.CoroutineWorker
@@ -64,7 +64,7 @@ class ApprovalActionWorker(
             // Security guard: only the group owner may approve/decline via the
             // notification shade, even if a stale request row is present.
             if (!isCurrentUserGroupOwner(group)) {
-                Log.w(TAG, "Blocked approval action by non-owner for group ${group.id}")
+                AppLog.w(TAG, "Blocked approval action by non-owner for group ${group.id}")
                 return Result.success()
             }
 
@@ -90,7 +90,7 @@ class ApprovalActionWorker(
                         applyApprovedChange(req, group, repository)
                         true
                     } catch (e: Exception) {
-                        Log.e(TAG, "Failed to apply approved change for $reqId", e)
+                        AppLog.e(TAG, "Failed to apply approved change for $reqId", e)
                         false
                     }
                     if (!applied) {
@@ -147,7 +147,7 @@ class ApprovalActionWorker(
             }
             Result.success()
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to apply approval action for $reqId", e)
+            AppLog.e(TAG, "Failed to apply approval action for $reqId", e)
             Result.retry()
         }
     }

@@ -42,7 +42,7 @@ object CategoryDetector {
                     }
                 }
             } catch (e: Exception) {
-                android.util.Log.e("CategoryDetector", "Failed to load learned mappings", e)
+                com.finance.splitup.data.AppLog.e("CategoryDetector", "Failed to load learned mappings", e)
             }
             isInitialized = true
         }
@@ -104,7 +104,7 @@ object CategoryDetector {
             }
             prefs.edit().putString(KEY_LEARNED_MAP, serialized).apply()
         } catch (e: Exception) {
-            android.util.Log.e("CategoryDetector", "Failed to persist learned mappings", e)
+            com.finance.splitup.data.AppLog.e("CategoryDetector", "Failed to persist learned mappings", e)
         }
     }
 

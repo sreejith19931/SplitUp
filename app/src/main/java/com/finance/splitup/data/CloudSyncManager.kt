@@ -61,9 +61,9 @@ object CloudSyncManager {
             db.firestoreSettings = com.google.firebase.firestore.firestoreSettings {
                 setLocalCacheSettings(com.google.firebase.firestore.PersistentCacheSettings.newBuilder().build())
             }
-            Log.i(TAG, "Firestore settings applied (persistent cache)")
+            AppLog.i(TAG, "Firestore settings applied (persistent cache)")
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to initialize Firestore cache settings", e)
+            AppLog.e(TAG, "Failed to initialize Firestore cache settings", e)
         }
     }
 
@@ -74,10 +74,10 @@ object CloudSyncManager {
     val lastSyncTimestamp: StateFlow<String> = _lastSyncTimestamp.asStateFlow()
 
     internal val firestore: FirebaseFirestore?
-        get() = try { FirebaseFirestore.getInstance() } catch (e: Exception) { Log.e(TAG, "Failed to get Firestore instance", e); null }
+        get() = try { FirebaseFirestore.getInstance() } catch (e: Exception) { AppLog.e(TAG, "Failed to get Firestore instance", e); null }
 
     internal val auth: FirebaseAuth?
-        get() = try { FirebaseAuth.getInstance() } catch (e: Exception) { Log.e(TAG, "Failed to get FirebaseAuth instance", e); null }
+        get() = try { FirebaseAuth.getInstance() } catch (e: Exception) { AppLog.e(TAG, "Failed to get FirebaseAuth instance", e); null }
 
     private suspend fun getDeletedGroupIds(db: FirebaseFirestore): Set<String> {
         return try {
@@ -110,7 +110,7 @@ object CloudSyncManager {
                 .set(doc, com.google.firebase.firestore.SetOptions.merge())
                 .await()
         } catch (e2: Exception) {
-            Log.w(TAG, "Failed to update user_lookup for $e", e2)
+            AppLog.w(TAG, "Failed to update user_lookup for $e", e2)
         }
     }
 
@@ -174,7 +174,7 @@ object CloudSyncManager {
             }
             byName.forEach { (nm, addresses) -> if (addresses.size == 1) nameToEmail[nm] = addresses.first() }
         } catch (e: Exception) {
-            Log.w(TAG, "Failed to load users directory for member email alignment", e)
+            AppLog.w(TAG, "Failed to load users directory for member email alignment", e)
         }
         val selfEmailLower = selfEmail?.lowercase()?.trim()
         // A name that two rows of THIS group share cannot be resolved from the
@@ -206,7 +206,7 @@ object CloudSyncManager {
             val downloadUrl = storageRef.downloadUrl.await()
             downloadUrl.toString()
         } catch (e: Exception) {
-            Log.e(TAG, "Failed uploadReceiptImageToStorage: $storagePath", e)
+            AppLog.e(TAG, "Failed uploadReceiptImageToStorage: $storagePath", e)
             null
         }
     }
@@ -523,7 +523,7 @@ object CloudSyncManager {
                 grp
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Failed to fetch group expenses subcollection for ${grp.id}", e)
+            AppLog.w(TAG, "Failed to fetch group expenses subcollection for ${grp.id}", e)
             grp
         }
     }
@@ -568,7 +568,7 @@ object CloudSyncManager {
                         // Treating it as "gone" once tombstoned Saturday Plan on a
                         // flaky connection and erased the group for every device.
                         // Keep the link and the local group; the next sync retries.
-                        Log.w(TAG, "Global-doc read for $groupId failed transiently — skipping, no tombstone", e)
+                        AppLog.w(TAG, "Global-doc read for $groupId failed transiently — skipping, no tombstone", e)
                         null
                     }
                     if (globalDoc == null) {
@@ -583,7 +583,7 @@ object CloudSyncManager {
                         // account deletion — none of which mean "the group was
                         // deleted". Keep the local copy and re-push it so the
                         // group heals instead of vanishing.
-                        Log.w(TAG, "Global group doc $groupId is missing — keeping the local copy and re-pushing")
+                        AppLog.w(TAG, "Global group doc $groupId is missing — keeping the local copy and re-pushing")
                         val localGroup = repository.getGroupById(groupId)
                             ?: runCatching { doc.toObject(Group::class.java)?.withDocumentId(doc.id) }.getOrNull()
                         if (localGroup != null && !deletedGroupIds.contains(groupId)) {
@@ -612,7 +612,7 @@ object CloudSyncManager {
                         )
                     }
                 } catch (e: Exception) {
-                    Log.e(TAG, "Failed to restore group ${doc.id}", e)
+                    AppLog.e(TAG, "Failed to restore group ${doc.id}", e)
                 }
             }
 
@@ -637,7 +637,7 @@ object CloudSyncManager {
                             repository.insertGroupClean(keepLocalRemovals(grp, existingLocal))
                         }
                     } catch (e: Exception) {
-                        Log.e(TAG, "Failed to restore shared group ${doc.id}", e)
+                        AppLog.e(TAG, "Failed to restore shared group ${doc.id}", e)
                     }
                 }
 
@@ -707,12 +707,12 @@ object CloudSyncManager {
                                 }
                             }
                         } catch (e: Exception) {
-                            Log.e(TAG, "Failed to process email-matched group ${doc.id}", e)
+                            AppLog.e(TAG, "Failed to process email-matched group ${doc.id}", e)
                         }
                     }
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "Failed to query shared groups", e)
+                AppLog.w(TAG, "Failed to query shared groups", e)
             }
 
             try {
@@ -723,7 +723,7 @@ object CloudSyncManager {
                     }
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to purge deleted local groups", e)
+                AppLog.e(TAG, "Failed to purge deleted local groups", e)
             }
     }
 
@@ -772,19 +772,19 @@ object CloudSyncManager {
             val allCloudIds = (userCloudIds + sharedCloudIds + emailCloudIds).toSet()
             val deletedGroupIds = getDeletedGroupIds(db)
 
-            Log.d(TAG, "=== CLOUD VS PHONE GROUPS COMPARISON ===")
-            Log.d(TAG, "Local phone group IDs: ${localGroupMap.keys}")
-            Log.d(TAG, "User cloud group IDs: $userCloudIds")
-            Log.d(TAG, "Shared cloud group IDs: $sharedCloudIds")
-            Log.d(TAG, "Email-matched cloud group IDs: $emailCloudIds")
-            Log.d(TAG, "Deleted tombstones: $deletedGroupIds")
+            AppLog.d(TAG, "=== CLOUD VS PHONE GROUPS COMPARISON ===")
+            AppLog.d(TAG, "Local phone group IDs: ${localGroupMap.keys}")
+            AppLog.d(TAG, "User cloud group IDs: $userCloudIds")
+            AppLog.d(TAG, "Shared cloud group IDs: $sharedCloudIds")
+            AppLog.d(TAG, "Email-matched cloud group IDs: $emailCloudIds")
+            AppLog.d(TAG, "Deleted tombstones: $deletedGroupIds")
 
             for ((id, group) in localGroupMap) {
                 val isInCloud = allCloudIds.contains(id)
                 val isTombstoned = deletedGroupIds.contains(id)
                 val isStillDirty = dirtyIds.contains(id)
                 if (isTombstoned) {
-                    Log.w(TAG, "Tombstoned group found on phone: ID=$id, Name=${group.name}")
+                    AppLog.w(TAG, "Tombstoned group found on phone: ID=$id, Name=${group.name}")
                     repository.deleteGroup(id)
                     continue
                 }
@@ -796,12 +796,12 @@ object CloudSyncManager {
                     val direct = try {
                         db.collection("groups").document(id).get().await()
                     } catch (e: Exception) {
-                        Log.w(TAG, "Direct read for group $id failed transiently — keeping local copy", e)
+                        AppLog.w(TAG, "Direct read for group $id failed transiently — keeping local copy", e)
                         null
                     }
                     if (direct == null) continue
                     if (direct.exists()) {
-                        Log.d(TAG, "Group $id actually still in cloud (query lag) — keeping")
+                        AppLog.d(TAG, "Group $id actually still in cloud (query lag) — keeping")
                         continue
                     }
                     // Do NOT delete the local copy here. Deletion is propagated
@@ -811,16 +811,16 @@ object CloudSyncManager {
                     // gone, so push the copy we still have and let the group
                     // heal instead of waiting for a manual fix.
                     if (shouldRepushMissingCloudGroup(group, deletedGroupIds)) {
-                        Log.w(TAG, "Group missing from cloud: ID=$id, Name=${group.name} — re-pushing it")
+                        AppLog.w(TAG, "Group missing from cloud: ID=$id, Name=${group.name} — re-pushing it")
                         syncGroupToCloud(group, repository)
                     }
                 } else {
-                    Log.d(TAG, "Group verified matching: ID=$id, Name=${group.name}")
+                    AppLog.d(TAG, "Group verified matching: ID=$id, Name=${group.name}")
                 }
             }
-            Log.d(TAG, "=== END COMPARISON ===")
+            AppLog.d(TAG, "=== END COMPARISON ===")
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to compare phone and cloud groups", e)
+            AppLog.e(TAG, "Failed to compare phone and cloud groups", e)
         }
     }
 
@@ -896,7 +896,7 @@ object CloudSyncManager {
                             }
                         }
                     } catch (e: Exception) {
-                        Log.w(TAG, "Failed to resolve member UIDs from Firestore in batch push", e)
+                        AppLog.w(TAG, "Failed to resolve member UIDs from Firestore in batch push", e)
                     }
                 }
 
@@ -916,7 +916,7 @@ object CloudSyncManager {
                     cloudReadOk = true
                     if (cloudDoc.exists()) cloudGroup = cloudDoc.toObject(Group::class.java)?.withDocumentId(cloudDoc.id)
                 } catch (e: Exception) {
-                    Log.w(TAG, "Cloud read before batch push failed for ${updatedGroup.id}", e)
+                    AppLog.w(TAG, "Cloud read before batch push failed for ${updatedGroup.id}", e)
                 }
 
                 updatedGroup = com.finance.splitup.data.db.GroupEntity.fromDomain(
@@ -930,7 +930,7 @@ object CloudSyncManager {
                     // No readable expense source at all: write nothing for this
                     // group, so the shared list can never be replaced by an
                     // empty one.
-                    Log.w(TAG, "No expense source for ${updatedGroup.id} — skipping batch push")
+                    AppLog.w(TAG, "No expense source for ${updatedGroup.id} — skipping batch push")
                     continue
                 }
 
@@ -969,7 +969,7 @@ object CloudSyncManager {
             if (recurringIds.isNotEmpty()) repository.markRecurringExpensesClean(recurringIds)
 
         } catch (e: Exception) {
-            Log.e(TAG, "Error pushing local data to cloud in batch", e)
+            AppLog.e(TAG, "Error pushing local data to cloud in batch", e)
             throw e
         }
     }
@@ -1011,7 +1011,7 @@ object CloudSyncManager {
                         }
                     }
                 } catch (e: Exception) {
-                    Log.e(TAG, "Failed to restore onboarding status from cloud", e)
+                    AppLog.e(TAG, "Failed to restore onboarding status from cloud", e)
                 }
 
                 // Restore Expenses (Delta sync if lastSyncedAt > 0, otherwise full fetch)
@@ -1042,11 +1042,11 @@ object CloudSyncManager {
                                 // Insert clean: preserves the cloud updatedAt and avoids re-push churn.
                                 repository.insertExpenseClean(domain)
                             } else {
-                                Log.w(TAG, "Kept newer local expense ${exp.id} (local=${existing.updatedAt} > remote=${domain.updatedAt})")
+                                AppLog.w(TAG, "Kept newer local expense ${exp.id} (local=${existing.updatedAt} > remote=${domain.updatedAt})")
                             }
                         }
                     } catch (e: Exception) {
-                        Log.e(TAG, "Failed to restore expense ${doc.id}", e)
+                        AppLog.e(TAG, "Failed to restore expense ${doc.id}", e)
                     }
                 }
 
@@ -1066,11 +1066,11 @@ object CloudSyncManager {
                             if (existing == null || inc.updatedAt >= existing.updatedAt) {
                                 repository.insertIncomeClean(inc)
                             } else {
-                                Log.w(TAG, "Kept newer local income ${inc.id} (local=${existing.updatedAt} > remote=${inc.updatedAt})")
+                                AppLog.w(TAG, "Kept newer local income ${inc.id} (local=${existing.updatedAt} > remote=${inc.updatedAt})")
                             }
                         }
                     } catch (e: Exception) {
-                        Log.e(TAG, "Failed to restore income ${doc.id}", e)
+                        AppLog.e(TAG, "Failed to restore income ${doc.id}", e)
                     }
                 }
 
@@ -1090,11 +1090,11 @@ object CloudSyncManager {
                             if (existing == null || inv.updatedAt >= existing.updatedAt) {
                                 repository.insertInvestmentClean(inv)
                             } else {
-                                Log.w(TAG, "Kept newer local investment ${inv.id} (local=${existing.updatedAt} > remote=${inv.updatedAt})")
+                                AppLog.w(TAG, "Kept newer local investment ${inv.id} (local=${existing.updatedAt} > remote=${inv.updatedAt})")
                             }
                         }
                     } catch (e: Exception) {
-                        Log.e(TAG, "Failed to restore investment ${doc.id}", e)
+                        AppLog.e(TAG, "Failed to restore investment ${doc.id}", e)
                     }
                 }
 
@@ -1114,11 +1114,11 @@ object CloudSyncManager {
                             if (existing == null || rec.updatedAt >= existing.updatedAt) {
                                 repository.upsertRecurringExpenseClean(rec)
                             } else {
-                                Log.w(TAG, "Kept newer local recurring expense ${rec.id} (local=${existing.updatedAt} > remote=${rec.updatedAt})")
+                                AppLog.w(TAG, "Kept newer local recurring expense ${rec.id} (local=${existing.updatedAt} > remote=${rec.updatedAt})")
                             }
                         }
                     } catch (e: Exception) {
-                        Log.e(TAG, "Failed to restore recurring expense ${doc.id}", e)
+                        AppLog.e(TAG, "Failed to restore recurring expense ${doc.id}", e)
                     }
                 }
 
@@ -1146,7 +1146,7 @@ object CloudSyncManager {
                             repository.upsertBudget(cat, limit)
                         }
                     } catch (e: Exception) {
-                        Log.e(TAG, "Failed to restore budget ${doc.id}", e)
+                        AppLog.e(TAG, "Failed to restore budget ${doc.id}", e)
                     }
                 }
 
@@ -1160,7 +1160,7 @@ object CloudSyncManager {
                 _syncStatus.value = SyncStatus.SYNCED
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed fetchAllUserDataFromCloud", e)
+            AppLog.e(TAG, "Failed fetchAllUserDataFromCloud", e)
             _syncStatus.value = SyncStatus.ERROR
         }
     }
@@ -1175,7 +1175,7 @@ object CloudSyncManager {
             try {
                 startListeningForIncomingNotifications(context)
             } catch (e: Exception) {
-                Log.e(TAG, "Failed starting incoming notification listener during cloud sync", e)
+                AppLog.e(TAG, "Failed starting incoming notification listener during cloud sync", e)
             }
         }
         val db = firestore
@@ -1243,7 +1243,7 @@ object CloudSyncManager {
                 }
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed performCloudSync", e)
+            AppLog.e(TAG, "Failed performCloudSync", e)
             _syncStatus.value = SyncStatus.ERROR
         }
     }
@@ -1268,7 +1268,7 @@ object CloudSyncManager {
                     .await()
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed syncExpenseToCloud ${expense.id}", e)
+            AppLog.e(TAG, "Failed syncExpenseToCloud ${expense.id}", e)
         }
     }
 
@@ -1285,7 +1285,7 @@ object CloudSyncManager {
                     .await()
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed deleteExpenseFromCloud $expenseId", e)
+            AppLog.e(TAG, "Failed deleteExpenseFromCloud $expenseId", e)
         }
     }
 
@@ -1302,7 +1302,7 @@ object CloudSyncManager {
                     .await()
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed syncIncomeToCloud ${income.id}", e)
+            AppLog.e(TAG, "Failed syncIncomeToCloud ${income.id}", e)
         }
     }
 
@@ -1319,7 +1319,7 @@ object CloudSyncManager {
                     .await()
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed deleteIncomeFromCloud $incomeId", e)
+            AppLog.e(TAG, "Failed deleteIncomeFromCloud $incomeId", e)
         }
     }
 
@@ -1336,7 +1336,7 @@ object CloudSyncManager {
                     .await()
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed syncInvestmentToCloud ${investment.id}", e)
+            AppLog.e(TAG, "Failed syncInvestmentToCloud ${investment.id}", e)
         }
     }
 
@@ -1353,7 +1353,7 @@ object CloudSyncManager {
                     .await()
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed deleteInvestmentFromCloud $investmentId", e)
+            AppLog.e(TAG, "Failed deleteInvestmentFromCloud $investmentId", e)
         }
     }
 
@@ -1369,7 +1369,7 @@ object CloudSyncManager {
                     .await()
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed deleteGroupExpenseFromCloud $groupId/$expenseId", e)
+            AppLog.e(TAG, "Failed deleteGroupExpenseFromCloud $groupId/$expenseId", e)
         }
     }
 
@@ -1383,7 +1383,7 @@ object CloudSyncManager {
                 // delete the local copy from here: local removal is driven only
                 // by the tombstone paths, so a stale tombstone cannot erase a
                 // group that still exists on the server.
-                Log.w(TAG, "Skipping push of tombstoned group ${group.id}")
+                AppLog.w(TAG, "Skipping push of tombstoned group ${group.id}")
                 return
             }
             withTimeout(SYNC_TIMEOUT_MS) {
@@ -1419,7 +1419,7 @@ object CloudSyncManager {
                             }
                         }
                     } catch (e: Exception) {
-                        Log.w(TAG, "Failed to resolve member UIDs from Firestore", e)
+                        AppLog.w(TAG, "Failed to resolve member UIDs from Firestore", e)
                     }
                 }
 
@@ -1478,7 +1478,7 @@ object CloudSyncManager {
                                 // The document exists but could not be parsed
                                 // locally. Never delete shared cloud data because
                                 // of a local parse failure.
-                                Log.w(TAG, "Unreadable group expense $id in ${group.id} — kept untouched")
+                                AppLog.w(TAG, "Unreadable group expense $id in ${group.id} — kept untouched")
                             }
                             else -> {
                                 finalExpenses[id] = remote
@@ -1488,10 +1488,10 @@ object CloudSyncManager {
                     }
                     mergedExpenses = finalExpenses.values.toList()
                     if (adoptedCount > 0) {
-                        Log.d(TAG, "Adopted $adoptedCount remote-only expense(s) in ${group.id}")
+                        AppLog.d(TAG, "Adopted $adoptedCount remote-only expense(s) in ${group.id}")
                     }
                 } catch (e: Exception) {
-                    Log.e(TAG, "Subcollection merge read failed for ${group.id}; falling back to local mirror", e)
+                    AppLog.e(TAG, "Subcollection merge read failed for ${group.id}; falling back to local mirror", e)
                 }
 
                 // Read the cloud copy once. The push below must never be able to
@@ -1503,7 +1503,7 @@ object CloudSyncManager {
                     cloudReadOk = true
                     if (cloudDoc.exists()) cloudGroup = cloudDoc.toObject(Group::class.java)?.withDocumentId(cloudDoc.id)
                 } catch (e: Exception) {
-                    Log.w(TAG, "Cloud read before push failed for ${group.id}", e)
+                    AppLog.w(TAG, "Cloud read before push failed for ${group.id}", e)
                 }
 
                 var updatedGroup = group.copy(
@@ -1531,7 +1531,7 @@ object CloudSyncManager {
                         // Subcollection read AND doc read both failed, and nothing
                         // is local: skip the write so an empty list can never
                         // replace the shared expenses.
-                        Log.w(TAG, "No expense source for ${group.id} — skipping push to protect shared expenses")
+                        AppLog.w(TAG, "No expense source for ${group.id} — skipping push to protect shared expenses")
                         return@withTimeout
                     }
                 } else {
@@ -1571,7 +1571,7 @@ object CloudSyncManager {
                         subcollRef.document(exp.id).set(exp).await()
                     }
                 } catch (e: Exception) {
-                    Log.e(TAG, "Subcollection write failed for ${group.id}", e)
+                    AppLog.e(TAG, "Subcollection write failed for ${group.id}", e)
                 }
 
                 // The local Room mirror keeps the merged list so this device
@@ -1579,7 +1579,7 @@ object CloudSyncManager {
                 repository?.insertGroupClean(updatedGroup)
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed syncGroupToCloud ${group.id}", e)
+            AppLog.e(TAG, "Failed syncGroupToCloud ${group.id}", e)
         }
     }
 
@@ -1609,10 +1609,10 @@ object CloudSyncManager {
             val set = (prefs.getStringSet(KEY_DELETED_GROUP_IDS, emptySet()) ?: emptySet()).toMutableSet()
             if (set.remove(groupId)) {
                 prefs.edit().putStringSet(KEY_DELETED_GROUP_IDS, set).apply()
-                Log.i(TAG, "Cleared local tombstone for $groupId")
+                AppLog.i(TAG, "Cleared local tombstone for $groupId")
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to clear local tombstone for $groupId", e)
+            AppLog.e(TAG, "Failed to clear local tombstone for $groupId", e)
         }
     }
 
@@ -1623,7 +1623,7 @@ object CloudSyncManager {
             set.add(groupId)
             prefs.edit().putStringSet(KEY_DELETED_GROUP_IDS, set).apply()
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to mark group tombstoned", e)
+            AppLog.e(TAG, "Failed to mark group tombstoned", e)
         }
     }
 
@@ -1648,14 +1648,14 @@ object CloudSyncManager {
                     val snapshot = db.collection("groups").document(groupId).get().await()
                     if (snapshot.exists()) cloudGroup = snapshot.toObject(Group::class.java)?.withDocumentId(snapshot.id)
                 } catch (e: Exception) {
-                    Log.w(TAG, "Cloud read before group delete failed for $groupId", e)
+                    AppLog.w(TAG, "Cloud read before group delete failed for $groupId", e)
                 }
 
                 // Gap #10/#12: an unreadable group document (offline) is not a
                 // licence to delete the group for everyone, and ownership is
                 // decided by account, not by display name.
                 if (cloudGroup == null) {
-                    Log.w(TAG, "Group $groupId could not be read — delete left to the next online sync")
+                    AppLog.w(TAG, "Group $groupId could not be read — delete left to the next online sync")
                     return@withTimeout
                 }
                 val isCreator = com.finance.splitup.data.GroupOwnership.isOwner(
@@ -1670,7 +1670,7 @@ object CloudSyncManager {
 
                 if (!isCreator && otherMembersLeft) {
                     // Leave the group without deleting it for the other members.
-                    Log.i(TAG, "User ${user.uid} is not the creator of $groupId — leaving instead of deleting")
+                    AppLog.i(TAG, "User ${user.uid} is not the creator of $groupId — leaving instead of deleting")
                     val updatedUids = cloudGroup!!.memberUids.filter { it != user.uid }
                     val emailLower = user.email?.lowercase()?.trim().orEmpty()
                     val updatedEmails = cloudGroup.memberEmails.filter { it.lowercase().trim() != emailLower }
@@ -1700,7 +1700,7 @@ object CloudSyncManager {
                 repository?.deleteGroup(groupId)
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed deleteGroupFromCloud $groupId", e)
+            AppLog.e(TAG, "Failed deleteGroupFromCloud $groupId", e)
         }
     }
 
@@ -1717,7 +1717,7 @@ object CloudSyncManager {
                     .await()
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed syncBudgetToCloud $category", e)
+            AppLog.e(TAG, "Failed syncBudgetToCloud $category", e)
         }
     }
 
@@ -1734,7 +1734,7 @@ object CloudSyncManager {
                     .await()
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed syncRecurringExpenseToCloud ${recurring.id}", e)
+            AppLog.e(TAG, "Failed syncRecurringExpenseToCloud ${recurring.id}", e)
         }
     }
 
@@ -1751,7 +1751,7 @@ object CloudSyncManager {
                     .await()
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed deleteRecurringExpenseFromCloud $id", e)
+            AppLog.e(TAG, "Failed deleteRecurringExpenseFromCloud $id", e)
         }
     }
 
@@ -1781,7 +1781,7 @@ object CloudSyncManager {
             }
             InviteFailure.None
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to create the invite preview for ${preview.groupId}", e)
+            AppLog.e(TAG, "Failed to create the invite preview for ${preview.groupId}", e)
             InviteFailures.of(e)
         }
     }
@@ -1807,7 +1807,7 @@ object CloudSyncManager {
                 else InviteOpen(null, InviteFailure.None)
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Invite preview $groupId/$token could not be read", e)
+            AppLog.w(TAG, "Invite preview $groupId/$token could not be read", e)
             InviteOpen(null, InviteFailures.of(e))
         }
     }
@@ -1822,7 +1822,7 @@ object CloudSyncManager {
                     .update("used", true).await()
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Failed to mark invite $groupId/$token used", e)
+            AppLog.w(TAG, "Failed to mark invite $groupId/$token used", e)
         }
     }
 
@@ -1840,7 +1840,7 @@ object CloudSyncManager {
                 }
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Could not clear expired invites for $groupId", e)
+            AppLog.w(TAG, "Could not clear expired invites for $groupId", e)
         }
     }
 
@@ -1852,7 +1852,7 @@ object CloudSyncManager {
                     .collection("invite").document(token).delete().await()
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Failed to delete invite $groupId/$token", e)
+            AppLog.w(TAG, "Failed to delete invite $groupId/$token", e)
         }
     }
 
@@ -1876,7 +1876,7 @@ object CloudSyncManager {
             }
             InviteFailure.None
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to send a join request for ${request.groupId}", e)
+            AppLog.e(TAG, "Failed to send a join request for ${request.groupId}", e)
             InviteFailures.of(e)
         }
     }
@@ -1901,7 +1901,7 @@ object CloudSyncManager {
                     }
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Join requests for $groupId could not be read", e)
+            AppLog.w(TAG, "Join requests for $groupId could not be read", e)
             emptyList()
         }
     }
@@ -1914,7 +1914,7 @@ object CloudSyncManager {
                     .collection("join_requests").document(uid).delete().await()
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Failed to delete the join request $groupId/$uid", e)
+            AppLog.w(TAG, "Failed to delete the join request $groupId/$uid", e)
         }
     }
 
@@ -1957,7 +1957,7 @@ object CloudSyncManager {
                     val doc = try {
                         db.collection("groups").document(groupId).get().await()
                     } catch (e: Exception) {
-                        Log.w(TAG, "Restore snapshot: group $groupId is not readable", e)
+                        AppLog.w(TAG, "Restore snapshot: group $groupId is not readable", e)
                         continue
                     }
                     if (!doc.exists()) continue
@@ -1977,7 +1977,7 @@ object CloudSyncManager {
                 )
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Restore snapshot could not be read; the restore stays local", e)
+            AppLog.w(TAG, "Restore snapshot could not be read; the restore stays local", e)
             null
         }
     }
@@ -2026,7 +2026,7 @@ object CloudSyncManager {
                             doc.reference.delete().await()
                         }
                     } catch (e: Exception) {
-                        Log.e(TAG, "Failed deleting subcollection $colName for $uid", e)
+                        AppLog.e(TAG, "Failed deleting subcollection $colName for $uid", e)
                         failures += "users/$uid/$colName"
                     }
                 }
@@ -2034,12 +2034,12 @@ object CloudSyncManager {
                 try {
                     userRef.delete().await()
                 } catch (e: Exception) {
-                    Log.e(TAG, "Failed deleting the account document for $uid", e)
+                    AppLog.e(TAG, "Failed deleting the account document for $uid", e)
                     failures += "users/$uid"
                 }
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed deleting private data for $uid", e)
+            AppLog.e(TAG, "Failed deleting private data for $uid", e)
             failures += "users/$uid"
         }
         return failures
@@ -2062,7 +2062,7 @@ object CloudSyncManager {
                 }
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed deleting the lookup entry for $address", e)
+            AppLog.e(TAG, "Failed deleting the lookup entry for $address", e)
             failures += "user_lookup/$address"
         }
         return failures
@@ -2083,7 +2083,7 @@ object CloudSyncManager {
                     }
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Failed deleting approval requests by $field for $address", e)
+                AppLog.e(TAG, "Failed deleting approval requests by $field for $address", e)
                 failures += "approval_requests/$field"
             }
         }
@@ -2110,7 +2110,7 @@ object CloudSyncManager {
                 }
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed reading shared groups for $uid", e)
+            AppLog.e(TAG, "Failed reading shared groups for $uid", e)
             return failures + "groups/lookup"
         }
 
@@ -2118,7 +2118,7 @@ object CloudSyncManager {
             val group = try {
                 doc.toObject(Group::class.java)?.withDocumentId(doc.id)
             } catch (e: Exception) {
-                Log.e(TAG, "Unreadable shared group ${doc.id} during account deletion", e)
+                AppLog.e(TAG, "Unreadable shared group ${doc.id} during account deletion", e)
                 null
             }
             if (group == null) {
@@ -2146,7 +2146,7 @@ object CloudSyncManager {
                     }
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Failed removing $uid from group ${doc.id}", e)
+                AppLog.e(TAG, "Failed removing $uid from group ${doc.id}", e)
                 failures += "groups/${doc.id}"
             }
         }
@@ -2183,7 +2183,7 @@ object CloudSyncManager {
                             doc.reference.delete().await()
                         }
                     } catch (e: Exception) {
-                        Log.e(TAG, "Failed deleting personal subcollection $colName for $uid", e)
+                        AppLog.e(TAG, "Failed deleting personal subcollection $colName for $uid", e)
                     }
                 }
 
@@ -2214,7 +2214,7 @@ object CloudSyncManager {
                             // Unreadable link document: drop only this user's copy.
                             // The shared document is left untouched.
                             groupDoc.reference.delete().await()
-                            Log.w(TAG, "Skipped unreadable group ${groupDoc.id} during clear app data")
+                            AppLog.w(TAG, "Skipped unreadable group ${groupDoc.id} during clear app data")
                         } else {
                             // Personal group: delete the shared document only after
                             // confirming against the SHARED copy that no other member
@@ -2225,7 +2225,7 @@ object CloudSyncManager {
                                 val rootSnap = rootRef.get().await()
                                 if (rootSnap.exists()) rootSnap.toObject(Group::class.java)?.withDocumentId(rootSnap.id) else null
                             } catch (e: Exception) {
-                                Log.w(TAG, "Root group read failed for ${group.id} — keeping the shared copy", e)
+                                AppLog.w(TAG, "Root group read failed for ${group.id} — keeping the shared copy", e)
                                 group
                             }
                             if (rootGroup != null && hasNoOtherMembers(rootGroup, uid, email, selfNames)) {
@@ -2236,13 +2236,13 @@ object CloudSyncManager {
                         }
                     }
                 } catch (e: Exception) {
-                    Log.e(TAG, "Failed handling groups during clear app data for $uid", e)
+                    AppLog.e(TAG, "Failed handling groups during clear app data for $uid", e)
                 }
 
                 userRef.delete().await()
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed clearCloudDataPreservingSharedGroups for $uid", e)
+            AppLog.e(TAG, "Failed clearCloudDataPreservingSharedGroups for $uid", e)
         }
     }
 
@@ -2259,11 +2259,11 @@ object CloudSyncManager {
                             onGroupUpdated(group)
                         }
                     } catch (e: Exception) {
-                        Log.e(TAG, "Failed to parse realtime group update", e)
+                        AppLog.e(TAG, "Failed to parse realtime group update", e)
                     }
                 }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed listenForRealtimeGroupUpdates", e)
+            AppLog.e(TAG, "Failed listenForRealtimeGroupUpdates", e)
             null
         }
     }
@@ -2332,7 +2332,7 @@ object CloudSyncManager {
                                     try {
                                         repository.upsertApprovalRequest(req)
                                     } catch (e: Exception) {
-                                        Log.e(TAG, "Failed saving incoming approval request to local DB", e)
+                                        AppLog.e(TAG, "Failed saving incoming approval request to local DB", e)
                                     }
                                     // A shade notification for a request the member
                                     // cannot open was the reported bug. Notify the

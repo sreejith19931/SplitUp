@@ -44,7 +44,7 @@ class SplitUpMessagingService : FirebaseMessagingService() {
                         .set(mapOf("fcmToken" to token), com.google.firebase.firestore.SetOptions.merge())
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to upload FCM token to Firestore", e)
+                AppLog.e(TAG, "Failed to upload FCM token to Firestore", e)
             }
         }
 
@@ -101,13 +101,13 @@ class SplitUpMessagingService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        Log.d(TAG, "Refreshed FCM token: $token")
+        AppLog.d(TAG, "Refreshed FCM token: $token")
         uploadTokenToFirestore()
     }
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
         super.onMessageReceived(remoteMessage)
-        Log.d(TAG, "From: ${remoteMessage.from}")
+        AppLog.d(TAG, "From: ${remoteMessage.from}")
 
         val title = remoteMessage.notification?.title ?: remoteMessage.data["title"] ?: "New Update in SplitUp"
         val body = remoteMessage.notification?.body ?: remoteMessage.data["body"] ?: "You have a new update from your group."
@@ -239,7 +239,7 @@ class SplitUpMessagingService : FirebaseMessagingService() {
             @android.annotation.SuppressLint("MissingPermission")
             NotificationManagerCompat.from(this).notify(notifId, builder.build())
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to show rich FCM notification", e)
+            AppLog.e(TAG, "Failed to show rich FCM notification", e)
         }
     }
 }

@@ -69,7 +69,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         } catch (e: Exception) {
-            android.util.Log.e("AuthViewModel", "Failed syncing OneSignal user identity", e)
+            com.finance.splitup.data.AppLog.e("AuthViewModel", "Failed syncing OneSignal user identity", e)
         }
     }
 
@@ -415,7 +415,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     val database = com.finance.splitup.data.db.AppDatabase.getDatabase(app)
                     database.financeDao().clearAllLocalData()
                 } catch (e: Exception) {
-                    android.util.Log.e("AuthViewModel", "Failed to clear local DB on account deletion", e)
+                    com.finance.splitup.data.AppLog.e("AuthViewModel", "Failed to clear local DB on account deletion", e)
                 }
                 try { com.onesignal.OneSignal.logout() } catch (_: Exception) {}
                 _authState.value = AuthState.Unauthenticated
@@ -503,7 +503,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 val repository = com.finance.splitup.data.repository.OfflineFirstFinanceRepository(database.financeDao())
                 com.finance.splitup.data.CloudSyncManager.performCloudSync(repository, app)
             } catch (e: Exception) {
-                android.util.Log.e("AuthViewModel", "Failed final sync on sign out", e)
+                com.finance.splitup.data.AppLog.e("AuthViewModel", "Failed final sync on sign out", e)
             } finally {
                 try {
                     stopEmailVerificationPolling()
@@ -514,7 +514,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     val database = com.finance.splitup.data.db.AppDatabase.getDatabase(app)
                     database.financeDao().clearAllLocalData()
                 } catch (e: Exception) {
-                    android.util.Log.e("AuthViewModel", "Failed to clear local DB on sign out", e)
+                    com.finance.splitup.data.AppLog.e("AuthViewModel", "Failed to clear local DB on sign out", e)
                 }
                 try {
                     auth?.signOut()

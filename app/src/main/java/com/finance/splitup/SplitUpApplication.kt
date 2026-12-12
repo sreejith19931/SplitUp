@@ -19,12 +19,20 @@ class SplitUpApplication : Application() {
         super.onCreate()
         instance = this
 
+        // Keep the last 300 log lines, and write them to a file if the app is
+        // closed by a crash, so a bug report can carry them. Nothing leaves the
+        // phone here.
+        try {
+            com.finance.splitup.data.AppLog.installCrashHandler(this)
+        } catch (_: Exception) {
+        }
+
         // Firestore must be configured before anything else in the process uses
         // it — settings are refused once the client has started.
         try {
             com.finance.splitup.data.CloudSyncManager.configureFirestore()
         } catch (e: Exception) {
-            android.util.Log.e("SplitUpApplication", "Firestore configuration failed", e)
+            com.finance.splitup.data.AppLog.e("SplitUpApplication", "Firestore configuration failed", e)
         }
 
         // Restore the last persisted exchange rates so balance computations
@@ -60,7 +68,7 @@ class SplitUpApplication : Application() {
                         startActivity(intent)
                     }
                 } catch (e: Exception) {
-                    android.util.Log.w("SplitUpApplication", "Push tap routing failed", e)
+                    com.finance.splitup.data.AppLog.w("SplitUpApplication", "Push tap routing failed", e)
                 }
             }
         })

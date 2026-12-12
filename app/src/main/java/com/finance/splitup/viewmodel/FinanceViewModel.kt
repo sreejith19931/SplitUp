@@ -405,7 +405,7 @@ class FinanceViewModel @JvmOverloads constructor(
                         .set(mapOf("defaultCurrency" to newCurrency), com.google.firebase.firestore.SetOptions.merge())
                         .await()
                 } catch (e: Exception) {
-                    android.util.Log.w("FinanceViewModel", "Cloud default-currency write failed", e)
+                    com.finance.splitup.data.AppLog.w("FinanceViewModel", "Cloud default-currency write failed", e)
                 }
             }
         }
@@ -441,7 +441,7 @@ class FinanceViewModel @JvmOverloads constructor(
                 try {
                     repository.clearAllLocalData()
                 } catch (e: Exception) {
-                    android.util.Log.e("FinanceViewModel", "Failed to clear local data on sign out", e)
+                    com.finance.splitup.data.AppLog.e("FinanceViewModel", "Failed to clear local data on sign out", e)
                 }
             }
         }
@@ -481,7 +481,7 @@ class FinanceViewModel @JvmOverloads constructor(
             try {
                 com.finance.splitup.data.CloudSyncManager.clearCloudDataPreservingSharedGroups(currentUser.uid, currentUser.email)
             } catch (e: Exception) {
-                android.util.Log.e("FinanceViewModel", "Failed clearing cloud data on clearAllData", e)
+                com.finance.splitup.data.AppLog.e("FinanceViewModel", "Failed clearing cloud data on clearAllData", e)
             }
         }
 
@@ -489,7 +489,7 @@ class FinanceViewModel @JvmOverloads constructor(
             try {
                 repository.clearAllLocalData()
             } catch (e: Exception) {
-                android.util.Log.e("FinanceViewModel", "Failed to clear local data on clearAllData", e)
+                com.finance.splitup.data.AppLog.e("FinanceViewModel", "Failed to clear local data on clearAllData", e)
             }
         }
     }
@@ -569,7 +569,7 @@ class FinanceViewModel @JvmOverloads constructor(
                         )
                     )
                 } catch (e: Exception) {
-                    android.util.Log.w("FinanceViewModel", "Cloud payment-handles write failed", e)
+                    com.finance.splitup.data.AppLog.w("FinanceViewModel", "Cloud payment-handles write failed", e)
                 }
             }
         }
@@ -592,7 +592,7 @@ class FinanceViewModel @JvmOverloads constructor(
                         )
                         .await()
                 } catch (e: Exception) {
-                    android.util.Log.e("FinanceViewModel", "Failed to set onboarding status in cloud", e)
+                    com.finance.splitup.data.AppLog.e("FinanceViewModel", "Failed to set onboarding status in cloud", e)
                 }
             }
         }
@@ -644,7 +644,7 @@ class FinanceViewModel @JvmOverloads constructor(
                                 .await()
                         }
                     } catch (e: Exception) {
-                        android.util.Log.w("FinanceViewModel", "Activity log cloud mirror failed (local copy kept)", e)
+                        com.finance.splitup.data.AppLog.w("FinanceViewModel", "Activity log cloud mirror failed (local copy kept)", e)
                     }
                 }
             }
@@ -940,13 +940,13 @@ class FinanceViewModel @JvmOverloads constructor(
             try {
                 com.finance.splitup.data.CurrencyApiService.updateLiveRates()
             } catch (e: Exception) {
-                android.util.Log.e("FinanceViewModel", "Failed to update live currency rates", e)
+                com.finance.splitup.data.AppLog.e("FinanceViewModel", "Failed to update live currency rates", e)
             }
             if (repository != null) {
                 try {
                     com.finance.splitup.data.CloudSyncManager.performCloudSync(repository, getApplication())
                 } catch (e: Exception) {
-                    android.util.Log.e("FinanceViewModel", "Failed to perform initial cloud sync", e)
+                    com.finance.splitup.data.AppLog.e("FinanceViewModel", "Failed to perform initial cloud sync", e)
                 }
                 // After the initial sync completes, drop receipt image files no
                 // longer referenced by any expense.
@@ -974,7 +974,7 @@ class FinanceViewModel @JvmOverloads constructor(
                 }
             }
         } catch (e: Exception) {
-            android.util.Log.w("FinanceViewModel", "Contact-joined notification check failed", e)
+            com.finance.splitup.data.AppLog.w("FinanceViewModel", "Contact-joined notification check failed", e)
         }
     }
 
@@ -1054,7 +1054,7 @@ class FinanceViewModel @JvmOverloads constructor(
                                 // delete never completed. Clear the local mark and
                                 // keep the group instead of destroying it.
                                 com.finance.splitup.data.CloudSyncManager.clearGroupLocalTombstone(context, groupId)
-                                android.util.Log.w("FinanceViewModel", "Stale local tombstone for $groupId cleared — cloud group still exists")
+                                com.finance.splitup.data.AppLog.w("FinanceViewModel", "Stale local tombstone for $groupId cleared — cloud group still exists")
                             }
                             activeIds.add(groupId)
                             try {
@@ -1179,7 +1179,7 @@ class FinanceViewModel @JvmOverloads constructor(
                                     }
                                 }
                             } catch (e: Exception) {
-                                android.util.Log.e("FinanceViewModel", "Error processing realtime group doc", e)
+                                com.finance.splitup.data.AppLog.e("FinanceViewModel", "Error processing realtime group doc", e)
                             }
                         }
 
@@ -1218,7 +1218,7 @@ class FinanceViewModel @JvmOverloads constructor(
                             }
                         }
                     } catch (e: Exception) {
-                        android.util.Log.e("FinanceViewModel", "Error in handleSnapshotUpdates", e)
+                        com.finance.splitup.data.AppLog.e("FinanceViewModel", "Error in handleSnapshotUpdates", e)
                     }
                 }
             }
@@ -1244,7 +1244,7 @@ class FinanceViewModel @JvmOverloads constructor(
                     }
             }
         } catch (e: Exception) {
-            android.util.Log.e("FinanceViewModel", "Failed startRealtimeGroupListeners", e)
+            com.finance.splitup.data.AppLog.e("FinanceViewModel", "Failed startRealtimeGroupListeners", e)
         }
     }
 
@@ -1436,10 +1436,10 @@ class FinanceViewModel @JvmOverloads constructor(
                     }
                 }
                 if (deleted > 0) {
-                    android.util.Log.d("FinanceViewModel", "Cleaned up $deleted orphaned receipt image(s)")
+                    com.finance.splitup.data.AppLog.d("FinanceViewModel", "Cleaned up $deleted orphaned receipt image(s)")
                 }
             } catch (e: Exception) {
-                android.util.Log.e("FinanceViewModel", "Receipt cleanup failed", e)
+                com.finance.splitup.data.AppLog.e("FinanceViewModel", "Receipt cleanup failed", e)
             }
         }
     }
@@ -1544,7 +1544,7 @@ class FinanceViewModel @JvmOverloads constructor(
                     }
                     triggerImmediateSync()
                 } catch (e: Exception) {
-                    android.util.Log.e("FinanceViewModel", "CSV import failed", e)
+                    com.finance.splitup.data.AppLog.e("FinanceViewModel", "CSV import failed", e)
                 }
                 onDone(normalized.size)
             }
@@ -1571,7 +1571,7 @@ class FinanceViewModel @JvmOverloads constructor(
                         repository.insertInvestment(investment)
                         imported++
                     } catch (e: Exception) {
-                        android.util.Log.e("FinanceViewModel", "Investment CSV row failed", e)
+                        com.finance.splitup.data.AppLog.e("FinanceViewModel", "Investment CSV row failed", e)
                     }
                 }
                 triggerImmediateSync()
@@ -2034,7 +2034,7 @@ class FinanceViewModel @JvmOverloads constructor(
                 // Gap #26: membership changes belong in the group's activity feed.
                 logActivity(groupId, currentUserName, "MEMBER_LEFT", "${currentUserName} left the group")
             } catch (e: Exception) {
-                android.util.Log.e("FinanceViewModel", "Leave group failed for $groupId", e)
+                com.finance.splitup.data.AppLog.e("FinanceViewModel", "Leave group failed for $groupId", e)
                 com.finance.splitup.data.UiMessage.show("Could not leave the group. Try again when online.")
             }
             triggerImmediateSync()
@@ -2101,7 +2101,7 @@ class FinanceViewModel @JvmOverloads constructor(
             )
             true
         } catch (e: Exception) {
-            android.util.Log.e("FinanceViewModel", "Ownership transfer failed for ${group.id}", e)
+            com.finance.splitup.data.AppLog.e("FinanceViewModel", "Ownership transfer failed for ${group.id}", e)
             false
         }
     }
@@ -2118,7 +2118,7 @@ class FinanceViewModel @JvmOverloads constructor(
                         .updateApprovalRequestStatusInCloud(request.id, "WITHDRAWN")
                 }
         } catch (e: Exception) {
-            android.util.Log.w("FinanceViewModel", "Could not withdraw pending requests for $groupId", e)
+            com.finance.splitup.data.AppLog.w("FinanceViewModel", "Could not withdraw pending requests for $groupId", e)
         }
     }
 
@@ -2291,7 +2291,7 @@ class FinanceViewModel @JvmOverloads constructor(
                 }
                 onDone(true)
             } catch (e: Exception) {
-                android.util.Log.e("FinanceViewModel", "Could not apply the join request", e)
+                com.finance.splitup.data.AppLog.e("FinanceViewModel", "Could not apply the join request", e)
                 onDone(false)
             }
         }
@@ -2346,7 +2346,7 @@ class FinanceViewModel @JvmOverloads constructor(
                 }
                 batch.commit().await()
             } catch (e: Exception) {
-                android.util.Log.e("FinanceViewModel", "Failed to sync group archive state to cloud", e)
+                com.finance.splitup.data.AppLog.e("FinanceViewModel", "Failed to sync group archive state to cloud", e)
             }
             triggerImmediateSync()
         }
@@ -2394,7 +2394,7 @@ class FinanceViewModel @JvmOverloads constructor(
                 }
                 batch.commit().await()
             } catch (e: Exception) {
-                android.util.Log.e("FinanceViewModel", "Failed to sync group unarchive state to cloud", e)
+                com.finance.splitup.data.AppLog.e("FinanceViewModel", "Failed to sync group unarchive state to cloud", e)
             }
             triggerImmediateSync()
         }
@@ -2698,7 +2698,7 @@ class FinanceViewModel @JvmOverloads constructor(
                             }.await()
                             cloudWriteSucceeded = true
                         } catch (e: Exception) {
-                            android.util.Log.w("FinanceViewModel", "Transactional join failed for $groupId; falling back to whole-doc sync", e)
+                            com.finance.splitup.data.AppLog.w("FinanceViewModel", "Transactional join failed for $groupId; falling back to whole-doc sync", e)
                         }
 
                         if (repository != null) {
@@ -3103,7 +3103,7 @@ class FinanceViewModel @JvmOverloads constructor(
                 val snapshot: com.finance.splitup.data.RestoreCloudSnapshot? = try {
                     restoreCloudSnapshot?.invoke(payload.groups.map { it.id })
                 } catch (e: Exception) {
-                    android.util.Log.w("FinanceViewModel", "Restore could not read the cloud copies", e)
+                    com.finance.splitup.data.AppLog.w("FinanceViewModel", "Restore could not read the cloud copies", e)
                     null
                 }
                 fun allow(decision: com.finance.splitup.data.RestoreDecision): Boolean = when (decision) {
@@ -3148,7 +3148,7 @@ class FinanceViewModel @JvmOverloads constructor(
                                 .isGroupLocallyTombstoned(getApplication(), grp.id)
                         } catch (e: Exception) {
                             // A prefs read failure must not abort the whole restore.
-                            android.util.Log.w("FinanceViewModel", "Local tombstone check failed", e)
+                            com.finance.splitup.data.AppLog.w("FinanceViewModel", "Local tombstone check failed", e)
                             false
                         }
                         if (locallyDeleted) {
@@ -3221,10 +3221,10 @@ class FinanceViewModel @JvmOverloads constructor(
                     if (skippedNewer > 0) append(" · skipped $skippedNewer newer copies")
                     if (skippedDeleted > 0) append(" · skipped $skippedDeleted deleted items")
                 }
-                android.util.Log.i("FinanceViewModel", "Backup import: $message")
+                com.finance.splitup.data.AppLog.i("FinanceViewModel", "Backup import: $message")
                 onResult(true, message)
             } catch (e: Exception) {
-                android.util.Log.e("FinanceViewModel", "Backup import failed", e)
+                com.finance.splitup.data.AppLog.e("FinanceViewModel", "Backup import failed", e)
                 onResult(false, "Restore failed: ${e.localizedMessage ?: "unknown error"}")
             }
         }
@@ -3262,7 +3262,7 @@ class FinanceViewModel @JvmOverloads constructor(
                     .edit().putLong("sign_out_epoch", now).apply()
                 onDone(true)
             } catch (e: Exception) {
-                android.util.Log.e("FinanceViewModel", "Sign out other devices failed", e)
+                com.finance.splitup.data.AppLog.e("FinanceViewModel", "Sign out other devices failed", e)
                 onDone(false)
             }
         }
@@ -3288,7 +3288,7 @@ class FinanceViewModel @JvmOverloads constructor(
                     com.google.firebase.auth.FirebaseAuth.getInstance().signOut()
                 }
             } catch (e: Exception) {
-                android.util.Log.w("FinanceViewModel", "Remote sign-out check skipped", e)
+                com.finance.splitup.data.AppLog.w("FinanceViewModel", "Remote sign-out check skipped", e)
             }
         }
     }
@@ -3391,7 +3391,7 @@ class FinanceViewModel @JvmOverloads constructor(
                     repository.markActivityLogUndone(log.id)
                 }
             } catch (e: Exception) {
-                android.util.Log.w("FinanceViewModel", "Activity-log undo failed", e)
+                com.finance.splitup.data.AppLog.w("FinanceViewModel", "Activity-log undo failed", e)
             }
         }
     }

@@ -28,6 +28,9 @@ data object SettingsRoute : NavKey
 data object AboutRoute : NavKey
 
 @Serializable
+data object BugReportRoute : NavKey
+
+@Serializable
 data object SecuritySettingsRoute : NavKey
 
 @Serializable

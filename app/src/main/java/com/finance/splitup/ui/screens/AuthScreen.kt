@@ -32,7 +32,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.util.Log
+import com.finance.splitup.data.AppLog
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -420,10 +420,10 @@ fun AuthScreen(
                                 authViewModel.signInWithGoogleToken(googleIdTokenCredential.idToken)
                             }
                         } catch (e: NoCredentialException) {
-                            Log.w("AuthScreen", "Google sign-in: no credential available", e)
+                            AppLog.w("AuthScreen", "Google sign-in: no credential available", e)
                             authViewModel.setCustomError("No Google account found on this phone. Use email instead.")
                         } catch (e: Exception) {
-                            Log.e("AuthScreen", "Google sign-in failed", e)
+                            AppLog.e("AuthScreen", "Google sign-in failed", e)
                             authViewModel.setCustomError("Google sign-in is not set up for this build. Use email instead.")
                         }
                     }

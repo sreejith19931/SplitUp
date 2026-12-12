@@ -1,0 +1,131 @@
+package com.finance.splitup.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BugReportTest {
+
+    // --- Redaction -----------------------------------------------------------
+
+    @Test
+    fun memberNameIsRemoved() {
+        val out = BugReport.redact("Added Rahul to the group", memberNames = listOf("Rahul"))
+        assertFalse(out.text.contains("Rahul"))
+        assertTrue(out.text.contains(BugReport.NAME_MARK))
+        assertTrue(out.summary.contains("1 member name"))
+    }
+
+    @Test
+    fun everyPartOfAFullNameIsRemoved() {
+        val out = BugReport.redact(
+            "Invite for Sreejith Rajagopalan sent; Sreejith opened it",
+            memberNames = listOf("Sreejith Rajagopalan")
+        )
+        assertFalse(out.text.contains("Sreejith"))
+        assertFalse(out.text.contains("Rajagopalan"))
+    }
+
+    @Test
+    fun emailIsRemoved() {
+        val out = BugReport.redact("Sync failed for alice.b@example.com", memberNames = listOf("alice.b@example.com"))
+        assertFalse(out.text.contains("alice.b@example.com"))
+        assertFalse(out.text.contains("@example.com"))
+        assertTrue(out.text.contains(BugReport.EMAIL_MARK))
+    }
+
+    @Test
+    fun amountsAreRemoved() {
+        val text = "Sreejith paid €30.00, the total was EUR 90, and Bob owes 12.50 USD and Rs.450"
+        val out = BugReport.redact(text)
+        assertFalse(out.text.contains("30.00"))
+        assertFalse(out.text.contains("90"))
+        assertFalse(out.text.contains("12.50"))
+        assertFalse(out.text.contains("450"))
+        assertTrue(out.text.contains(BugReport.AMOUNT_MARK))
+    }
+
+    @Test
+    fun groupNameIsRemoved() {
+        val out = BugReport.redact("Opened group Goa Trip", groupNames = listOf("Goa Trip"))
+        assertFalse(out.text.contains("Goa Trip"))
+        assertTrue(out.text.contains(BugReport.GROUP_MARK))
+        assertTrue(out.summary.contains("1 group name"))
+    }
+
+    @Test
+    fun filePathsAreRemoved() {
+        val text = "Read /data/user/0/com.finance.splitup/files/backup.json and /storage/emulated/0/DCIM/receipt.jpg"
+        val out = BugReport.redact(text)
+        assertFalse(out.text.contains("/data/user/0"))
+        assertFalse(out.text.contains("/storage/emulated/0"))
+        assertTrue(out.text.contains(BugReport.PATH_MARK))
+        assertTrue(out.summary.contains("file paths"))
+    }
+
+    @Test
+    fun deviceSerialIsRemoved() {
+        val out = BugReport.redact("Device serial=SN12345678", serials = listOf("SN12345678"))
+        assertFalse(out.text.contains("SN12345678"))
+        assertTrue(out.text.contains(BugReport.SERIAL_MARK))
+    }
+
+    @Test
+    fun versionNumbersAndApiLevelStay() {
+        val text = "SplitUp 1.7.1 (27) on Android 14 (API 34)"
+        assertEquals(text, BugReport.redact(text).text)
+    }
+
+    @Test
+    fun aCleanLogSaysNothingWasRemoved() {
+        val out = BugReport.redact("Sync finished with 4 changes")
+        assertTrue(out.summary.startsWith("Removed: nothing private"))
+    }
+
+    @Test
+    fun summaryIsOneLine() {
+        val out = BugReport.redact(
+            "alice@example.com read /data/data/com.finance.splitup/db and paid €5 for Goa Trip",
+            memberNames = listOf("Anita"),
+            groupNames = listOf("Goa Trip")
+        )
+        assertFalse(out.summary.contains("\n"))
+        assertTrue(out.summary.startsWith("Removed: "))
+        assertTrue(out.summary.endsWith("."))
+    }
+
+    // --- Report text ---------------------------------------------------------
+
+    @Test
+    fun reportTextHasEveryField() {
+        val text = BugReport.build(
+            whatHappened = "The balance was wrong",
+            whatExpected = "The balance was 0",
+            steps = "1. Open the group\n2. Pay the line",
+            appVersion = "1.7.1 (27)",
+            device = "Pixel 7 · Android 14 (API 34)",
+            logText = "12:00:00.000 D/MainActivity: opened",
+            logLabel = "last 300 lines"
+        )
+        assertTrue(text.contains("## What happened"))
+        assertTrue(text.contains("The balance was wrong"))
+        assertTrue(text.contains("## What I expected"))
+        assertTrue(text.contains("The balance was 0"))
+        assertTrue(text.contains("## Steps to reproduce"))
+        assertTrue(text.contains("1. Open the group"))
+        assertTrue(text.contains("## App version"))
+        assertTrue(text.contains("1.7.1 (27)"))
+        assertTrue(text.contains("## Device"))
+        assertTrue(text.contains("Pixel 7 · Android 14 (API 34)"))
+        assertTrue(text.contains("## Log (last 300 lines)"))
+        assertTrue(text.contains("opened"))
+    }
+
+    @Test
+    fun emptyFieldsGetAPlaceholder() {
+        val text = BugReport.build("", "  ", "", "1.7.1 (27)", "Pixel 7", "")
+        assertEquals(3, Regex("""\(not filled in\)""").findAll(text).count())
+        assertTrue(text.contains("(no log lines)"))
+    }
+}

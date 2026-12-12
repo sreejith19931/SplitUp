@@ -52,7 +52,8 @@
         { "@type": "Question", "name": "Which Android version does it need?", "acceptedAnswer": { "@type": "Answer", "text": "Android 8.0 (API 26) or newer. The download is 68.5 MB." } },
         { "@type": "Question", "name": "How do I join the closed test?", "acceptedAnswer": { "@type": "Answer", "text": "Join the splitup-testers Google Group, then add SplitUp from the Play test link when the test opens. Google Play asks for 12 testers for 14 days." } },
         { "@type": "Question", "name": "Does my data leave my phone?", "acceptedAnswer": { "@type": "Answer", "text": "No, not unless you choose to. Expenses are stored on your device. Sync is optional and needs a Google sign-in." } },
-        { "@type": "Question", "name": "Does receipt scanning need internet?", "acceptedAnswer": { "@type": "Answer", "text": "No. Text recognition runs entirely on-device with Google ML Kit." } }
+        { "@type": "Question", "name": "Does receipt scanning need internet?", "acceptedAnswer": { "@type": "Answer", "text": "No. Text recognition runs entirely on-device with Google ML Kit." } },
+        { "@type": "Question", "name": "How do I report a bug?", "acceptedAnswer": { "@type": "Answer", "text": "Open SplitUp and go to Settings, then Report a bug. The app shows the version, the device and its log with private data removed, and lets you share it. You can also use the report form at splitupfin.vercel.app/report, which opens a public GitHub issue." } }
       ]
     }
     </script>
@@ -130,6 +131,8 @@
         .nav-actions {
             display: flex;
             align-items: center;
+            justify-content: flex-end;
+            flex-wrap: wrap;
             gap: 0.75rem;
         }
 
@@ -863,6 +866,7 @@
                 <span>SplitUp</span>
             </a>
             <div class="nav-actions">
+                <a href="/report" class="btn btn-secondary">Report a bug</a>
                 <a href="/test" class="btn btn-secondary">Join the test</a>
                 <a href="https://github.com/sreejith19931/SplitUp/releases/download/v1.7.1/SplitUp.v1.7.1.apk" class="btn btn-primary">Download</a>
             </div>
@@ -1111,6 +1115,10 @@
                     <p>Live exchange rates are fetched when the phone is online, with an offline fallback, so a mixed-currency group still settles.</p>
                 </details>
                 <details class="faq-item">
+                    <summary>How do I report a bug?</summary>
+                    <p>Open SplitUp and go to <strong>Settings → Report a bug</strong>. The app shows the version, the device and its log with private data removed, and lets you share it. You can also use the <a href="/report">report form</a>, which opens a public GitHub issue.</p>
+                </details>
+                <details class="faq-item">
                     <summary>Is an iOS version planned?</summary>
                     <p>SplitUp is Android-first today. Star or watch the GitHub repository — platform announcements will be posted there.</p>
                 </details>
@@ -1125,7 +1133,7 @@
         <p style="margin-top: 0.6rem;">
             <a href="/test">Join the closed test</a> |
             <a href="https://github.com/sreejith19931/SplitUp/releases/download/v1.7.1/SplitUp.v1.7.1.apk">Download v1.7.1</a> |
-            <a href="https://github.com/sreejith19931/SplitUp/issues" target="_blank">Report a problem</a> |
+            <a href="/report">Report a bug</a> |
             <a href="https://github.com/sreejith19931/SplitUp" target="_blank">GitHub</a>
         </p>
         <p style="margin-top: 0.6rem;">

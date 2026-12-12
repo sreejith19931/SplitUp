@@ -325,7 +325,7 @@ fun FinanceViewModel.approveGroupRequest(request: com.finance.splitup.data.db.Gr
                         logActivity(group.id, request.ownerName, "EXPENSE_ADDED", "Approved settlement of $symbol$amtFormatted from ${request.requestedBy}", referenceId = settlementExpense.id)
                     }
                 } catch (e: Exception) {
-                    android.util.Log.e("FinanceViewModel", "Failed to apply approved settlement for ${request.id}", e)
+                    com.finance.splitup.data.AppLog.e("FinanceViewModel", "Failed to apply approved settlement for ${request.id}", e)
                     applyFailed = true
                 }
             }
@@ -379,7 +379,7 @@ fun FinanceViewModel.approveGroupRequest(request: com.finance.splitup.data.db.Gr
                         }
                     }
                 } catch (e: Exception) {
-                    android.util.Log.e("FinanceViewModel", "Failed to apply approved edit for ${request.id}", e)
+                    com.finance.splitup.data.AppLog.e("FinanceViewModel", "Failed to apply approved edit for ${request.id}", e)
                     applyFailed = true
                 }
             }
@@ -484,7 +484,7 @@ fun FinanceViewModel.refreshGroupApprovalRequests(groupId: String) {
         try {
             com.finance.splitup.data.CloudSyncApprovals.fetchGroupApprovalRequestsFromCloud(groupId, repository)
         } catch (e: Exception) {
-            android.util.Log.e("FinanceViewModel", "Group approval catch-up failed for $groupId", e)
+            com.finance.splitup.data.AppLog.e("FinanceViewModel", "Group approval catch-up failed for $groupId", e)
         }
         reconcileMyDecidedRequestsInGroup(groupId)
     }
@@ -527,7 +527,7 @@ internal suspend fun FinanceViewModel.reconcileMyDecidedRequestsInGroup(groupId:
                 .await()
         }
     } catch (e: Exception) {
-        android.util.Log.w("FinanceViewModel", "My approval decision reconcile failed for $groupId", e)
+        com.finance.splitup.data.AppLog.w("FinanceViewModel", "My approval decision reconcile failed for $groupId", e)
         return
     }
     for (doc in docs.documents) {

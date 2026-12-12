@@ -102,7 +102,7 @@ class RecurringExpenseWorker(
                             if (freshest == null) break // row deleted mid-run
                             if (freshest.nextDueDate != cursor.nextDueDate) cursor = freshest
                         } catch (e: Exception) {
-                            android.util.Log.e("RecurringExpenseWorker", "Failed to parse due date for ${cursor.title}: ${cursor.nextDueDate}", e)
+                            com.finance.splitup.data.AppLog.e("RecurringExpenseWorker", "Failed to parse due date for ${cursor.title}: ${cursor.nextDueDate}", e)
                             break
                         }
                     }
@@ -115,7 +115,7 @@ class RecurringExpenseWorker(
 
             ListenableWorker.Result.success()
         } catch (e: Exception) {
-            android.util.Log.e("RecurringExpenseWorker", "Worker failed", e)
+            com.finance.splitup.data.AppLog.e("RecurringExpenseWorker", "Worker failed", e)
             ListenableWorker.Result.failure()
         }
     }
@@ -233,7 +233,7 @@ class RecurringExpenseWorker(
                 // so a failed notify retries on the next worker run.
                 prefs.edit().putString("last_reminded_${item.id}", todayStr).apply()
             } catch (e: Exception) {
-                android.util.Log.e("RecurringExpenseWorker", "Failed reminder for ${item.title}: ${item.nextDueDate}", e)
+                com.finance.splitup.data.AppLog.e("RecurringExpenseWorker", "Failed reminder for ${item.title}: ${item.nextDueDate}", e)
             }
         }
     }

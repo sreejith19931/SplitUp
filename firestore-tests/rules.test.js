@@ -1,8 +1,12 @@
 // Firestore rules tests (gap #38).
-// Run with: npm test  (starts the emulator from the project-root firebase.json)
 //
-// The group read rule is member-only. An invited person reads only
-// groups/{groupId}/invite/{token}; a join is a request the owner applies.
+// The suite runs against one rules file:
+//   RULES_FILE=firestore.rules.phase1  -> phase 1 (group read still open)
+//   RULES_FILE=firestore.rules         -> the final rules (member-only read)
+// With no RULES_FILE it tests firestore.rules.
+//
+// An invited person reads only groups/{groupId}/invite/{token}; a join is a
+// request the owner applies.
 const fs = require("fs");
 const path = require("path");
 const assert = require("assert");
@@ -13,13 +17,17 @@ const {
 } = require("@firebase/rules-unit-testing");
 const { doc, getDoc, setDoc, updateDoc } = require("firebase/firestore");
 
+const RULES_FILE = process.env.RULES_FILE || "firestore.rules";
+const PHASE1 = /phase1/.test(RULES_FILE);
+
 let env;
 
 before(async () => {
+  console.log(`Testing ${RULES_FILE} (${PHASE1 ? "phase 1" : "final"})`);
   env = await initializeTestEnvironment({
     projectId: "demo-splitup",
     firestore: {
-      rules: fs.readFileSync(path.join(__dirname, "..", "firestore.rules"), "utf8"),
+      rules: fs.readFileSync(path.join(__dirname, "..", RULES_FILE), "utf8"),
     },
   });
 });
@@ -83,9 +91,17 @@ it("a member can read the group", async () => {
   await assertSucceeds(getDoc(doc(asOwner(), "groups/g1")));
 });
 
-it("a signed-in non-member cannot read a group by id", async () => {
-  await assertFails(getDoc(doc(asStranger(), "groups/g1")));
-});
+// Phase 1 keeps group read open on purpose: the old app needs it to open an
+// invite. The final rules close it.
+if (PHASE1) {
+  it("a signed-in non-member can still read a group (phase 1)", async () => {
+    await assertSucceeds(getDoc(doc(asStranger(), "groups/g1")));
+  });
+} else {
+  it("a signed-in non-member cannot read a group by id", async () => {
+    await assertFails(getDoc(doc(asStranger(), "groups/g1")));
+  });
+}
 
 it("a non-member cannot write a group", async () => {
   await assertFails(updateDoc(doc(asStranger(), "groups/g1"), { name: "Hijacked" }));
@@ -132,6 +148,25 @@ it("a member can create an invite document", async () => {
     })
   );
 });
+
+// Phase 1 proof: the invite a member writes can be read by a stranger, which is
+// what makes a shared link work before the final rules are deployed.
+if (PHASE1) {
+  it("a member can create an invite document that a stranger can read (phase 1)", async () => {
+    await assertSucceeds(
+      setDoc(doc(asOwner(), "groups/g1/invite/tok4"), {
+        groupId: "g1",
+        groupName: "Trip",
+        ownerName: "Sreejith",
+        memberCount: 2,
+        createdAt: 1,
+        expiresAt: 2,
+        used: false,
+      })
+    );
+    await assertSucceeds(getDoc(doc(asStranger(), "groups/g1/invite/tok4")));
+  });
+}
 
 // ---------- Join requests ----------
 

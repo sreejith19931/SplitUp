@@ -290,7 +290,12 @@ fun GroupsScreen(
                                                         Text(group.name, style = SplitUpType.RowTitle, color = MaterialTheme.colorScheme.onTertiaryContainer)
                                                         Text("Invited by ${group.createdBy}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f))
                                                     }
-                                                    Text("${group.members.size} active members", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                                                    val activeCount = group.members.size
+                                                    Text(
+                                                        if (activeCount == 1) "1 active member" else "$activeCount active members",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                                                    )
                                                 }
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),

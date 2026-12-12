@@ -93,12 +93,16 @@ service cloud.firestore {
       // Join requests. A signed-in user asks to join with their own uid; only a
       // member (the owner) reads the request and applies it from their device.
       // The request is never updated: it is applied and deleted, or ignored.
+      // Update is not granted, and no rule is needed for that: Firestore denies
+      // any method without an allow rule, and an extra allow line pushes this
+      // ruleset over the compile limit.
       match /join_requests/{requestId} {
         allow create: if isSignedIn()
           && request.resource.data.uid == uid()
           && request.resource.data.keys().hasAll(['groupId', 'uid', 'email', 'name', 'requestedAt']);
         allow read, delete: if isGroupMember(groupId);
-        allow update: if false;
+        // No update rule: an unlisted method is denied. The request is never
+        // changed, only applied and deleted.
       }
 
       // Group expense subcollection: same membership gate via the parent group.
@@ -110,8 +114,9 @@ service cloud.firestore {
       // Members write their own log entries with the entry id as doc id; any
       // member can read so the feed survives reinstalls on every device.
       match /activityLogs/{logId} {
-        allow read: if isGroupMember(groupId);
-        allow create, update: if isGroupMember(groupId);
+        // One line for read, create and update: the ruleset is close to the
+        // compile limit, and every extra allow line counts against it.
+        allow read, create, update: if isGroupMember(groupId);
       }
     }
 

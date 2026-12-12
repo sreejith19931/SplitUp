@@ -1,4 +1,4 @@
-// PHASE 1 — DEPLOY THIS FILE FIRST
+// PHASE 1 - DEPLOY THIS FILE FIRST
 //
 // Same rules as the ones running today, plus the two new collections the app
 // writes: groups/{id}/invite/{token} and groups/{id}/join_requests/{uid}.
@@ -86,22 +86,26 @@ service cloud.firestore {
       allow update: if isMemberIn(resource.data) || isMemberIn(request.resource.data);
       allow delete: if isMemberIn(resource.data);
 
-      // ---------- Phase 1: invite preview and join requests ----------
-      // The invited person reads only this small document: no emails, no
-      // amounts, no expense data. Only a member writes it.
+      // ---------- Invite preview ----------
+      // The only document a non-member may read. It holds the group name, the
+      // owner's display name, the member count, the token lifetime and a used
+      // flag - nothing else. Only a member writes it.
+      // Update is not granted: the token is written once and then deleted.
       match /invite/{tokenId} {
         allow read: if isSignedIn();
-        allow create, update, delete: if isGroupMember(groupId);
+        allow create, delete: if isGroupMember(groupId);
       }
 
-      // A signed-in user asks to join with their own uid. Only a member reads
-      // the request. It is never updated: it is applied and deleted, or ignored.
+      // ---------- Join requests ----------
+      // A signed-in user asks to join with their own uid; only a member reads the
+      // request and applies it from their device. The request is never updated:
+      // it is applied and deleted, or ignored. No update rule is needed because
+      // an unlisted method is denied.
       match /join_requests/{requestId} {
         allow create: if isSignedIn()
           && request.resource.data.uid == uid()
           && request.resource.data.keys().hasAll(['groupId', 'uid', 'email', 'name', 'requestedAt']);
         allow read, delete: if isGroupMember(groupId);
-        allow update: if false;
       }
 
       // Group expense subcollection: same membership gate via the parent group.

@@ -272,7 +272,9 @@ fun SplitUpApp(
     var isSplashFinished by remember { mutableStateOf(false) }
     val inviteSignInFirst = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.invite_sign_in_first)
     val inviteExpiredText = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.invite_preview_expired)
-    val inviteTitleText = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.invite_preview_title, "")
+    // The error dialog has its own title: a dead link is not a preview, and
+    // "Join ?" (an empty group name) told the reader nothing.
+    val inviteTitleText = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.invite_expired_title)
     val inviteOkText = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.invite_preview_ok)
     val inviteOpenBlocked = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.invite_open_blocked)
     val inviteConnectionText = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.invite_needs_connection)

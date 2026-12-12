@@ -13,7 +13,12 @@
 
     <!-- Invite preview: what an invited person sees before asking to join -->
     <string name="invite_preview_title">Join %1$s?</string>
-    <string name="invite_preview_body">%1$s invited you. %2$d members are in this group.</string>
+    <string name="invite_preview_body">%1$s invited you.</string>
+    <plurals name="invite_preview_members">
+        <item quantity="one">%1$d member is in this group.</item>
+        <item quantity="other">%1$d members are in this group.</item>
+    </plurals>
+    <string name="invite_expired_title">Invite expired</string>
     <string name="invite_preview_ask">Ask to join</string>
     <string name="invite_preview_cancel">Not now</string>
     <string name="invite_preview_ok">OK</string>
@@ -35,6 +40,9 @@
     <string name="transfer_body">Choose a member with an email address. The group and its history stay.</string>
     <string name="transfer_confirm">Make owner</string>
     <string name="transfer_no_member">No other member has an email address. Delete the group instead.</string>
+    <string name="transfer_unmapped">This group was made before members had account ids. Ask each member to join again through the invite link, then try again. Or delete the group.</string>
+    <string name="transfer_not_member">That member is not in this group.</string>
+    <string name="leave_owner_unmapped">This group has members without an account id yet. Ask them to join again through the invite link, or delete the group.</string>
     <string name="transfer_done">%1$s is now the owner.</string>
     <string name="transfer_failed">Could not change the owner. Try again.</string>
     <string name="leave_owner_no_member">You own this group and no other member has an email address. Delete the group instead.</string>

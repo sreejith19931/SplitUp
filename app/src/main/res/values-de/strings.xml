@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    German text for the invite and ownership dialogs, including the two wording
+    fixes: the member count has a singular form, and a dead invite says
+    "Einladung abgelaufen" instead of "Join ?".
+
+    The app has no other German text yet, so the keys not listed here still show
+    the English default. Add a key here when its screen is translated.
+-->
+<resources>
+    <!-- The whole translatable set outside the dialogs below: Lint wants every
+         translatable key present in a translated folder. -->
+    <string name="app_name">SplitUp</string>
+    <string name="edit_group_members_title">Mitglieder</string>
+    <string name="edit_group_members_hint">Nutze „Mitglied hinzufügen“ auf der Gruppenseite, um jemanden einzuladen.</string>
+    <string name="edit_group_member_remove">%1$s entfernen</string>
+    <string name="edit_group_member_you">Du</string>
+    <string name="edit_group_member_creator">(Ersteller)</string>
+    <string name="edit_group_member_invited">(Eingeladen)</string>
+    <string name="edit_group_member_namesake_hint">Ein anderes Mitglied hat denselben Namen. Die E-Mail-Adresse unterscheidet sie.</string>
+    <string name="group_menu_transfer">Besitz übertragen</string>
+    <string name="edit_expense_paid_by">Bezahlt von</string>
+    <string name="edit_expense_paid_by_pick">Wähle, wer bezahlt hat</string>
+    <string name="edit_expense_payer_option">%1$s · %2$s</string>
+
+    <!-- Invite preview -->
+    <string name="invite_preview_title">%1$s beitreten?</string>
+    <string name="invite_preview_body">%1$s hat dich eingeladen.</string>
+    <plurals name="invite_preview_members">
+        <item quantity="one">%1$d Mitglied ist in dieser Gruppe.</item>
+        <item quantity="other">%1$d Mitglieder sind in dieser Gruppe.</item>
+    </plurals>
+    <string name="invite_expired_title">Einladung abgelaufen</string>
+    <string name="invite_preview_ask">Beitritt anfragen</string>
+    <string name="invite_preview_cancel">Nicht jetzt</string>
+    <string name="invite_preview_ok">OK</string>
+    <string name="invite_preview_expired">Diese Einladung ist abgelaufen oder wurde schon verwendet. Bitte den Besitzer um einen neuen Link.</string>
+    <string name="invite_sign_in_first">Melde dich zuerst an oder erstelle ein Konto, und öffne die Einladung dann erneut.</string>
+    <string name="invite_request_sent">Anfrage gesendet. Der Besitzer fügt dich hinzu.</string>
+    <string name="invite_request_failed">Anfrage konnte nicht gesendet werden. Versuche es erneut.</string>
+    <string name="invite_needs_connection">Eine Einladung braucht eine Verbindung. Versuche es erneut, wenn du online bist.</string>
+    <string name="invite_blocked_by_rules">Diese Version kann noch keine Einladungen teilen. Aktualisiere die App oder bitte um das Regeln-Deployment.</string>
+    <string name="invite_open_blocked">Diese Version kann Einladungslinks noch nicht öffnen. Aktualisiere die App oder bitte um das Regeln-Deployment.</string>
+    <string name="invite_join_blocked">Diese Version kann noch keinen Beitritt anfragen. Aktualisiere die App oder bitte um das Regeln-Deployment.</string>
+    <string name="invite_create_failed">Einladungslink konnte nicht erstellt werden. Versuche es erneut.</string>
+
+    <!-- Owner side: a join request and the ownership transfer -->
+    <string name="join_request_title">%1$s möchte beitreten</string>
+    <string name="join_request_add">Hinzufügen</string>
+    <string name="join_request_dismiss">Verwerfen</string>
+    <string name="transfer_title">Wer soll %1$s übernehmen?</string>
+    <string name="transfer_body">Wähle ein Mitglied mit E-Mail-Adresse. Gruppe und Verlauf bleiben erhalten.</string>
+    <string name="transfer_confirm">Zum Besitzer machen</string>
+    <string name="transfer_done">%1$s ist jetzt der Besitzer.</string>
+    <string name="transfer_failed">Der Besitzer konnte nicht geändert werden. Versuche es erneut.</string>
+    <string name="transfer_no_member">Kein anderes Mitglied hat eine E-Mail-Adresse. Lösche stattdessen die Gruppe.</string>
+    <string name="transfer_unmapped">Diese Gruppe wurde angelegt, bevor Mitglieder Konto-IDs hatten. Bitte jedes Mitglied über den Einladungslink erneut beitreten lassen und es dann erneut versuchen. Oder lösche die Gruppe.</string>
+    <string name="transfer_not_member">Dieses Mitglied ist nicht in dieser Gruppe.</string>
+    <string name="leave_owner_no_member">Du besitzt diese Gruppe und kein anderes Mitglied hat eine E-Mail-Adresse. Lösche stattdessen die Gruppe.</string>
+    <string name="leave_owner_unmapped">In dieser Gruppe fehlen noch Konto-IDs. Bitte die Mitglieder über den Einladungslink erneut beitreten lassen oder lösche die Gruppe.</string>
+</resources>

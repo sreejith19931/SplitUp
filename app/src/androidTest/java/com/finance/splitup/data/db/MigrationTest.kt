@@ -49,4 +49,55 @@ class MigrationTest {
             assertEquals("", cursor.getString(2))
         }
     }
+
+    @Test
+    fun migrate26To27KeepsGroupDataAndAddsRemovedMemberKeys() {
+        val dbName = "migration-26-27"
+        helper.createDatabase(dbName, 26).apply {
+            execSQL(
+                "INSERT INTO user_groups " +
+                    "(id, name, type, members, pendingMembers, memberUids, memberEmails, expenses, " +
+                    "createdBy, ownerEmail, updatedAt, emoji, colorHex, isArchived, requireApproval, " +
+                    "deletedExpenseIds, isDirty) VALUES " +
+                    "('g1','Trip','Trip','[\"Sreejith\"]','[]','[]','[]','[]','Sreejith','sree@x.com',1,'✈️','#3B82F6',0,1,'[]',1)"
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(dbName, 27, true, AppDatabase.MIGRATION_26_27)
+        db.query("SELECT name, ownerEmail, removedMemberKeys FROM user_groups WHERE id = 'g1'").use { cursor ->
+            assertTrue("the group row survives the upgrade", cursor.moveToFirst())
+            assertEquals("Trip", cursor.getString(0))
+            assertEquals("sree@x.com", cursor.getString(1))
+            assertEquals("[]", cursor.getString(2))
+        }
+    }
+
+    /**
+     * The whole chain from the oldest exported schema (21) to the current
+     * version. A user who skipped many releases must not crash at start.
+     */
+    @Test
+    fun fullUpgradeFrom21To27KeepsTheGroupRow() {
+        val dbName = "migration-21-27"
+        helper.createDatabase(dbName, 21).apply {
+            execSQL(
+                "INSERT INTO user_groups " +
+                    "(id, name, type, members, pendingMembers, memberUids, memberEmails, expenses, " +
+                    "createdBy, updatedAt, emoji, colorHex, isArchived, requireApproval, isDirty) VALUES " +
+                    "('g1','Trip','Trip','[\"Sreejith\"]','[]','[]','[]','[]','Sreejith',1,'✈️','#3B82F6',0,1,1)"
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(dbName, 27, true, *AppDatabase.MIGRATIONS)
+        db.query("SELECT name, createdBy, ownerEmail, removedMemberKeys FROM user_groups WHERE id = 'g1'")
+            .use { cursor ->
+                assertTrue("the group row survives the full upgrade", cursor.moveToFirst())
+                assertEquals("Trip", cursor.getString(0))
+                assertEquals("Sreejith", cursor.getString(1))
+                assertEquals("", cursor.getString(2))
+                assertEquals("[]", cursor.getString(3))
+            }
+    }
 }

@@ -59,7 +59,7 @@ fun CreateGroupScreen(
 
     LaunchedEffect(createdGroupId) {
         val id = createdGroupId ?: return@LaunchedEffect
-        viewModel.createInviteLink(id) { link -> createdInviteUrl = link }
+        viewModel.createInviteLink(id) { link, _ -> createdInviteUrl = link }
     }
 
     val context = LocalContext.current

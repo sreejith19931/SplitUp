@@ -1738,8 +1738,8 @@ object CloudSyncManager {
      * Writes the small preview document an invited person may read. It holds
      * the group name, the owner's name and the member count only.
      */
-    suspend fun createInvitePreview(preview: InvitePreview, token: String): Boolean {
-        val db = firestore ?: return false
+    suspend fun createInvitePreview(preview: InvitePreview, token: String): InviteFailure {
+        val db = firestore ?: return InviteFailure.Other
         return try {
             withTimeout(SYNC_TIMEOUT_MS) {
                 db.collection("groups").document(preview.groupId)
@@ -1756,21 +1756,21 @@ object CloudSyncManager {
                         )
                     ).await()
             }
-            true
+            InviteFailure.None
         } catch (e: Exception) {
             Log.e(TAG, "Failed to create the invite preview for ${preview.groupId}", e)
-            false
+            InviteFailures.of(e)
         }
     }
 
     /** Reads the preview. Null when the token is unknown, used or expired. */
-    suspend fun fetchInvitePreview(groupId: String, token: String, now: Long = System.currentTimeMillis()): InvitePreview? {
-        val db = firestore ?: return null
+    suspend fun fetchInvitePreview(groupId: String, token: String, now: Long = System.currentTimeMillis()): InviteOpen {
+        val db = firestore ?: return InviteOpen(null, InviteFailure.Other)
         return try {
             withTimeout(SYNC_TIMEOUT_MS) {
                 val doc = db.collection("groups").document(groupId)
                     .collection("invite").document(token).get().await()
-                if (!doc.exists()) return@withTimeout null
+                if (!doc.exists()) return@withTimeout InviteOpen(null, InviteFailure.None)
                 val preview = InvitePreview(
                     groupId = doc.getString("groupId") ?: groupId,
                     groupName = doc.getString("groupName").orEmpty(),
@@ -1780,11 +1780,12 @@ object CloudSyncManager {
                     expiresAt = doc.getLong("expiresAt") ?: 0L,
                     used = doc.getBoolean("used") ?: false
                 )
-                if (preview.isValid(now)) preview else null
+                if (preview.isValid(now)) InviteOpen(preview, InviteFailure.None)
+                else InviteOpen(null, InviteFailure.None)
             }
         } catch (e: Exception) {
             Log.w(TAG, "Invite preview $groupId/$token could not be read", e)
-            null
+            InviteOpen(null, InviteFailures.of(e))
         }
     }
 
@@ -1833,8 +1834,8 @@ object CloudSyncManager {
     }
 
     /** The invited person writes one request; the owner applies it. */
-    suspend fun requestToJoin(request: JoinRequest): Boolean {
-        val db = firestore ?: return false
+    suspend fun requestToJoin(request: JoinRequest): InviteFailure {
+        val db = firestore ?: return InviteFailure.Other
         return try {
             withTimeout(SYNC_TIMEOUT_MS) {
                 db.collection("groups").document(request.groupId)
@@ -1850,10 +1851,10 @@ object CloudSyncManager {
                         )
                     ).await()
             }
-            true
+            InviteFailure.None
         } catch (e: Exception) {
             Log.e(TAG, "Failed to send a join request for ${request.groupId}", e)
-            false
+            InviteFailures.of(e)
         }
     }
 

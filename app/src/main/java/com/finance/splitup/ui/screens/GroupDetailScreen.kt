@@ -183,10 +183,22 @@ fun GroupDetailContent(
     val joinRequestsByGroup by viewModel.joinRequests.collectAsState()
     val groupJoinRequests = joinRequestsByGroup[group.id].orEmpty()
     val inviteNeedsConnection = stringResource(com.finance.splitup.R.string.invite_needs_connection)
+    val inviteBlockedText = stringResource(com.finance.splitup.R.string.invite_blocked_by_rules)
+    val inviteCreateFailedText = stringResource(com.finance.splitup.R.string.invite_create_failed)
+
+    // A refused write is not a connection problem, so say what really happened.
+    fun inviteFailureText(failure: com.finance.splitup.data.InviteFailure): String = when (failure) {
+        com.finance.splitup.data.InviteFailure.Permission -> inviteBlockedText
+        com.finance.splitup.data.InviteFailure.Network -> inviteNeedsConnection
+        else -> inviteCreateFailedText
+    }
 
     LaunchedEffect(showQrDialog, customMemberForWhatsAppInvite) {
         if ((showQrDialog || customMemberForWhatsAppInvite != null) && inviteUrl == null) {
-            viewModel.createInviteLink(group.id) { link -> inviteUrl = link }
+            viewModel.createInviteLink(group.id) { link, failure ->
+                inviteUrl = link
+                if (link == null) UiMessage.show(inviteFailureText(failure))
+            }
         }
     }
     var selectedGroupTab by remember { mutableStateOf(initialTab) }
@@ -315,9 +327,9 @@ fun GroupDetailContent(
                                 text = { Text("Share invite link") },
                                 onClick = {
                                     showMenu = false
-                                    viewModel.createInviteLink(group.id) { link ->
+                                    viewModel.createInviteLink(group.id) { link, failure ->
                                         if (link == null) {
-                                            UiMessage.show(inviteNeedsConnection)
+                                            UiMessage.show(inviteFailureText(failure))
                                         } else {
                                             val inviteText = "Join my SplitUp group '${group.name}'! Invite link: $link"
                                             val intent = Intent(Intent.ACTION_SEND).apply {

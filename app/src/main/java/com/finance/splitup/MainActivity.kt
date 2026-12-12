@@ -274,6 +274,8 @@ fun SplitUpApp(
     val inviteExpiredText = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.invite_preview_expired)
     val inviteTitleText = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.invite_preview_title, "")
     val inviteOkText = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.invite_preview_ok)
+    val inviteOpenBlocked = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.invite_open_blocked)
+    val inviteConnectionText = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.invite_needs_connection)
 
             // Invite links: the preview opens only for a signed-in person. A
             // signed-out person is asked to sign in first, and the invite is
@@ -287,10 +289,15 @@ fun SplitUpApp(
                 val pending = pendingInvite ?: return@LaunchedEffect
                 if (authState is com.finance.splitup.viewmodel.AuthState.Authenticated) {
                     pendingInvite = null
-                    viewModel.openInvite(pending.first, pending.second) { preview ->
+                    viewModel.openInvite(pending.first, pending.second) { result ->
+                        val preview = result.preview
                         if (preview != null) {
                             invitePreview = preview
                             inviteToken = pending.second
+                        } else if (result.failure == com.finance.splitup.data.InviteFailure.Permission) {
+                            com.finance.splitup.data.UiMessage.showLong(inviteOpenBlocked)
+                        } else if (result.failure == com.finance.splitup.data.InviteFailure.Network) {
+                            com.finance.splitup.data.UiMessage.showLong(inviteConnectionText)
                         } else {
                             inviteFailed = true
                         }
@@ -438,10 +445,15 @@ fun SplitUpApp(
                 // The token is the invite. A signed-out person must sign in or
                 // sign up first; the pending invite opens after that.
                 if (authState is com.finance.splitup.viewmodel.AuthState.Authenticated) {
-                    viewModel.openInvite(groupId, token) { preview ->
+                    viewModel.openInvite(groupId, token) { result ->
+                        val preview = result.preview
                         if (preview != null) {
                             invitePreview = preview
                             inviteToken = token
+                        } else if (result.failure == com.finance.splitup.data.InviteFailure.Permission) {
+                            com.finance.splitup.data.UiMessage.showLong(inviteOpenBlocked)
+                        } else if (result.failure == com.finance.splitup.data.InviteFailure.Network) {
+                            com.finance.splitup.data.UiMessage.showLong(inviteConnectionText)
                         } else {
                             inviteFailed = true
                         }

@@ -22,6 +22,10 @@
     <string name="invite_request_sent">Request sent. The owner will add you.</string>
     <string name="invite_request_failed">Could not send the request. Try again.</string>
     <string name="invite_needs_connection">An invite needs a connection. Try again when online.</string>
+    <string name="invite_blocked_by_rules">This build cannot share invites yet. Update the app, or ask for the rules deploy.</string>
+    <string name="invite_open_blocked">This build cannot open invite links yet. Update the app, or ask for the rules deploy.</string>
+    <string name="invite_join_blocked">This build cannot ask to join yet. Update the app, or ask for the rules deploy.</string>
+    <string name="invite_create_failed">Could not create the invite link. Try again.</string>
 
     <!-- Owner side: a join request and the ownership transfer -->
     <string name="join_request_title">%1$s wants to join</string>

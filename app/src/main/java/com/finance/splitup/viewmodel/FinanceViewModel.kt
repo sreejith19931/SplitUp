@@ -2122,12 +2122,19 @@ class FinanceViewModel @JvmOverloads constructor(
     val joinRequests: StateFlow<Map<String, List<com.finance.splitup.data.JoinRequest>>> =
         _joinRequests.asStateFlow()
 
-    /** Creates a fresh single-use token and returns the link the owner shares. */
-    fun createInviteLink(groupId: String, onReady: (String?) -> Unit) {
+    /**
+     * Creates a fresh single-use token and returns the link the owner shares.
+     * The failure reason says whether the rules refused the write or the phone
+     * is offline, so the message can tell the truth.
+     */
+    fun createInviteLink(
+        groupId: String,
+        onResult: (String?, com.finance.splitup.data.InviteFailure) -> Unit
+    ) {
         val group = groups.value.find { it.id == groupId }
             ?: _groupsFallback.value.find { it.id == groupId }
         if (group == null) {
-            onReady(null)
+            onResult(null, com.finance.splitup.data.InviteFailure.Other)
             return
         }
         viewModelScope.launch {
@@ -2135,16 +2142,25 @@ class FinanceViewModel @JvmOverloads constructor(
             val preview = com.finance.splitup.data.GroupInvites.previewOf(
                 group, token, System.currentTimeMillis(), currentUserName
             )
-            val written = com.finance.splitup.data.CloudSyncManager.createInvitePreview(preview, token)
-            onReady(
-                if (written) com.finance.splitup.data.GroupInvites.link(groupId, token)
-                else null
+            val failure = com.finance.splitup.data.CloudSyncManager.createInvitePreview(preview, token)
+            onResult(
+                if (failure == com.finance.splitup.data.InviteFailure.None) {
+                    com.finance.splitup.data.GroupInvites.link(groupId, token)
+                } else null,
+                failure
             )
         }
     }
 
-    /** Reads the preview for a signed-in person. Null means expired, used or unknown. */
-    fun openInvite(groupId: String, token: String, onResult: (com.finance.splitup.data.InvitePreview?) -> Unit) {
+    /**
+     * Reads the preview for a signed-in person. A null preview with
+     * InviteFailure.None means the token is unknown, used or past its 7 days.
+     */
+    fun openInvite(
+        groupId: String,
+        token: String,
+        onResult: (com.finance.splitup.data.InviteOpen) -> Unit
+    ) {
         viewModelScope.launch {
             onResult(com.finance.splitup.data.CloudSyncManager.fetchInvitePreview(groupId, token))
         }
@@ -2170,13 +2186,16 @@ class FinanceViewModel @JvmOverloads constructor(
                 requestedAt = System.currentTimeMillis(),
                 token = token
             )
-            val sent = com.finance.splitup.data.CloudSyncManager.requestToJoin(request)
+            val failure = com.finance.splitup.data.CloudSyncManager.requestToJoin(request)
+            val message = when (failure) {
+                com.finance.splitup.data.InviteFailure.None -> com.finance.splitup.R.string.invite_request_sent
+                com.finance.splitup.data.InviteFailure.Permission -> com.finance.splitup.R.string.invite_join_blocked
+                com.finance.splitup.data.InviteFailure.Network -> com.finance.splitup.R.string.invite_needs_connection
+                else -> com.finance.splitup.R.string.invite_request_failed
+            }
             onDone(
-                sent,
-                getApplication<Application>().getString(
-                    if (sent) com.finance.splitup.R.string.invite_request_sent
-                    else com.finance.splitup.R.string.invite_request_failed
-                )
+                failure == com.finance.splitup.data.InviteFailure.None,
+                getApplication<Application>().getString(message)
             )
         }
     }

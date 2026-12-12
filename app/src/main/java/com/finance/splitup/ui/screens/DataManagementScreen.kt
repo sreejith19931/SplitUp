@@ -632,6 +632,14 @@ fun DataManagementScreen(
                 Button(
                     onClick = {
                         scope.launch {
+                            // Every group this account owns is transferred or
+                            // deleted first. A group that cannot be handled
+                            // stops the delete and names itself.
+                            val blocked = viewModel.prepareAccountDeletion()
+                            if (blocked.isNotEmpty()) {
+                                UiMessage.showLong(blocked.joinToString("\n"))
+                                return@launch
+                            }
                             authViewModel.deleteAccount(
                                 onSuccess = {
                                     scope.launch {

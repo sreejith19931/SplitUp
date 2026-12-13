@@ -103,7 +103,7 @@ object UpdateChecker {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
             context.startActivity(intent)
         } catch (e: Exception) {
-            UiMessage.show("Could not open browser")
+            UiMessage.show(context.getString(com.finance.splitup.R.string.service_could_not_open_browser))
         }
     }
 }

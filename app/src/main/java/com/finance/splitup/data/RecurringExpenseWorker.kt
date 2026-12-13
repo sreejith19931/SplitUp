@@ -70,7 +70,10 @@ class RecurringExpenseWorker(
                                     amount = cursor.amount,
                                     category = cursor.category,
                                     date = cursor.nextDueDate,
-                                    description = "Automated Recurring Expense (${cursor.frequency})",
+                                    description = applicationContext.getString(
+                                        com.finance.splitup.R.string.service_recurring_auto_description,
+                                        cursor.frequency
+                                    ),
                                     paidBy = "You",
                                     currency = cursor.currency,
                                     paymentMethod = "Auto Debit",
@@ -154,19 +157,36 @@ class RecurringExpenseWorker(
                 flags
             )
 
-            val firstDate = loggedDates.firstOrNull() ?: ""
+            val firstDate = loggedDates.firstOrNull()?.let {
+                com.finance.splitup.data.DateUtils.formatDisplayDate(it)
+            } ?: ""
             val summary = if (cycles == 1) {
-                if (isItemIncome) "Auto-logged income '${item.title}' (${item.currency} ${item.amount}) for $firstDate."
-                else "Auto-logged '${item.title}' (${item.currency} ${item.amount}) for due date $firstDate."
+                if (isItemIncome) applicationContext.getString(
+                    com.finance.splitup.R.string.service_recurring_summary_income,
+                    item.title, item.currency, com.finance.splitup.data.LocaleFormats.fixed2(item.amount), firstDate
+                ) else applicationContext.getString(
+                    com.finance.splitup.R.string.service_recurring_summary_expense,
+                    item.title, item.currency, com.finance.splitup.data.LocaleFormats.fixed2(item.amount), firstDate
+                )
             } else {
-                val shown = loggedDates.take(3).joinToString(", ") + if (loggedDates.size > 3) " …" else ""
-                "Auto-logged $cycles missed cycles of '${item.title}' (${item.currency} ${item.amount}) for $shown."
+                val shown = loggedDates.take(3).joinToString(", ") +
+                    if (loggedDates.size > 3) " …" else ""
+                applicationContext.getString(
+                    com.finance.splitup.R.string.service_recurring_summary_missed,
+                    cycles, item.title, item.currency,
+                    com.finance.splitup.data.LocaleFormats.fixed2(item.amount), shown
+                )
             }
 
             val builder = androidx.core.app.NotificationCompat.Builder(applicationContext, "splitup_recurring_bills")
                 .setSmallIcon(com.finance.splitup.R.mipmap.ic_launcher_round)
                 .setLargeIcon(android.graphics.BitmapFactory.decodeResource(applicationContext.resources, com.finance.splitup.R.mipmap.ic_launcher_round))
-                .setContentTitle(if (isItemIncome) "Recurring Income Received 💰" else "Recurring Expense Logged 🔄")
+                .setContentTitle(
+                    applicationContext.getString(
+                        if (isItemIncome) com.finance.splitup.R.string.service_recurring_title_income
+                        else com.finance.splitup.R.string.service_recurring_title_expense
+                    )
+                )
                 .setContentText(summary)
                 .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(summary))
                 .setAutoCancel(true)
@@ -203,15 +223,30 @@ class RecurringExpenseWorker(
                 val daysUntil = ChronoUnit.DAYS.between(today, dueDate)
                 val isItemIncome = item.isIncome || item.category == ExpenseCategories.INCOME
 
+                // Every date and amount on the card goes through the shared formatters.
+                val dueShown = com.finance.splitup.data.DateUtils.formatDisplayDate(item.nextDueDate)
+                val amountShown = com.finance.splitup.data.LocaleFormats.fixed2(item.amount)
                 val message = when {
                     // Overdue and not auto-logged (auto-logged items are handled above)
-                    daysUntil < 0 && !item.autoAdd -> "'${item.title}' was due on ${item.nextDueDate} — remember to log it."
-                    daysUntil == 0L && !item.autoAdd -> "'${item.title}' is due today."
+                    daysUntil < 0 && !item.autoAdd -> applicationContext.getString(
+                        com.finance.splitup.R.string.service_reminder_overdue, item.title, dueShown
+                    )
+                    daysUntil == 0L && !item.autoAdd -> applicationContext.getString(
+                        com.finance.splitup.R.string.service_reminder_due_today, item.title
+                    )
                     daysUntil in 1..2 -> if (item.autoAdd) {
-                        if (isItemIncome) "'${item.title}' (${item.currency} ${item.amount}) will be auto-logged in $daysUntil day(s)."
-                        else "'${item.title}' (${item.currency} ${item.amount}) auto-debits in $daysUntil day(s)."
+                        if (isItemIncome) applicationContext.getString(
+                            com.finance.splitup.R.string.service_reminder_auto_income,
+                            item.title, item.currency, amountShown, daysUntil.toInt()
+                        ) else applicationContext.getString(
+                            com.finance.splitup.R.string.service_reminder_auto_expense,
+                            item.title, item.currency, amountShown, daysUntil.toInt()
+                        )
                     } else {
-                        "'${item.title}' (${item.currency} ${item.amount}) is due in $daysUntil day(s)."
+                        applicationContext.getString(
+                            com.finance.splitup.R.string.service_reminder_due_in,
+                            item.title, item.currency, amountShown, daysUntil.toInt()
+                        )
                     }
                     else -> null
                 } ?: continue
@@ -219,7 +254,10 @@ class RecurringExpenseWorker(
                 // Dedup: skip if we already reminded about this item today
                 if (prefs.getString("last_reminded_${item.id}", null) == todayStr) continue
                 showReminderNotification(
-                    title = if (isItemIncome) "Upcoming Income 💰" else "Upcoming Bill ⏰",
+                    title = applicationContext.getString(
+                        if (isItemIncome) com.finance.splitup.R.string.service_reminder_title_income
+                        else com.finance.splitup.R.string.service_reminder_title_bill
+                    ),
                     message = message
                 )
                 // Mark reminded only AFTER the notification was actually posted,

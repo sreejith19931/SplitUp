@@ -102,8 +102,13 @@ class ApprovalActionWorker(
                             System.currentTimeMillis().toInt(),
                             NotificationCompat.Builder(applicationContext, SplitUpMessagingService.CHANNEL_GROUP_APPROVALS)
                                 .setSmallIcon(com.finance.splitup.R.mipmap.ic_launcher_round)
-                                .setContentTitle("Request could not be applied")
-                                .setContentText("${req.requestedBy}'s ${req.requestType} request in '${req.groupName}' was marked for review in the app.")
+                                .setContentTitle(applicationContext.getString(com.finance.splitup.R.string.service_approval_failed_title))
+                                .setContentText(
+                                    applicationContext.getString(
+                                        com.finance.splitup.R.string.service_approval_failed_body,
+                                        req.requestedBy, req.requestType, req.groupName
+                                    )
+                                )
                                 .setAutoCancel(true)
                                 .setContentIntent(clickPendingIntent)
                                 .build()
@@ -119,8 +124,13 @@ class ApprovalActionWorker(
                         NotificationCompat.Builder(applicationContext, SplitUpMessagingService.CHANNEL_GROUP_APPROVALS)
                             .setSmallIcon(com.finance.splitup.R.mipmap.ic_launcher_round)
                             .setLargeIcon(android.graphics.BitmapFactory.decodeResource(applicationContext.resources, com.finance.splitup.R.mipmap.ic_launcher_round))
-                            .setContentTitle("Request Approved!")
-                            .setContentText("Approved ${req.requestedBy}'s request in '${req.groupName}'")
+                            .setContentTitle(applicationContext.getString(com.finance.splitup.R.string.service_approval_approved_title))
+                            .setContentText(
+                                applicationContext.getString(
+                                    com.finance.splitup.R.string.service_approval_approved_body,
+                                    req.requestedBy, req.groupName
+                                )
+                            )
                             .setAutoCancel(true)
                             .setContentIntent(clickPendingIntent)
                             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -136,8 +146,13 @@ class ApprovalActionWorker(
                         NotificationCompat.Builder(applicationContext, SplitUpMessagingService.CHANNEL_GROUP_APPROVALS)
                             .setSmallIcon(com.finance.splitup.R.mipmap.ic_launcher_round)
                             .setLargeIcon(android.graphics.BitmapFactory.decodeResource(applicationContext.resources, com.finance.splitup.R.mipmap.ic_launcher_round))
-                            .setContentTitle("Request Declined")
-                            .setContentText("Declined ${req.requestedBy}'s request in '${req.groupName}'")
+                            .setContentTitle(applicationContext.getString(com.finance.splitup.R.string.service_approval_declined_title))
+                            .setContentText(
+                                applicationContext.getString(
+                                    com.finance.splitup.R.string.service_approval_declined_body,
+                                    req.requestedBy, req.groupName
+                                )
+                            )
                             .setAutoCancel(true)
                             .setContentIntent(clickPendingIntent)
                             .setPriority(NotificationCompat.PRIORITY_HIGH)

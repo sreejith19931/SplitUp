@@ -41,7 +41,13 @@ object PaymentDeepLinkHelper {
                 context.startActivity(web)
                 true
             } catch (e: Exception) {
-                UiMessage.show("Could not launch $appName: ${e.localizedMessage}")
+                UiMessage.show(
+                    context.getString(
+                        com.finance.splitup.R.string.service_could_not_launch,
+                        appName,
+                        e.localizedMessage ?: ""
+                    )
+                )
                 false
             }
         }
@@ -53,25 +59,33 @@ object PaymentDeepLinkHelper {
         payeeName: String,
         amount: Double,
         currency: String = "INR",
-        note: String = "SplitUp Settlement"
+        note: String? = null
     ): Boolean {
+        val noteText = note ?: context.getString(com.finance.splitup.R.string.service_settlement_note)
         val cleanVpa = vpa.trim()
         if (cleanVpa.isBlank()) {
-            val displayName = payeeName.ifBlank { "Recipient" }
-            UiMessage.showLong("$displayName has not set up a UPI VPA.")
+            val displayName = payeeName.ifBlank { context.getString(com.finance.splitup.R.string.service_recipient) }
+            UiMessage.showLong(
+                context.getString(com.finance.splitup.R.string.service_no_upi_vpa, displayName)
+            )
             return false
         }
         return try {
             val formattedAmount = String.format(Locale.US, "%.2f", amount)
             val currStr = if (currency.contains("INR") || currency.contains("₹")) "INR" else "EUR"
-            val uri = Uri.parse("upi://pay?pa=$cleanVpa&pn=${Uri.encode(payeeName)}&am=$formattedAmount&cu=$currStr&tn=${Uri.encode(note)}")
+            val uri = Uri.parse("upi://pay?pa=$cleanVpa&pn=${Uri.encode(payeeName)}&am=$formattedAmount&cu=$currStr&tn=${Uri.encode(noteText)}")
             val intent = Intent(Intent.ACTION_VIEW, uri)
-            val chooser = Intent.createChooser(intent, "Pay via UPI App")
+            val chooser = Intent.createChooser(
+                intent,
+                context.getString(com.finance.splitup.R.string.service_upi_chooser)
+            )
             com.finance.splitup.MainActivity.isExternalActionInProgress = true
             context.startActivity(chooser)
             true
         } catch (e: Exception) {
-            UiMessage.show("No UPI payment app found: ${e.localizedMessage}")
+            UiMessage.show(
+                context.getString(com.finance.splitup.R.string.service_no_upi_app, e.localizedMessage ?: "")
+            )
             false
         }
     }
@@ -85,8 +99,10 @@ object PaymentDeepLinkHelper {
     ): Boolean {
         val cleanHandle = paypalHandle.trim().removePrefix("@")
         if (cleanHandle.isBlank()) {
-            val displayName = payeeName.ifBlank { "Recipient" }
-            UiMessage.showLong("$displayName hasn't added a PayPal username — opening PayPal to send it manually.")
+            val displayName = payeeName.ifBlank { context.getString(com.finance.splitup.R.string.service_recipient) }
+            UiMessage.showLong(
+                context.getString(com.finance.splitup.R.string.service_no_paypal_handle, displayName)
+            )
             return launchAppToPaymentPage(context, "com.paypal.android.p2pmobile", "https://www.paypal.com/", "PayPal")
         }
         return try {
@@ -103,7 +119,9 @@ object PaymentDeepLinkHelper {
             context.startActivity(intent)
             true
         } catch (e: Exception) {
-            UiMessage.show("Could not launch PayPal: ${e.localizedMessage}")
+            UiMessage.show(
+                context.getString(com.finance.splitup.R.string.service_could_not_launch_paypal, e.localizedMessage ?: "")
+            )
             false
         }
     }
@@ -117,8 +135,10 @@ object PaymentDeepLinkHelper {
     ): Boolean {
         val cleanHandle = venmoHandle.trim().removePrefix("@")
         if (cleanHandle.isBlank()) {
-            val displayName = payeeName.ifBlank { "Recipient" }
-            UiMessage.showLong("$displayName hasn't added a Venmo username — opening Venmo to send it manually.")
+            val displayName = payeeName.ifBlank { context.getString(com.finance.splitup.R.string.service_recipient) }
+            UiMessage.showLong(
+                context.getString(com.finance.splitup.R.string.service_no_venmo_handle, displayName)
+            )
             return launchAppToPaymentPage(context, "com.venmo", "https://venmo.com/", "Venmo")
         }
         return try {
@@ -129,7 +149,9 @@ object PaymentDeepLinkHelper {
             context.startActivity(intent)
             true
         } catch (e: Exception) {
-            UiMessage.show("Could not launch Venmo: ${e.localizedMessage}")
+            UiMessage.show(
+                context.getString(com.finance.splitup.R.string.service_could_not_launch_venmo, e.localizedMessage ?: "")
+            )
             false
         }
     }
@@ -141,8 +163,10 @@ object PaymentDeepLinkHelper {
     ): Boolean {
         val cleanTag = revolutTag.trim().removePrefix("@")
         if (cleanTag.isBlank()) {
-            val displayName = payeeName.ifBlank { "Recipient" }
-            UiMessage.showLong("$displayName hasn't added a Revolut tag — opening Revolut to send it manually.")
+            val displayName = payeeName.ifBlank { context.getString(com.finance.splitup.R.string.service_recipient) }
+            UiMessage.showLong(
+                context.getString(com.finance.splitup.R.string.service_no_revolut_tag, displayName)
+            )
             return launchAppToPaymentPage(context, "com.revolut.revolut", "https://revolut.com/", "Revolut")
         }
         return try {
@@ -152,7 +176,9 @@ object PaymentDeepLinkHelper {
             context.startActivity(intent)
             true
         } catch (e: Exception) {
-            UiMessage.show("Could not launch Revolut: ${e.localizedMessage}")
+            UiMessage.show(
+                context.getString(com.finance.splitup.R.string.service_could_not_launch_revolut, e.localizedMessage ?: "")
+            )
             false
         }
     }

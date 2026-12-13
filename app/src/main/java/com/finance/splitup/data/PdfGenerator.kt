@@ -6,13 +6,14 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
+import com.finance.splitup.R
 import com.finance.splitup.domain.CalculateGroupSettlementsUseCase
 import java.io.File
 import java.io.FileOutputStream
-import java.util.Locale
+import java.time.LocalDate
 
 object PdfGenerator {
-    
+
     fun generateFullAppSummaryPdf(
         context: Context,
         expenses: List<Expense>,
@@ -30,6 +31,22 @@ object PdfGenerator {
             val altRowBg = Color.rgb(248, 250, 252)
             val borderGray = Color.rgb(226, 232, 240)
 
+            // The text of the report comes from resources, so a German phone
+            // prints a German PDF.
+            val titleText = context.getString(R.string.pdf_full_title)
+            val generatedText = context.getString(
+                R.string.pdf_generated_on,
+                LocaleFormats.mediumDate(LocalDate.now())
+            )
+            val expensesHeading = context.getString(R.string.pdf_section_expenses, expenses.size)
+            val investmentsHeading = context.getString(R.string.pdf_section_investments, investments.size)
+            val settlementsHeading = context.getString(R.string.pdf_section_settlements)
+            val groupHeadingFormat = context.getString(R.string.pdf_group_heading)
+            val paidByFormat = context.getString(R.string.pdf_paid_by)
+            val groupLineFormat = context.getString(R.string.pdf_group_line)
+            val allSettledText = context.getString(R.string.pdf_all_settled)
+            val paymentFormat = context.getString(R.string.pdf_payment_people)
+
             fun drawHeader(cv: Canvas) {
                 val bannerPaint = Paint().apply { color = primaryNavy }
                 cv.drawRect(0f, 0f, 595f, 75f, bannerPaint)
@@ -39,13 +56,13 @@ object PdfGenerator {
                     textSize = 20f
                     isFakeBoldText = true
                 }
-                cv.drawText("SPLITUP FULL APP SUMMARY REPORT", 40f, 45f, titlePaint)
+                cv.drawText(titleText, 40f, 45f, titlePaint)
 
                 val subtitlePaint = Paint().apply {
                     color = Color.rgb(226, 232, 240)
                     textSize = 10f
                 }
-                cv.drawText("Generated on ${java.time.LocalDate.now()} • Comprehensive Export", 40f, 62f, subtitlePaint)
+                cv.drawText(generatedText, 40f, 62f, subtitlePaint)
             }
 
             drawHeader(canvas)
@@ -57,7 +74,7 @@ object PdfGenerator {
                 isFakeBoldText = true
             }
 
-            canvas.drawText("1. PERSONAL EXPENSES (${expenses.size})", 40f, y, sectionPaint)
+            canvas.drawText(expensesHeading, 40f, y, sectionPaint)
             y += 20f
 
             val bodyPaint = Paint().apply {
@@ -89,7 +106,7 @@ object PdfGenerator {
                 canvas.drawText(exp.category.take(18), 220f, y + 15f, bodyPaint)
                 canvas.drawText(DateUtils.formatDisplayDate(exp.date, exp.updatedAt).take(12), 350f, y + 15f, bodyPaint)
                 val sym = Currencies.getSymbol(exp.currency)
-                canvas.drawText("$sym${String.format(Locale.US, "%.2f", exp.amount)}", 470f, y + 15f, bodyPaint)
+                canvas.drawText("$sym${LocaleFormats.fixed2(exp.amount)}", 470f, y + 15f, bodyPaint)
                 y += 22f
             }
 
@@ -104,7 +121,7 @@ object PdfGenerator {
                     drawHeader(canvas)
                     y = 100f
                 }
-                canvas.drawText("2. INVESTMENT PORTFOLIO (${investments.size})", 40f, y, sectionPaint)
+                canvas.drawText(investmentsHeading, 40f, y, sectionPaint)
                 y += 20f
 
                 for ((index, inv) in investments.withIndex()) {
@@ -126,7 +143,7 @@ object PdfGenerator {
                     canvas.drawText(catText.take(22), 220f, y + 15f, bodyPaint)
                     canvas.drawText(DateUtils.formatDisplayDate(inv.date, inv.updatedAt).take(12), 350f, y + 15f, bodyPaint)
                     val sym = Currencies.getSymbol(inv.currency)
-                    canvas.drawText("$sym${String.format(Locale.US, "%.2f", inv.amount)}", 470f, y + 15f, bodyPaint)
+                    canvas.drawText("$sym${LocaleFormats.fixed2(inv.amount)}", 470f, y + 15f, bodyPaint)
                     y += 22f
                 }
             }
@@ -142,7 +159,12 @@ object PdfGenerator {
                     drawHeader(canvas)
                     y = 100f
                 }
-                canvas.drawText("GROUP: ${group.name} (${group.type}, ${group.members.size} members)", 40f, y, sectionPaint)
+                canvas.drawText(
+                    String.format(groupHeadingFormat, group.name, group.type, group.members.size),
+                    40f,
+                    y,
+                    sectionPaint
+                )
                 y += 18f
 
                 for (ge in group.expenses) {
@@ -157,10 +179,10 @@ object PdfGenerator {
                     }
                     canvas.drawRect(40f, y, 555f, y + 20f, borderPaint)
                     canvas.drawText(ge.title.take(22), 50f, y + 14f, bodyPaint)
-                    canvas.drawText("Paid by: ${ge.paidBy}", 220f, y + 14f, bodyPaint)
+                    canvas.drawText(String.format(paidByFormat, ge.paidBy), 220f, y + 14f, bodyPaint)
                     canvas.drawText(DateUtils.formatDisplayDate(ge.date).take(10), 370f, y + 14f, bodyPaint)
                     val gsym = Currencies.getSymbol(ge.currency)
-                    canvas.drawText("$gsym${String.format(Locale.US, "%.2f", ge.amount)}", 470f, y + 14f, bodyPaint)
+                    canvas.drawText("$gsym${LocaleFormats.fixed2(ge.amount)}", 470f, y + 14f, bodyPaint)
                     y += 20f
                 }
                 y += 15f
@@ -176,7 +198,7 @@ object PdfGenerator {
                 drawHeader(canvas)
                 y = 100f
             }
-            canvas.drawText("SETTLEMENT SUGGESTIONS (WHO OWES WHOM)", 40f, y, sectionPaint)
+            canvas.drawText(settlementsHeading, 40f, y, sectionPaint)
             y += 20f
 
             for (group in groups) {
@@ -195,10 +217,10 @@ object PdfGenerator {
                     y = 100f
                 }
 
-                canvas.drawText("Group: ${group.name}", 50f, y, bodyPaint)
+                canvas.drawText(String.format(groupLineFormat, group.name), 50f, y, bodyPaint)
                 y += 16f
                 if (debtors.isEmpty() || creditors.isEmpty()) {
-                    canvas.drawText("All members are settled up.", 70f, y, bodyPaint)
+                    canvas.drawText(allSettledText, 70f, y, bodyPaint)
                     y += 18f
                 } else {
                     for ((debtor, dVal) in debtors) {
@@ -214,7 +236,8 @@ object PdfGenerator {
                                     drawHeader(canvas)
                                     y = 100f
                                 }
-                                canvas.drawText("• $debtor pays $creditor : €${String.format(Locale.US, "%.2f", settleAmt)}", 70f, y, bodyPaint)
+                                val money = "€${LocaleFormats.fixed2(settleAmt)}"
+                                canvas.drawText(String.format(paymentFormat, debtor, creditor, money), 70f, y, bodyPaint)
                                 y += 18f
                             }
                         }
@@ -254,6 +277,28 @@ object PdfGenerator {
             val altRowBg = Color.rgb(248, 250, 252)
             val borderGray = Color.rgb(226, 232, 240)
 
+            // Every label comes from resources, so a German phone prints a
+            // German statement.
+            val statementTitle = context.getString(R.string.pdf_statement_title, group.name.uppercase())
+            val statementMeta = context.getString(
+                R.string.pdf_statement_meta,
+                group.type,
+                group.members.joinToString(", ")
+            )
+            val expensesHeading = context.getString(R.string.pdf_statement_expenses, group.expenses.size)
+            val colExpense = context.getString(R.string.pdf_col_expense)
+            val colPaidBy = context.getString(R.string.pdf_col_paid_by)
+            val colDate = context.getString(R.string.pdf_col_date)
+            val colAmount = context.getString(R.string.pdf_col_amount)
+            val balancesHeading = context.getString(R.string.pdf_statement_balances)
+            val instructionsHeading = context.getString(R.string.pdf_statement_instructions)
+            val allSettled = context.getString(R.string.pdf_all_settled_exclaim)
+            val owedFormat = context.getString(R.string.pdf_owed)
+            val owesFormat = context.getString(R.string.pdf_owes)
+            val settledUp = context.getString(R.string.pdf_settled_up)
+            val memberLineFormat = context.getString(R.string.pdf_member_line)
+            val paymentFormat = context.getString(R.string.pdf_payment_people)
+
             fun drawHeader(cv: Canvas) {
                 val bannerPaint = Paint().apply { color = primaryNavy }
                 cv.drawRect(0f, 0f, 595f, 75f, bannerPaint)
@@ -263,13 +308,13 @@ object PdfGenerator {
                     textSize = 18f
                     isFakeBoldText = true
                 }
-                cv.drawText("GROUP STATEMENT: ${group.name.uppercase()}", 40f, 45f, titlePaint)
+                cv.drawText(statementTitle, 40f, 45f, titlePaint)
 
                 val subtitlePaint = Paint().apply {
                     color = Color.rgb(226, 232, 240)
                     textSize = 10f
                 }
-                cv.drawText("Type: ${group.type} • Members: ${group.members.joinToString(", ")}", 40f, 62f, subtitlePaint)
+                cv.drawText(statementMeta, 40f, 62f, subtitlePaint)
             }
 
             drawHeader(canvas)
@@ -292,7 +337,7 @@ object PdfGenerator {
             val altBgPaint = Paint().apply { color = altRowBg }
 
             // 1. Group Expenses List
-            canvas.drawText("1. GROUP EXPENSES (${group.expenses.size})", 40f, y, sectionPaint)
+            canvas.drawText(expensesHeading, 40f, y, sectionPaint)
             y += 20f
 
             val headerRectPaint = Paint().apply { color = headerBg }
@@ -304,10 +349,10 @@ object PdfGenerator {
                 textSize = 10f
                 isFakeBoldText = true
             }
-            canvas.drawText("EXPENSE", 50f, y + 16f, headerTextPaint)
-            canvas.drawText("PAID BY", 230f, y + 16f, headerTextPaint)
-            canvas.drawText("DATE", 360f, y + 16f, headerTextPaint)
-            canvas.drawText("AMOUNT", 480f, y + 16f, headerTextPaint)
+            canvas.drawText(colExpense, 50f, y + 16f, headerTextPaint)
+            canvas.drawText(colPaidBy, 230f, y + 16f, headerTextPaint)
+            canvas.drawText(colDate, 360f, y + 16f, headerTextPaint)
+            canvas.drawText(colAmount, 480f, y + 16f, headerTextPaint)
             y += 24f
 
             var totalExp = 0.0
@@ -329,7 +374,7 @@ object PdfGenerator {
                 canvas.drawText(ge.paidBy.take(16), 230f, y + 15f, bodyPaint)
                 canvas.drawText(DateUtils.formatDisplayDate(ge.date).take(12), 360f, y + 15f, bodyPaint)
                 val sym = Currencies.getSymbol(ge.currency)
-                canvas.drawText("$sym${String.format(Locale.US, "%.2f", ge.amount)}", 480f, y + 15f, bodyPaint)
+                canvas.drawText("$sym${LocaleFormats.fixed2(ge.amount)}", 480f, y + 15f, bodyPaint)
                 totalExp += ge.amount
                 y += 22f
             }
@@ -347,7 +392,7 @@ object PdfGenerator {
             }
 
             // 2. Member Balances Section
-            canvas.drawText("2. MEMBER NET BALANCES", 40f, y, sectionPaint)
+            canvas.drawText(balancesHeading, 40f, y, sectionPaint)
             y += 20f
 
             for ((member, balance) in netBalances) {
@@ -360,8 +405,14 @@ object PdfGenerator {
                     drawHeader(canvas)
                     y = 100f
                 }
-                val balStr = if (balance > 0.01) "Owed €${String.format(Locale.US, "%.2f", balance)}" else if (balance < -0.01) "Owes €${String.format(Locale.US, "%.2f", -balance)}" else "Settled up"
-                canvas.drawText("• $member : $balStr", 50f, y, bodyPaint)
+                val balStr = if (balance > 0.01) {
+                    String.format(owedFormat, "€${LocaleFormats.fixed2(balance)}")
+                } else if (balance < -0.01) {
+                    String.format(owesFormat, "€${LocaleFormats.fixed2(-balance)}")
+                } else {
+                    settledUp
+                }
+                canvas.drawText(String.format(memberLineFormat, member, balStr), 50f, y, bodyPaint)
                 y += 18f
             }
 
@@ -377,11 +428,11 @@ object PdfGenerator {
                 y = 100f
             }
 
-            canvas.drawText("3. SETTLEMENT INSTRUCTIONS (MINIMIZED PAYMENTS)", 40f, y, sectionPaint)
+            canvas.drawText(instructionsHeading, 40f, y, sectionPaint)
             y += 20f
 
             if (settlements.isEmpty()) {
-                canvas.drawText("All group members are fully settled up!", 50f, y, bodyPaint)
+                canvas.drawText(allSettled, 50f, y, bodyPaint)
             } else {
                 for (s in settlements) {
                     if (y > 730f) {
@@ -393,7 +444,8 @@ object PdfGenerator {
                         drawHeader(canvas)
                         y = 100f
                     }
-                    canvas.drawText("• ${s.from} pays ${s.to} : €${String.format(Locale.US, "%.2f", s.amount)}", 50f, y, bodyPaint)
+                    val money = "€${LocaleFormats.fixed2(s.amount)}"
+                    canvas.drawText(String.format(paymentFormat, s.from, s.to, money), 50f, y, bodyPaint)
                     y += 18f
                 }
             }
@@ -411,7 +463,7 @@ object PdfGenerator {
         }
     }
 
-    
+
     /** Delegates to the canonical settlement use case — the previous private
      *  re-implementation drifted from it (no self-canonicalization of "You"/
      *  emails, naive per-member CUSTOM share conversion), so exported PDFs

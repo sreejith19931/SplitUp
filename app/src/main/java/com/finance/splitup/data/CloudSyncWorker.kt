@@ -75,14 +75,24 @@ class CloudSyncWorker(
 
                     val latest = trulyNewRemoteExpenses.maxByOrNull { it.updatedAt }
                     val titleText = if (trulyNewRemoteExpenses.size == 1 && latest != null) {
-                        "New Expense: ${latest.title} 💸"
+                        applicationContext.getString(
+                            com.finance.splitup.R.string.service_sync_new_expense_title, latest.title
+                        )
                     } else {
-                        "New Updates (${trulyNewRemoteExpenses.size}) in SplitUp 💸"
+                        applicationContext.getString(
+                            com.finance.splitup.R.string.service_sync_new_updates_title,
+                            trulyNewRemoteExpenses.size
+                        )
                     }
                     val bodyText = if (trulyNewRemoteExpenses.size == 1 && latest != null) {
-                        "${latest.currency} ${latest.amount} added (${latest.paidBy})"
+                        applicationContext.getString(
+                            com.finance.splitup.R.string.service_sync_new_expense_body,
+                            latest.currency,
+                            com.finance.splitup.data.LocaleFormats.fixed2(latest.amount),
+                            latest.paidBy
+                        )
                     } else {
-                        "New expenses or updates were synced from group members."
+                        applicationContext.getString(com.finance.splitup.R.string.service_sync_updates_body)
                     }
 
                     val builder = androidx.core.app.NotificationCompat.Builder(applicationContext, "splitup_cloud_sync_notifications")

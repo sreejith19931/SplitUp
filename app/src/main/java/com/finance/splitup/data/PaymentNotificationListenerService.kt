@@ -133,7 +133,9 @@ class PaymentNotificationListenerService : NotificationListenerService() {
                 .replace(Regex("(?i)payment (?:to|at|from)|spent at|debited for|paid to|paid|charged at|received from|abbuchung(?: an| ueber| über)?|kartenzahlung(?: bei| ueber| über)?|lastschrift(?: an)?|ueberweisung(?: an)?|überweisung(?: an)?|danke fuer ihren einkauf bei|danke für ihren einkauf bei"), "")
                 .trim()
 
-            return tidy(cleaned) ?: "Detected Transaction"
+            // Blank when nothing usable was found: the notification shows a
+            // translated fallback, which a companion object cannot read.
+            return tidy(cleaned).orEmpty()
         }
 
         fun parseCurrencyFromSymbolOrCode(raw: String, defaultCurrency: String = Currencies.EUR): String {
@@ -366,19 +368,28 @@ class PaymentNotificationListenerService : NotificationListenerService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val typeText = if (isIncome) "Income" else "Expense"
-        val formattedAmount = String.format(Locale.getDefault(), "%.2f", amount)
+        val typeText = context.getString(
+            if (isIncome) com.finance.splitup.R.string.service_type_income
+            else com.finance.splitup.R.string.service_type_expense
+        )
         val symbol = Currencies.getSymbol(currency)
-        val formattedPrice = "$symbol$formattedAmount"
+        val formattedPrice = "$symbol${com.finance.splitup.data.LocaleFormats.fixed2(amount)}"
+        val shownMerchant = merchantTitle.ifBlank {
+            context.getString(com.finance.splitup.R.string.service_detected_transaction)
+        }
 
         // Group all detections so MIUI/Android collapse them into one entry;
         // the summary below is the tappable one for the collapsed group.
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(com.finance.splitup.R.mipmap.ic_launcher_round)
             .setLargeIcon(android.graphics.BitmapFactory.decodeResource(context.resources, com.finance.splitup.R.mipmap.ic_launcher_round))
-            .setContentTitle("Payment Detected: $merchantTitle")
-            .setContentText("Detected $typeText of $formattedPrice. Tap to review and add to SplitUp.")
-            .setStyle(NotificationCompat.BigTextStyle().bigText("Detected $typeText of $formattedPrice ($merchantTitle). Tap to review and pre-fill into SplitUp."))
+            .setContentTitle(context.getString(com.finance.splitup.R.string.service_detected_title, shownMerchant))
+            .setContentText(context.getString(com.finance.splitup.R.string.service_detected_body, typeText, formattedPrice))
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    context.getString(com.finance.splitup.R.string.service_detected_big, typeText, formattedPrice, shownMerchant)
+                )
+            )
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
@@ -391,7 +402,11 @@ class PaymentNotificationListenerService : NotificationListenerService() {
 
         // A tappable group summary: tapping the collapsed group in the
         // notification panel opens the review screen with all detections.
-        postGroupSummary(context, "$typeText detected: $formattedPrice ($merchantTitle)", notificationManager)
+        postGroupSummary(
+            context,
+            context.getString(com.finance.splitup.R.string.service_detected_summary, typeText, formattedPrice, shownMerchant),
+            notificationManager
+        )
     }
 
     /** AUTO mode: write the detected payment straight into Personal expenses
@@ -427,9 +442,10 @@ class PaymentNotificationListenerService : NotificationListenerService() {
                             amount = detected.amount,
                             category = detected.category,
                             date = dateStr,
-                            description = "Auto-logged from payment notification",
+                            description = context.getString(com.finance.splitup.R.string.service_auto_log_description),
                             paidBy = "You",
                             currency = detected.currency,
+                            // A stored value, not prose: it is compared as it is.
                             paymentMethod = "Auto Debit",
                             isDirty = true
                         )
@@ -477,8 +493,11 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         currency: String
     ) {
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val typeText = if (isIncome) "Income" else "Expense"
-        val formattedPrice = "${Currencies.getSymbol(currency)}${String.format(Locale.getDefault(), "%.2f", amount)}"
+        val typeText = context.getString(
+            if (isIncome) com.finance.splitup.R.string.service_type_income
+            else com.finance.splitup.R.string.service_type_expense
+        )
+        val formattedPrice = "${Currencies.getSymbol(currency)}${com.finance.splitup.data.LocaleFormats.fixed2(amount)}"
 
         val targetIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -493,9 +512,20 @@ class PaymentNotificationListenerService : NotificationListenerService() {
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(com.finance.splitup.R.mipmap.ic_launcher_round)
-            .setContentTitle("Auto-logged $typeText ✅")
-            .setContentText(if (isIncome) "$typeText of $formattedPrice from $merchantTitle saved to your Income records." else "$typeText of $formattedPrice at $merchantTitle saved to your Personal expenses.")
-            .setStyle(NotificationCompat.BigTextStyle().bigText(if (isIncome) "$typeText of $formattedPrice from $merchantTitle was automatically saved to your Income records." else "$typeText of $formattedPrice at $merchantTitle was automatically saved to your Personal expenses."))
+            .setContentTitle(context.getString(com.finance.splitup.R.string.service_auto_saved_title, typeText))
+            .setContentText(
+                if (isIncome) context.getString(com.finance.splitup.R.string.service_auto_saved_body_income, typeText, formattedPrice, merchantTitle)
+                else context.getString(com.finance.splitup.R.string.service_auto_saved_body_expense, typeText, formattedPrice, merchantTitle)
+            )
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    if (isIncome) context.getString(
+                        com.finance.splitup.R.string.service_auto_saved_big_income, typeText, formattedPrice, merchantTitle
+                    ) else context.getString(
+                        com.finance.splitup.R.string.service_auto_saved_big_expense, typeText, formattedPrice, merchantTitle
+                    )
+                )
+            )
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
@@ -515,7 +545,7 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         )
         val summary = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(com.finance.splitup.R.mipmap.ic_launcher_round)
-            .setContentTitle("SplitUp payment detections")
+            .setContentTitle(context.getString(com.finance.splitup.R.string.service_group_summary_title))
             .setContentText(summaryText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(summaryText))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

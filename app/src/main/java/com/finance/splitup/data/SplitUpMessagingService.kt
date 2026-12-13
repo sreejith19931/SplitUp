@@ -64,8 +64,10 @@ class SplitUpMessagingService : FirebaseMessagingService() {
         super.onMessageReceived(remoteMessage)
         AppLog.d(TAG, "From: ${remoteMessage.from}")
 
-        val title = remoteMessage.notification?.title ?: remoteMessage.data["title"] ?: "New Update in SplitUp"
-        val body = remoteMessage.notification?.body ?: remoteMessage.data["body"] ?: "You have a new update from your group."
+        val title = remoteMessage.notification?.title ?: remoteMessage.data["title"]
+            ?: getString(R.string.service_fcm_default_title)
+        val body = remoteMessage.notification?.body ?: remoteMessage.data["body"]
+            ?: getString(R.string.service_fcm_default_body)
         val type = remoteMessage.data["type"] ?: "DEFAULT"
         val requestId = remoteMessage.data["requestId"] ?: ""
         val groupId = remoteMessage.data["groupId"] ?: ""
@@ -164,7 +166,7 @@ class SplitUpMessagingService : FirebaseMessagingService() {
             builder.addAction(
                 NotificationCompat.Action(
                     android.R.drawable.ic_input_add,
-                    "Approve",
+                    getString(R.string.service_action_approve),
                     approvePendingIntent
                 )
             )
@@ -184,7 +186,7 @@ class SplitUpMessagingService : FirebaseMessagingService() {
             builder.addAction(
                 NotificationCompat.Action(
                     android.R.drawable.ic_delete,
-                    "Decline",
+                    getString(R.string.service_action_decline),
                     declinePendingIntent
                 )
             )

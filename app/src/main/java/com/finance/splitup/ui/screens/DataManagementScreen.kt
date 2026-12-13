@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -67,10 +70,47 @@ fun DataManagementScreen(
     var isSyncingNow by remember { mutableStateOf(false) }
     var isRestoringJson by remember { mutableStateOf(false) }
 
+    // A backup without a password is plain JSON, so the screen asks first and
+    // says in plain words what the plain file holds.
+    var showBackupPasswordDialog by remember { mutableStateOf(false) }
+    var backupPassword by remember { mutableStateOf("") }
+    var backupPasswordConfirm by remember { mutableStateOf("") }
+
+    // A protected file asks for its password after it is read.
+    var protectedBackupText by remember { mutableStateOf<String?>(null) }
+    var showRestorePasswordDialog by remember { mutableStateOf(false) }
+    var restorePassword by remember { mutableStateOf("") }
+
+    // The password that proves the account holder before the cloud wipe.
+    var deleteAccountPassword by remember { mutableStateOf("") }
+
     LaunchedEffect(Unit) {
         isCheckingUnsynced = true
         hasUnsyncedChanges = viewModel.hasUnsyncedChanges()
         isCheckingUnsynced = false
+    }
+
+    // A password typed for one delete must not stay in memory.
+    LaunchedEffect(showDeleteAccountDialog) {
+        if (showDeleteAccountDialog) deleteAccountPassword = ""
+    }
+
+    // Writes the backup file and hands it to a share target.
+    fun shareBackup(password: String?) {
+        try {
+            val json = viewModel.exportBackupJson(password)
+            val file = File(context.cacheDir, "splitup_backup_${System.currentTimeMillis()}.json")
+            file.writeText(json)
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/json"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, "Share Database Backup"))
+        } catch (e: Exception) {
+            UiMessage.show("Backup export failed: ${e.localizedMessage}")
+        }
     }
 
     val restoreJsonLauncher = rememberLauncherForActivityResult(
@@ -83,11 +123,19 @@ fun DataManagementScreen(
                     val inputStream = context.contentResolver.openInputStream(uri)
                     val jsonStr = inputStream?.bufferedReader()?.readText()
                     if (!jsonStr.isNullOrBlank()) {
-                        // Gap #17: the message comes from the import result, not
-                        // from the tap. A broken or partial file now says so.
-                        viewModel.importBackupJson(jsonStr) { ok, message ->
+                        if (com.finance.splitup.data.BackupCrypto.isEncrypted(jsonStr)) {
+                            // A locked file needs its password before it is read.
                             isRestoringJson = false
-                            UiMessage.show(if (ok) "$message ✅" else message)
+                            restorePassword = ""
+                            protectedBackupText = jsonStr
+                            showRestorePasswordDialog = true
+                        } else {
+                            // Gap #17: the message comes from the import result, not
+                            // from the tap. A broken or partial file now says so.
+                            viewModel.importBackupJson(jsonStr) { ok, message ->
+                                isRestoringJson = false
+                                UiMessage.show(if (ok) "$message ✅" else message)
+                            }
                         }
                     } else {
                         UiMessage.show("That backup file is empty.")
@@ -359,20 +407,9 @@ fun DataManagementScreen(
                     // opposite icons (download for backup, upload for restore).
                     OutlinedButton(
                         onClick = {
-                            try {
-                                val json = viewModel.exportBackupJson()
-                                val file = File(context.cacheDir, "splitup_backup_${System.currentTimeMillis()}.json")
-                                file.writeText(json)
-                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                                val intent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "application/json"
-                                    putExtra(Intent.EXTRA_STREAM, uri)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                context.startActivity(Intent.createChooser(intent, "Share Database Backup"))
-                            } catch (e: Exception) {
-                                UiMessage.show("Backup export failed: ${e.localizedMessage}")
-                            }
+                            backupPassword = ""
+                            backupPasswordConfirm = ""
+                            showBackupPasswordDialog = true
                         },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp)
@@ -626,6 +663,17 @@ fun DataManagementScreen(
                     Text("• Your profile and authentication credentials")
                     Spacer(modifier = Modifier.height(4.dp))
                     Text("All data will be completely wiped from the cloud and device.")
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text("Type your account password to confirm it is you. Nothing is deleted before the password is correct.")
+                    OutlinedTextField(
+                        value = deleteAccountPassword,
+                        onValueChange = { deleteAccountPassword = it },
+                        label = { Text("Account password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             },
             confirmButton = {
@@ -641,6 +689,7 @@ fun DataManagementScreen(
                                 return@launch
                             }
                             authViewModel.deleteAccount(
+                                password = deleteAccountPassword,
                                 onSuccess = {
                                     scope.launch {
                                         viewModel.clearAllData()
@@ -661,6 +710,114 @@ fun DataManagementScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteAccountDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showBackupPasswordDialog) {
+        AlertDialog(
+            onDismissRequest = { showBackupPasswordDialog = false },
+            title = { Text("Protect the backup file", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "A backup file without a password holds your names, email addresses and every amount in plain text. Anyone who gets the file can read all of it."
+                    )
+                    Text("A password of at least ${com.finance.splitup.data.BackupCrypto.MIN_PASSWORD_LENGTH} characters locks the file. Keep it safe: a locked backup cannot be opened without it.")
+                    OutlinedTextField(
+                        value = backupPassword,
+                        onValueChange = { backupPassword = it },
+                        label = { Text("Password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = backupPasswordConfirm,
+                        onValueChange = { backupPasswordConfirm = it },
+                        label = { Text("Repeat password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showBackupPasswordDialog = false
+                        shareBackup(backupPassword)
+                    },
+                    enabled = backupPassword.length >= com.finance.splitup.data.BackupCrypto.MIN_PASSWORD_LENGTH &&
+                        backupPassword == backupPasswordConfirm
+                ) {
+                    Text("Export locked", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showBackupPasswordDialog = false
+                        shareBackup(null)
+                    }
+                ) {
+                    Text("Export without password")
+                }
+            }
+        )
+    }
+
+    if (showRestorePasswordDialog && protectedBackupText != null) {
+        AlertDialog(
+            onDismissRequest = {
+                showRestorePasswordDialog = false
+                protectedBackupText = null
+            },
+            title = { Text("Password needed", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("This backup file is locked. Enter the password that was used to make it.")
+                    OutlinedTextField(
+                        value = restorePassword,
+                        onValueChange = { restorePassword = it },
+                        label = { Text("Password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val text = protectedBackupText ?: return@Button
+                        showRestorePasswordDialog = false
+                        isRestoringJson = true
+                        viewModel.importBackupJson(text, restorePassword) { ok, message ->
+                            isRestoringJson = false
+                            UiMessage.show(if (ok) "$message ✅" else message)
+                        }
+                        protectedBackupText = null
+                        restorePassword = ""
+                    },
+                    enabled = restorePassword.isNotEmpty()
+                ) {
+                    Text("Restore", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showRestorePasswordDialog = false
+                        protectedBackupText = null
+                        restorePassword = ""
+                    }
+                ) {
                     Text("Cancel")
                 }
             }

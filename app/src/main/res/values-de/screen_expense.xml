@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- German text of the add / edit expense screen. -->
+<resources>
+
+    <string name="expense_title_add_personal">Persönliche Ausgabe hinzufügen</string>
+    <string name="expense_title_edit_personal">Persönliche Ausgabe bearbeiten</string>
+    <string name="expense_title_add_income">Einnahme hinzufügen</string>
+    <string name="expense_title_edit_income">Einnahme bearbeiten</string>
+    <string name="expense_title_add_investment">Investition hinzufügen</string>
+    <string name="expense_title_edit_investment">Investition bearbeiten</string>
+
+    <string name="expense_entry_type">Art des Eintrags</string>
+    <string name="expense_type_expense">Ausgabe</string>
+    <string name="expense_type_income">Einnahme</string>
+    <string name="expense_type_investment">Investition</string>
+
+    <string name="expense_scan_receipt">Beleg scannen</string>
+    <string name="expense_scan_receipt_cd">Einen Beleg scannen</string>
+    <string name="expense_back">Zurück</string>
+
+    <string name="expense_title_hint_expense">Ausgabetitel (z. B. Einkauf)</string>
+    <string name="expense_title_hint_income">Einnahmetitel (z. B. Gehalt)</string>
+    <string name="expense_title_hint_asset">Anlagetitel (z. B. Apple-Aktie, Vanguard ETF)</string>
+    <string name="expense_auto_category">Erkannte Kategorie: %1$s</string>
+
+    <string name="expense_amount">Betrag</string>
+    <string name="expense_currency">Währung</string>
+    <string name="expense_travel_mode">Reisemodus: ~ %1$s (%2$s)</string>
+
+    <string name="expense_asset_category">Anlagekategorie</string>
+    <string name="expense_broker">Broker / Plattform</string>
+    <string name="expense_broker_hint">Zerodha, Groww, Trade Republic, Scalable Capital, Robinhood, Binance…</string>
+    <string name="expense_transaction_type">Transaktionsart</string>
+    <string name="expense_buy">Kauf / Einzahlung</string>
+    <string name="expense_sell">Verkauf / Auszahlung</string>
+    <string name="expense_dividend">Dividende / Rendite</string>
+
+    <string name="expense_category">Kategorie</string>
+    <string name="expense_subcategory">Unterkategorie</string>
+    <string name="expense_budget_exceeded">Budget für %1$s überschritten!</string>
+    <string name="expense_budget_warning">Budgetwarnung: Limit fast erreicht</string>
+    <string name="expense_budget_projected">Prognose: %1$s / Limit: %2$s</string>
+
+    <string name="expense_description">Beschreibung / Notizen</string>
+    <string name="expense_income_date">Einnahmedatum</string>
+    <string name="expense_expense_date">Ausgabedatum</string>
+    <string name="expense_today">Heute</string>
+    <string name="expense_yesterday">Gestern</string>
+    <string name="expense_received_by">Empfangen von</string>
+
+    <string name="expense_line_items">Belegpositionen (%1$d)</string>
+    <string name="expense_line_item_default_name">Neue Position</string>
+    <string name="expense_add_item">Position hinzufügen</string>
+    <string name="expense_item_name">Artikelname</string>
+    <string name="expense_item_price">Preis (%1$s)</string>
+    <string name="expense_delete_item">Position löschen</string>
+
+    <string name="expense_payment_method">Zahlungsart</string>
+    <string name="expense_error_title">Bitte einen Titel eingeben.</string>
+    <string name="expense_error_amount">Bitte einen Betrag größer als 0 eingeben.</string>
+
+    <string name="expense_recurring_income">Wiederkehrende Einnahme</string>
+    <string name="expense_recurring_income_hint">Diese Einnahme regelmäßig automatisch erfassen</string>
+    <string name="expense_frequency">Häufigkeit</string>
+    <string name="expense_freq_weekly">Wöchentlich</string>
+    <string name="expense_freq_monthly">Monatlich</string>
+    <string name="expense_freq_yearly">Jährlich</string>
+
+    <string name="expense_save_expense">Ausgabe speichern</string>
+    <string name="expense_save_changes">Änderungen speichern</string>
+    <string name="expense_save_income">Einnahme speichern</string>
+    <string name="expense_save_investment">Investition speichern</string>
+
+</resources>

@@ -14,12 +14,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.finance.splitup.ui.components.tourTarget
 import com.finance.splitup.ui.components.TourHighlightArea
 import com.finance.splitup.BuildConfig
+import com.finance.splitup.R
 import com.finance.splitup.data.Currencies
 import com.finance.splitup.ui.theme.ThemeMode
 import com.finance.splitup.viewmodel.AuthViewModel
@@ -54,10 +56,12 @@ fun SettingsScreen(
     val isGuest = currentUser == null || authState is com.finance.splitup.viewmodel.AuthState.LocalDemo
     val firebaseEmail = currentUser?.email
     val userEmail = if (isGuest || firebaseEmail.isNullOrBlank()) "" else firebaseEmail
+    val guestName = stringResource(R.string.settings_guest_name)
+    val defaultUserName = stringResource(R.string.settings_default_user_name)
     val userName = if (isGuest) {
-        "Guest"
+        guestName
     } else {
-        currentUser?.displayName?.takeIf { it.isNotBlank() } ?: firebaseEmail?.substringBefore("@").orEmpty().ifBlank { "User" }
+        currentUser?.displayName?.takeIf { it.isNotBlank() } ?: firebaseEmail?.substringBefore("@").orEmpty().ifBlank { defaultUserName }
     }
     val userInitials = remember(userName) { getInitials(userName) }
 
@@ -86,7 +90,7 @@ fun SettingsScreen(
         Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Settings & Profile", style = SplitUpType.ScreenSubtitle) },
+                title = { Text(stringResource(R.string.settings_title), style = SplitUpType.ScreenSubtitle) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
         }
@@ -132,7 +136,7 @@ fun SettingsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(text = userName, style = SplitUpType.SectionTitle, color = MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                 Text(
-                                    text = if (isGuest) "Data stays on this phone" else userEmail,
+                                    text = if (isGuest) stringResource(R.string.settings_data_stays_on_phone) else userEmail,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
                                     maxLines = 1,
@@ -151,7 +155,7 @@ fun SettingsScreen(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Icon(Icons.Rounded.Login, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Text(text = "Sign in", style = SplitUpType.ChipLabel, maxLines = 1)
+                                            Text(text = stringResource(R.string.settings_sign_in), style = SplitUpType.ChipLabel, maxLines = 1)
                                         }
                                     }
                                 }
@@ -168,7 +172,7 @@ fun SettingsScreen(
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
-                                            Text(text = "Edit Profile", style = SplitUpType.Caption, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                            Text(text = stringResource(R.string.settings_edit_profile), style = SplitUpType.Caption, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                         }
                                     }
                                     if (!isGuest) Button(
@@ -186,7 +190,7 @@ fun SettingsScreen(
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Icon(Icons.Rounded.QrCode, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-                                            Text(text = "My QR Code", style = SplitUpType.ChipLabel, color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                            Text(text = stringResource(R.string.settings_my_qr_code), style = SplitUpType.ChipLabel, color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                         }
                                     }
                                 }
@@ -211,7 +215,7 @@ fun SettingsScreen(
                                 .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text("Preferences & General", style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.primary)
+                            Text(stringResource(R.string.settings_preferences_title), style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.primary)
 
                             // Currency Selector
                             Row(
@@ -225,7 +229,7 @@ fun SettingsScreen(
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(Icons.Rounded.CurrencyExchange, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    Text("Default Currency", style = SplitUpType.ItemTitleMedium)
+                                    Text(stringResource(R.string.settings_default_currency), style = SplitUpType.ItemTitleMedium)
                                 }
                                 var expandedCurrencyDropdown by remember { mutableStateOf(false) }
                                 Box {
@@ -261,14 +265,15 @@ fun SettingsScreen(
 
                             // Live Exchange Rates Sync Info & Refresh Button
                             val lastUpdated by com.finance.splitup.data.CurrencyApiService.lastUpdatedTime.collectAsState()
-                            val formattedTime = remember(lastUpdated) {
+                            val ratesTodayLabel = stringResource(R.string.settings_rates_today)
+                            val formattedTime = remember(lastUpdated, ratesTodayLabel) {
                                 val date = java.util.Date(lastUpdated)
                                 val now = java.util.Calendar.getInstance()
                                 val then = java.util.Calendar.getInstance().apply { time = date }
                                 val sameDay = now.get(java.util.Calendar.YEAR) == then.get(java.util.Calendar.YEAR) &&
                                     now.get(java.util.Calendar.DAY_OF_YEAR) == then.get(java.util.Calendar.DAY_OF_YEAR)
                                 val time = java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(date)
-                                if (sameDay) "Today, $time"
+                                if (sameDay) String.format(Locale.getDefault(), ratesTodayLabel, time)
                                 else java.text.SimpleDateFormat("d MMM, HH:mm", Locale.getDefault()).format(date)
                             }
                             var isRefreshingRates by remember { mutableStateOf(false) }
@@ -282,16 +287,19 @@ fun SettingsScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(text = "Live Exchange Rates", style = SplitUpType.ItemTitleMedium, modifier = Modifier.weight(1f), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    Text(text = stringResource(R.string.settings_live_rates), style = SplitUpType.ItemTitleMedium, modifier = Modifier.weight(1f), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    // Read at composition, so a language change updates them.
+                                    val ratesUpdatedText = stringResource(R.string.settings_rates_updated)
+                                    val ratesFailedText = stringResource(R.string.settings_rates_failed)
                                     OutlinedButton(
                                         onClick = {
                                             isRefreshingRates = true
                                             scope.launch {
                                                 try {
                                                     com.finance.splitup.data.CurrencyApiService.updateLiveRates()
-                                                    UiMessage.show("Live exchange rates updated successfully!")
+                                                    UiMessage.show(ratesUpdatedText)
                                                 } catch (_: Exception) {
-                                                    UiMessage.show("Failed to update rates. Check internet connection.")
+                                                    UiMessage.show(ratesFailedText)
                                                 } finally {
                                                     isRefreshingRates = false
                                                 }
@@ -304,15 +312,15 @@ fun SettingsScreen(
                                         if (isRefreshingRates) {
                                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                             Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Updating...", style = SplitUpType.Caption, maxLines = 1)
+                                            Text(stringResource(R.string.settings_updating), style = SplitUpType.Caption, maxLines = 1)
                                         } else {
                                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Refresh", style = SplitUpType.Caption, maxLines = 1)
+                                            Text(stringResource(R.string.settings_refresh), style = SplitUpType.Caption, maxLines = 1)
                                         }
                                     }
                                 }
-                                Text("Last synced: $formattedTime", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(R.string.settings_last_synced, formattedTime), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
 
                             // Common Currency Rates display
@@ -325,7 +333,7 @@ fun SettingsScreen(
                                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     val baseCurrency = viewModel.defaultCurrency
                                     val baseCode = baseCurrency.substringBefore(" ").ifBlank { "EUR" }
-                                    Text("Common Exchange Rates (Base: 1 $baseCode)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                    Text(stringResource(R.string.settings_common_rates, baseCode), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                                     // Show every supported currency except the base —
                                     // a hardcoded list left EUR invisible whenever the
                                     // user switched their default off EUR.
@@ -354,7 +362,7 @@ fun SettingsScreen(
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Icon(Icons.Rounded.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    Text("App Theme", style = SplitUpType.ItemTitleMedium)
+                                    Text(stringResource(R.string.settings_app_theme), style = SplitUpType.ItemTitleMedium)
                                 }
                                 SingleChoiceSegmentedButtonRow(
                                     modifier = Modifier.fillMaxWidth()
@@ -371,7 +379,7 @@ fun SettingsScreen(
                                             inactiveContainerColor = MaterialTheme.colorScheme.surface,
                                             inactiveContentColor = MaterialTheme.colorScheme.onSurface
                                         )
-                                    ) { Text("System", style = SplitUpType.Caption, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+                                    ) { Text(stringResource(R.string.settings_theme_system), style = SplitUpType.Caption, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                                     SegmentedButton(
                                         selected = viewModel.themeMode == ThemeMode.LIGHT,
                                         onClick = { viewModel.updateThemeMode(ThemeMode.LIGHT) },
@@ -384,7 +392,7 @@ fun SettingsScreen(
                                             inactiveContainerColor = MaterialTheme.colorScheme.surface,
                                             inactiveContentColor = MaterialTheme.colorScheme.onSurface
                                         )
-                                    ) { Text("Light", style = SplitUpType.Caption, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+                                    ) { Text(stringResource(R.string.settings_theme_light), style = SplitUpType.Caption, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                                     SegmentedButton(
                                         selected = viewModel.themeMode == ThemeMode.DARK,
                                         onClick = { viewModel.updateThemeMode(ThemeMode.DARK) },
@@ -397,7 +405,7 @@ fun SettingsScreen(
                                             inactiveContainerColor = MaterialTheme.colorScheme.surface,
                                             inactiveContentColor = MaterialTheme.colorScheme.onSurface
                                         )
-                                    ) { Text("Dark", style = SplitUpType.Caption, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+                                    ) { Text(stringResource(R.string.settings_theme_dark), style = SplitUpType.Caption, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                                 }
                             }
 
@@ -415,8 +423,8 @@ fun SettingsScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Icon(Icons.Rounded.Subscriptions, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                     Column {
-                                        Text("Subscriptions & Recurring Bills", style = SplitUpType.ItemTitleMedium)
-                                        Text("Manage automated bills & reminders", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(stringResource(R.string.settings_subscriptions_title), style = SplitUpType.ItemTitleMedium)
+                                        Text(stringResource(R.string.settings_subscriptions_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                                 Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline)
@@ -434,8 +442,8 @@ fun SettingsScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Icon(Icons.Rounded.Insights, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                     Column {
-                                        Text("Spending Insights & Trends", style = SplitUpType.ItemTitleMedium)
-                                        Text("Monthly overview & category breakdown", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(stringResource(R.string.settings_insights_title), style = SplitUpType.ItemTitleMedium)
+                                        Text(stringResource(R.string.settings_insights_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                                 Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline)
@@ -468,8 +476,8 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Rounded.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 Column {
-                                    Text("Security & App Protection", style = SplitUpType.RowTitle)
-                                    Text("Biometric lock, PIN & payment notification detector", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(stringResource(R.string.settings_security_title), style = SplitUpType.RowTitle)
+                                    Text(stringResource(R.string.settings_security_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -501,8 +509,8 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Rounded.Storage, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 Column {
-                                    Text("Data & Backups", style = SplitUpType.RowTitle)
-                                    Text("PDF/CSV exports, JSON backups & danger zone", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(stringResource(R.string.settings_data_title), style = SplitUpType.RowTitle)
+                                    Text(stringResource(R.string.settings_data_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -529,7 +537,7 @@ fun SettingsScreen(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Icon(Icons.Rounded.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                Text("About SplitUp", style = SplitUpType.RowTitle)
+                                Text(stringResource(R.string.settings_about_title), style = SplitUpType.RowTitle)
                             }
                             Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -561,8 +569,8 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Rounded.BugReport, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 Column {
-                                    Text("Report a bug", style = SplitUpType.RowTitle)
-                                    Text("See the log, share it, or open the report page", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(stringResource(R.string.settings_bug_title), style = SplitUpType.RowTitle)
+                                    Text(stringResource(R.string.settings_bug_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -580,7 +588,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.ExitToApp, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (isGuest) "Exit guest mode" else "Sign Out", fontWeight = FontWeight.Bold)
+                        Text(if (isGuest) stringResource(R.string.settings_exit_guest) else stringResource(R.string.settings_sign_out), fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -598,7 +606,7 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                         ) {
                             Text(
-                                text = "SplitUp v$versionName ($versionCode)",
+                                text = stringResource(R.string.settings_version, versionName, versionCode),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -613,8 +621,8 @@ fun SettingsScreen(
             if (showExitGuestDialog) {
                 AlertDialog(
                     onDismissRequest = { showExitGuestDialog = false },
-                    title = { Text("Exit guest mode?", fontWeight = FontWeight.Bold) },
-                    text = { Text("You will return to the sign-in screen. Your data stays on this phone.") },
+                    title = { Text(stringResource(R.string.settings_exit_guest_title), fontWeight = FontWeight.Bold) },
+                    text = { Text(stringResource(R.string.settings_exit_guest_body)) },
                     confirmButton = {
                         Button(
                             onClick = {
@@ -622,12 +630,12 @@ fun SettingsScreen(
                                 onSignIn()
                             }
                         ) {
-                            Text("Exit guest mode")
+                            Text(stringResource(R.string.settings_exit_guest))
                         }
                     },
                     dismissButton = {
                         TextButton(onClick = { showExitGuestDialog = false }) {
-                            Text("Cancel")
+                            Text(stringResource(R.string.settings_cancel))
                         }
                     }
                 )
@@ -636,20 +644,23 @@ fun SettingsScreen(
             if (!isGuest && showSignOutDialog) {
                 AlertDialog(
                     onDismissRequest = { showSignOutDialog = false },
-                    title = { Text("Sign Out", fontWeight = FontWeight.Bold) },
+                    title = { Text(stringResource(R.string.settings_sign_out), fontWeight = FontWeight.Bold) },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Are you sure you want to sign out of SplitUp?")
+                            Text(stringResource(R.string.settings_sign_out_confirm))
                             if (isCheckingUnsynced) {
                                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                             } else if (hasUnsyncedChanges) {
-                                Text("⚠️ Warning: You have unsynced offline changes. Signing out now may result in data loss if you don't sync first.", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.settings_unsynced_warning), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     },
                     confirmButton = {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (hasUnsyncedChanges) {
+                                // Read at composition, so a language change updates them.
+                                val syncCompleteText = stringResource(R.string.settings_sync_complete)
+                                val syncFailedFormat = stringResource(R.string.settings_sync_failed)
                                 Button(
                                     onClick = {
                                         scope.launch {
@@ -657,15 +668,15 @@ fun SettingsScreen(
                                                 val database = com.finance.splitup.data.db.AppDatabase.getDatabase(context)
                                                 val repository = com.finance.splitup.data.repository.OfflineFirstFinanceRepository(database.financeDao())
                                                 com.finance.splitup.data.CloudSyncManager.performCloudSync(repository, context)
-                                                UiMessage.show("Sync completed successfully!")
+                                                UiMessage.show(syncCompleteText)
                                                 hasUnsyncedChanges = false
                                             } catch (e: Exception) {
-                                                UiMessage.show("Sync failed: ${e.localizedMessage}")
+                                                UiMessage.show(String.format(syncFailedFormat, e.localizedMessage ?: ""))
                                             }
                                         }
                                     }
                                 ) {
-                                    Text("Sync Now")
+                                    Text(stringResource(R.string.settings_sync_now))
                                 }
                             }
                             Button(
@@ -675,13 +686,13 @@ fun SettingsScreen(
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                             ) {
-                                Text("Sign Out")
+                                Text(stringResource(R.string.settings_sign_out))
                             }
                         }
                     },
                     dismissButton = {
                         TextButton(onClick = { showSignOutDialog = false }) {
-                            Text("Cancel")
+                            Text(stringResource(R.string.settings_cancel))
                         }
                     }
                 )

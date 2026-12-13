@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- German text of the group detail screen. Placeholders match screen_group.xml. -->
+<resources>
+
+    <!-- Empty state -->
+    <string name="group_not_found_title">Gruppe nicht gefunden</string>
+    <string name="group_not_found_body">Diese Gruppe existiert nicht mehr.</string>
+    <string name="group_back_to_groups">Zurück zu den Gruppen</string>
+    <string name="group_back">Zurück</string>
+
+    <!-- Top bar -->
+    <string name="group_members_cd">Mitglieder</string>
+    <string name="group_created_by">Erstellt von %1$s</string>
+    <string name="group_invited_count">%1$d eingeladen</string>
+    <string name="group_more_options">Weitere Optionen</string>
+    <string name="group_add_expense_cd">Ausgabe hinzufügen</string>
+
+    <!-- Overflow menu -->
+    <string name="group_edit_group">Gruppe bearbeiten</string>
+    <string name="group_pay_someone_else">An jemand anderen zahlen</string>
+    <string name="group_invite_section">Einladen</string>
+    <string name="group_share_invite_link">Einladungslink teilen</string>
+    <string name="group_share_invite_message">Komm in meine SplitUp-Gruppe \'%1$s\'! Einladungslink: %2$s</string>
+    <string name="group_share_invite_chooser">Gruppeneinladung teilen</string>
+    <string name="group_show_qr">QR-Code anzeigen</string>
+    <string name="group_export_section">Exportieren</string>
+    <string name="group_export_csv">CSV exportieren</string>
+    <string name="group_export_csv_subject">Gruppenausgaben CSV - %1$s</string>
+    <string name="group_export_csv_chooser">Gruppenausgaben als CSV exportieren</string>
+    <string name="group_export_csv_error">CSV-Export fehlgeschlagen: %1$s</string>
+    <string name="group_export_pdf">PDF exportieren</string>
+    <string name="group_unarchive">Gruppe wiederherstellen</string>
+    <string name="group_unarchived">Gruppe \'%1$s\' wiederhergestellt</string>
+    <string name="group_archive">Gruppe archivieren</string>
+    <string name="group_archived">Gruppe \'%1$s\' archiviert</string>
+    <string name="group_leave">Gruppe verlassen</string>
+    <string name="group_delete">Gruppe löschen</string>
+
+    <!-- Invitation banner -->
+    <string name="group_invitation_title">Gruppeneinladung 📩</string>
+    <string name="group_invitation_body">%2$s hat dich in \'%1$s\' eingeladen. Nimm an, um bei Gruppenausgaben und Ausgleichen mitzumachen.</string>
+    <string name="group_accept_invitation">Einladung annehmen</string>
+    <string name="group_decline">Ablehnen</string>
+
+    <!-- Total card -->
+    <string name="group_total_expenses">Gruppenausgaben gesamt</string>
+    <string name="group_overall_owed">Gesamt: Dir stehen %1$s zu</string>
+    <string name="group_overall_owe">Gesamt: Du schuldest %1$s</string>
+    <string name="group_all_square">✨ Alles ausgeglichen — Du bist vollständig quitt!</string>
+    <string name="group_rate_from">Wechselkurs vom %1$s</string>
+
+    <!-- Member balances -->
+    <string name="group_balances_title">Salden der Mitglieder</string>
+    <string name="group_you">Du</string>
+    <string name="group_add_member">Mitglied hinzufügen</string>
+    <string name="group_remove_member_cd">Mitglied entfernen</string>
+    <string name="group_you_creator">Du (Ersteller)</string>
+    <string name="group_member_you">%1$s (Du)</string>
+    <string name="group_member_creator_hint">%1$s (Ersteller · %2$s)</string>
+    <string name="group_member_creator">%1$s (Ersteller)</string>
+    <string name="group_member_hint">%1$s · %2$s</string>
+    <string name="group_member_pending">%1$s (Ausstehend)</string>
+    <string name="group_different_account">anderes Konto</string>
+
+    <!-- Tabs and approvals -->
+    <string name="group_pending_approvals">Offene Freigaben ✋</string>
+    <string name="group_tab_expenses">Ausgaben &amp; Ausgleiche</string>
+    <string name="group_tab_activity">Aktivitäten (%1$d)</string>
+
+    <!-- Settle up -->
+    <string name="group_who_owes_whom">Wer schuldet wem?</string>
+    <string name="group_settle_up">Ausgleichen</string>
+    <string name="group_you_owe">Du schuldest</string>
+    <string name="group_owed_to_you">Dir geschuldet</string>
+    <string name="group_peer_transfer">Übertragung zwischen Mitgliedern</string>
+    <string name="group_pending_payment_from">Zahlung von %1$s ausstehend • Dir geschuldet</string>
+    <string name="group_transfer_between_members">Übertragung zwischen Mitgliedern • Für dich ist nichts zu tun</string>
+
+    <!-- My own pending requests -->
+    <string name="group_request_edit">Ausgabenänderung</string>
+    <string name="group_request_delete">Löschanfrage</string>
+    <string name="group_request_settlement">Ausgleichserfassung</string>
+    <string name="group_request_change">Änderung</string>
+    <string name="group_approver_owner">den Gruppeninhaber</string>
+    <string name="group_request_awaiting">Deine %1$s wartet auf Freigabe durch %2$s.</string>
+    <string name="group_withdraw">Zurückziehen</string>
+
+    <!-- Expense rows -->
+    <string name="group_expense_history">Ausgabenverlauf</string>
+    <string name="group_no_expenses">Noch keine gemeinsamen Ausgaben. Tippe auf +, um die erste hinzuzufügen.</string>
+    <string name="group_custom_split">Eigene Aufteilung</string>
+    <string name="group_pending_delete">⏳ Löschung wartet auf Freigabe</string>
+    <string name="group_pending_edit">⏳ Änderung wartet auf Freigabe</string>
+    <string name="group_not_split">Nicht geteilt</string>
+    <string name="group_split_prefix">Geteilt: %1$s</string>
+    <string name="group_paid_by">Bezahlt von %1$s</string>
+    <string name="group_hide_breakdown_cd">Aufteilung ausblenden</string>
+    <string name="group_view_split_cd">Aufteilung anzeigen</string>
+    <string name="group_edit_cd">Bearbeiten</string>
+    <string name="group_delete_cd">Löschen</string>
+    <string name="group_itemized_breakdown">Aufteilung pro Mitglied:</string>
+    <string name="group_guest">Gast</string>
+    <string name="group_you_paid">Du hast %1$s bezahlt</string>
+    <string name="group_your_share">Dein Anteil: %1$s</string>
+
+    <!-- Activity feed -->
+    <string name="group_activity_title">Gruppenaktivitäten</string>
+    <string name="group_no_activity">Für diese Gruppe gibt es noch keine Aktivitäten.</string>
+    <string name="group_activity_by">Von %1$s • %2$s</string>
+    <string name="group_recently">Kürzlich</string>
+    <string name="group_action_undone_toast">Aktion rückgängig gemacht!</string>
+    <string name="group_undo">Rückgängig</string>
+    <string name="group_action_undone">Aktion rückgängig gemacht ↩️</string>
+
+    <!-- Portal payment confirmation -->
+    <string name="group_portal_title">%1$s geöffnet — hast du die Zahlung gesendet?</string>
+    <string name="group_portal_body">%1$s von %2$s an %3$s in \'%4$s\'. Beim Bestätigen wird sie erfasst (und %5$s wird bei Bedarf um Freigabe gebeten).</string>
+    <string name="group_confirm_record">Ja, erfassen ✓</string>
+    <string name="group_not_yet">Noch nicht</string>
+
+    <!-- Leave group -->
+    <string name="group_leave_title">\'%1$s\' verlassen?</string>
+    <string name="group_leave_body">Du siehst diese Gruppe und ihre Ausgaben dann nicht mehr. Die Gruppe und deine erfassten Schulden bleiben bei den anderen Mitgliedern.</string>
+    <string name="group_cancel">Abbrechen</string>
+
+    <!-- PDF statement -->
+    <string name="group_pdf_notification_title">PDF-Abrechnung erstellt</string>
+    <string name="group_pdf_notification_body">Die Gruppenabrechnung für \'%1$s\' ist bereit.</string>
+    <string name="group_pdf_share_subject">Gruppenabrechnung PDF - %1$s</string>
+    <string name="group_pdf_chooser">PDF der Gruppenabrechnung teilen</string>
+    <string name="group_pdf_failed">PDF der Gruppenabrechnung konnte nicht erstellt werden</string>
+    <string name="group_pdf_error">PDF-Export fehlgeschlagen: %1$s</string>
+
+</resources>

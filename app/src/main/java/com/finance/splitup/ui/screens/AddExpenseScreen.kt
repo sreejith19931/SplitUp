@@ -26,6 +26,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import com.finance.splitup.R
 import com.finance.splitup.data.Currencies
 import com.finance.splitup.data.ExpenseCategories
 import com.finance.splitup.ui.theme.SplitUpTheme
@@ -59,6 +61,10 @@ fun AddExpenseScreen(
     var selectedCategory by rememberSaveable { mutableStateOf(existingExpense?.category ?: existingInvestment?.category ?: initialCategory ?: ExpenseCategories.FOOD) }
     var selectedCurrency by rememberSaveable { mutableStateOf(existingExpense?.currency ?: existingInvestment?.currency ?: initialCurrency ?: viewModel.currentExtractedReceipt?.currency ?: viewModel.defaultCurrency) }
     val currencySymbol = remember(selectedCurrency) { Currencies.getSymbol(selectedCurrency) }
+    // Read once here: stringResource cannot run inside a click handler.
+    val newLineItemName = stringResource(R.string.expense_line_item_default_name)
+    val errorTitleMessage = stringResource(R.string.expense_error_title)
+    val errorAmountMessage = stringResource(R.string.expense_error_amount)
     var description by rememberSaveable { mutableStateOf(existingExpense?.description ?: existingInvestment?.description ?: "") }
     var paidBy by rememberSaveable { mutableStateOf(existingExpense?.paidBy ?: "You") }
     var expenseDate by rememberSaveable { mutableStateOf(existingExpense?.date ?: existingInvestment?.date ?: viewModel.currentExtractedReceipt?.date?.takeIf { it.isNotBlank() && !it.equals("Today", ignoreCase = true) } ?: "Today") }
@@ -100,10 +106,20 @@ fun AddExpenseScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (isInvestment) (if (existingInvestment != null) "Edit Investment" else "Add Investment") else if (isIncome) (if (existingExpense != null) "Edit Income" else "Add Income") else (if (existingExpense != null) "Edit Personal Expense" else "Add Personal Expense"), style = SplitUpType.ScreenSubtitle) },
+                title = {
+                    val titleRes = when {
+                        isInvestment && existingInvestment != null -> R.string.expense_title_edit_investment
+                        isInvestment -> R.string.expense_title_add_investment
+                        isIncome && existingExpense != null -> R.string.expense_title_edit_income
+                        isIncome -> R.string.expense_title_add_income
+                        existingExpense != null -> R.string.expense_title_edit_personal
+                        else -> R.string.expense_title_add_personal
+                    }
+                    Text(stringResource(titleRes), style = SplitUpType.ScreenSubtitle)
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.expense_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -123,7 +139,7 @@ fun AddExpenseScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text("Entry Type", style = SplitUpType.RowTitle)
+                Text(stringResource(R.string.expense_entry_type), style = SplitUpType.RowTitle)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -146,7 +162,11 @@ fun AddExpenseScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(text = option, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium, style = SplitUpType.Caption, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    Text(text = when (option) {
+                                        "Expense" -> stringResource(R.string.expense_type_expense)
+                                        "Income" -> stringResource(R.string.expense_type_income)
+                                        else -> stringResource(R.string.expense_type_investment)
+                                    }, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium, style = SplitUpType.Caption, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                 }
                             },
                             modifier = Modifier.weight(1f),
@@ -184,7 +204,7 @@ fun AddExpenseScreen(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
-                                contentDescription = "Scan Receipt",
+                                contentDescription = stringResource(R.string.expense_scan_receipt_cd),
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -192,7 +212,7 @@ fun AddExpenseScreen(
                     Spacer(modifier = Modifier.width(16.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(text = "Scan Receipt", style = SplitUpType.RowTitle, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                            Text(text = stringResource(R.string.expense_scan_receipt), style = SplitUpType.RowTitle, color = MaterialTheme.colorScheme.onTertiaryContainer)
                             Spacer(modifier = Modifier.width(6.dp))
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
@@ -220,7 +240,17 @@ fun AddExpenseScreen(
                         selectedCategory = detectCategoryFromTitle(it)
                     }
                 },
-                label = { Text(if (isInvestment) "Asset Title (e.g. Apple Stock, Vanguard ETF)" else if (isIncome) "Income Title (e.g. Salary)" else "Expense Title (e.g. Grocery)") },
+                label = {
+                    Text(
+                        stringResource(
+                            when {
+                                isInvestment -> R.string.expense_title_hint_asset
+                                isIncome -> R.string.expense_title_hint_income
+                                else -> R.string.expense_title_hint_expense
+                            }
+                        )
+                    )
+                },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
                 singleLine = true,
@@ -272,7 +302,7 @@ fun AddExpenseScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                        Text(text = "Auto-detected category: $selectedCategory", style = SplitUpType.ChipLabelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text(text = stringResource(R.string.expense_auto_category, selectedCategory), style = SplitUpType.ChipLabelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                 }
             }
@@ -287,7 +317,7 @@ fun AddExpenseScreen(
                         amount = it
                         errorMessage = null
                     },
-                    label = { Text("Amount") },
+                    label = { Text(stringResource(R.string.expense_amount)) },
                     modifier = Modifier
                         .weight(1f)
                         .focusRequester(amountFocusRequester)
@@ -318,7 +348,7 @@ fun AddExpenseScreen(
                         onValueChange = {},
                         readOnly = true,
                         singleLine = true,
-                        label = { Text("Currency") },
+                        label = { Text(stringResource(R.string.expense_currency)) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedCurrencyDropdown) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -368,7 +398,11 @@ fun AddExpenseScreen(
                         Text(
                             // Currency constants embed their symbol ("EUR (€)");
                             // show the plain code here to avoid "(EUR (€))".
-                            text = "Travel Mode: ~ $targetSymbol${String.format(java.util.Locale.US, "%.2f", converted)} (${defaultCurr.substringBefore(" ")})",
+                            text = stringResource(
+                                R.string.expense_travel_mode,
+                                "$targetSymbol${String.format(java.util.Locale.US, "%.2f", converted)}",
+                                defaultCurr.substringBefore(" ")
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             fontWeight = FontWeight.Bold
@@ -389,7 +423,7 @@ fun AddExpenseScreen(
                         onValueChange = {},
                         readOnly = true,
                         singleLine = true,
-                        label = { Text("Asset Category") },
+                        label = { Text(stringResource(R.string.expense_asset_category)) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedCategoryDropdown) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -426,8 +460,8 @@ fun AddExpenseScreen(
                             brokerOrPlatform = it
                             expandedBrokerDropdown = true
                         },
-                        label = { Text("Broker / Platform") },
-                        supportingText = { Text("Zerodha, Groww, Trade Republic, Scalable Capital, Robinhood, Binance…") },
+                        label = { Text(stringResource(R.string.expense_broker)) },
+                        supportingText = { Text(stringResource(R.string.expense_broker_hint)) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, true),
@@ -457,7 +491,7 @@ fun AddExpenseScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text("Transaction Type", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.expense_transaction_type), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -465,21 +499,21 @@ fun AddExpenseScreen(
                         FilterChip(
                             selected = investmentType == "BUY",
                             onClick = { investmentType = "BUY" },
-                            label = { Text("📈 Buy / Contribution", style = SplitUpType.Caption) },
+                            label = { Text(stringResource(R.string.expense_buy), style = SplitUpType.Caption) },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp)
                         )
                         FilterChip(
                             selected = investmentType == "SELL",
                             onClick = { investmentType = "SELL" },
-                            label = { Text("📉 Sell / Withdrawal", style = SplitUpType.Caption) },
+                            label = { Text(stringResource(R.string.expense_sell), style = SplitUpType.Caption) },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp)
                         )
                         FilterChip(
                             selected = investmentType == "DIVIDEND_RETURN",
                             onClick = { investmentType = "DIVIDEND_RETURN" },
-                            label = { Text("💰 Dividend / Return", style = SplitUpType.Caption) },
+                            label = { Text(stringResource(R.string.expense_dividend), style = SplitUpType.Caption) },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp)
                         )
@@ -495,7 +529,7 @@ fun AddExpenseScreen(
                         onValueChange = {},
                         readOnly = true,
                         singleLine = true,
-                        label = { Text("Category") },
+                        label = { Text(stringResource(R.string.expense_category)) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedCategoryDropdown) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -534,7 +568,7 @@ fun AddExpenseScreen(
 
                 if (subCategories.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text("Sub-category", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.expense_subcategory), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     // #34: wrap the chips instead of clipping them at the edge.
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -583,13 +617,21 @@ fun AddExpenseScreen(
                             )
                             Column {
                                 Text(
-                                    text = if (isBudgetExceeded) "⚠️ Budget Exceeded for $selectedCategory!" else "⚠️ Budget Warning: Approaching limit",
+                                    text = if (isBudgetExceeded) {
+                                        stringResource(R.string.expense_budget_exceeded, selectedCategory)
+                                    } else {
+                                        stringResource(R.string.expense_budget_warning)
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = if (isBudgetExceeded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "Projected: $currencySymbol${String.format(java.util.Locale.US, "%.2f", projectedSpent)} / Limit: $currencySymbol${String.format(java.util.Locale.US, "%.2f", categoryLimit)}",
+                                    text = stringResource(
+                                        R.string.expense_budget_projected,
+                                        "$currencySymbol${String.format(java.util.Locale.US, "%.2f", projectedSpent)}",
+                                        "$currencySymbol${String.format(java.util.Locale.US, "%.2f", categoryLimit)}"
+                                    ),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -602,7 +644,7 @@ fun AddExpenseScreen(
             OutlinedTextField(
                 value = description,
                 onValueChange = { description = it },
-                label = { Text("Description / Notes") },
+                label = { Text(stringResource(R.string.expense_description)) },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 minLines = 3
@@ -613,7 +655,7 @@ fun AddExpenseScreen(
                     selectedDateText = com.finance.splitup.data.DateUtils.formatDisplayDate(expenseDate, existingExpense?.updatedAt ?: 0L),
                     onDateSelected = { expenseDate = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = if (isIncome) "Income Date" else "Expense Date"
+                    label = stringResource(if (isIncome) R.string.expense_income_date else R.string.expense_expense_date)
                 )
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -625,7 +667,12 @@ fun AddExpenseScreen(
                         FilterChip(
                             selected = isSelected,
                             onClick = { expenseDate = quickDate },
-                            label = { Text(quickDate, style = SplitUpType.Caption) },
+                            label = {
+                                Text(
+                                    stringResource(if (quickDate == "Today") R.string.expense_today else R.string.expense_yesterday),
+                                    style = SplitUpType.Caption
+                                )
+                            },
                             shape = RoundedCornerShape(10.dp)
                         )
                     }
@@ -638,7 +685,7 @@ fun AddExpenseScreen(
                 OutlinedTextField(
                     value = paidBy,
                     onValueChange = { paidBy = it },
-                    label = { Text("Received By") },
+                    label = { Text(stringResource(R.string.expense_received_by)) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
                     singleLine = true
@@ -661,13 +708,13 @@ fun AddExpenseScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Receipt Line Items (${editableLineItems.size})", style = SplitUpType.RowTitle)
+                            Text(stringResource(R.string.expense_line_items, editableLineItems.size), style = SplitUpType.RowTitle)
                             TextButton(
                                 onClick = {
                                     val newId = java.util.UUID.randomUUID().toString()
                                     val newItem = com.finance.splitup.data.ReceiptLineItem(
                                         id = newId,
-                                        name = "New Item",
+                                        name = newLineItemName,
                                         price = 0.0
                                     )
                                     editableLineItems = editableLineItems + newItem
@@ -676,7 +723,7 @@ fun AddExpenseScreen(
                             ) {
                                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Add Item", style = SplitUpType.Caption)
+                                Text(stringResource(R.string.expense_add_item), style = SplitUpType.Caption)
                             }
                         }
 
@@ -691,7 +738,7 @@ fun AddExpenseScreen(
                                     onValueChange = { newName ->
                                         editableLineItems = editableLineItems.map { if (it.id == item.id) it.copy(name = newName) else it }
                                     },
-                                    label = { Text("Item Name") },
+                                    label = { Text(stringResource(R.string.expense_item_name)) },
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(10.dp),
                                     singleLine = true
@@ -704,7 +751,7 @@ fun AddExpenseScreen(
                                         val newPrice = filtered.parseAmount()
                                         editableLineItems = editableLineItems.map { if (it.id == item.id) it.copy(price = newPrice) else it }
                                     },
-                                    label = { Text("Price ($currencySymbol)") },
+                                    label = { Text(stringResource(R.string.expense_item_price, currencySymbol)) },
                                     modifier = Modifier.width(110.dp),
                                     shape = RoundedCornerShape(10.dp),
                                     singleLine = true,
@@ -719,7 +766,7 @@ fun AddExpenseScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.DeleteOutline,
-                                        contentDescription = "Delete item",
+                                        contentDescription = stringResource(R.string.expense_delete_item),
                                         tint = MaterialTheme.colorScheme.error
                                     )
                                 }
@@ -730,7 +777,7 @@ fun AddExpenseScreen(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Payment Method", style = SplitUpType.ItemTitleMedium)
+                Text(stringResource(R.string.expense_payment_method), style = SplitUpType.ItemTitleMedium)
                 // #34: wrap the chips instead of clipping them at the edge.
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -766,8 +813,8 @@ fun AddExpenseScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("Recurring Income", style = SplitUpType.RowTitleMedium)
-                        Text("Auto-log this income periodically", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.expense_recurring_income), style = SplitUpType.RowTitleMedium)
+                        Text(stringResource(R.string.expense_recurring_income_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(
                         checked = isRecurring,
@@ -776,7 +823,7 @@ fun AddExpenseScreen(
                 }
 
                 if (isRecurring) {
-                    Text("Frequency", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.expense_frequency), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -786,7 +833,17 @@ fun AddExpenseScreen(
                             FilterChip(
                                 selected = recurringFrequency == freq,
                                 onClick = { recurringFrequency = freq },
-                                label = { Text(freq) }
+                                label = {
+                                    Text(
+                                        stringResource(
+                                            when (freq) {
+                                                "Weekly" -> R.string.expense_freq_weekly
+                                                "Yearly" -> R.string.expense_freq_yearly
+                                                else -> R.string.expense_freq_monthly
+                                            }
+                                        )
+                                    )
+                                }
                             )
                         }
                     }
@@ -806,9 +863,9 @@ fun AddExpenseScreen(
                     val finalDate = com.finance.splitup.data.DateUtils.normalizeExpenseDate(expenseDate) ?: expenseDate
 
                     if (title.isBlank()) {
-                        errorMessage = "Please enter a title."
+                        errorMessage = errorTitleMessage
                     } else if (amt <= 0) {
-                        errorMessage = "Please enter a valid amount greater than 0."
+                        errorMessage = errorAmountMessage
                     } else {
                         isSubmitting = true
                         val nextDueStr = if (isRecurring && isIncome) {
@@ -939,7 +996,15 @@ fun AddExpenseScreen(
             ) {
                 Icon(Icons.Rounded.Check, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(text = if (isInvestment) (if (existingInvestment != null) "Save Investment" else "Add Investment") else if (isIncome) (if (existingExpense != null) "Save Income" else "Add Income") else (if (existingExpense != null) "Save Changes" else "Save Expense"), style = SplitUpType.CardTitle)
+                val saveLabelRes = when {
+                    isInvestment && existingInvestment != null -> R.string.expense_save_investment
+                    isInvestment -> R.string.expense_title_add_investment
+                    isIncome && existingExpense != null -> R.string.expense_save_income
+                    isIncome -> R.string.expense_title_add_income
+                    existingExpense != null -> R.string.expense_save_changes
+                    else -> R.string.expense_save_expense
+                }
+                Text(text = stringResource(saveLabelRes), style = SplitUpType.CardTitle)
             }
         }
     }

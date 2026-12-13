@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texte des Bildschirms "Einstellungen & Profil". -->
+<resources>
+    <string name="settings_title">Einstellungen &amp; Profil</string>
+    <string name="settings_guest_name">Gast</string>
+    <string name="settings_default_user_name">Benutzer</string>
+    <string name="settings_data_stays_on_phone">Daten bleiben auf diesem Gerät</string>
+    <string name="settings_sign_in">Anmelden</string>
+    <string name="settings_edit_profile">Profil bearbeiten</string>
+    <string name="settings_my_qr_code">Mein QR-Code</string>
+
+    <string name="settings_preferences_title">Einstellungen &amp; Allgemein</string>
+    <string name="settings_default_currency">Standardwährung</string>
+    <string name="settings_rates_today">Heute, %1$s</string>
+    <string name="settings_live_rates">Live-Wechselkurse</string>
+    <string name="settings_rates_updated">Live-Wechselkurse erfolgreich aktualisiert!</string>
+    <string name="settings_rates_failed">Kurse konnten nicht aktualisiert werden. Prüfe die Internetverbindung.</string>
+    <string name="settings_updating">Wird aktualisiert...</string>
+    <string name="settings_refresh">Aktualisieren</string>
+    <string name="settings_last_synced">Zuletzt synchronisiert: %1$s</string>
+    <string name="settings_common_rates">Häufige Wechselkurse (Basis: 1 %1$s)</string>
+
+    <string name="settings_app_theme">App-Design</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Hell</string>
+    <string name="settings_theme_dark">Dunkel</string>
+
+    <string name="settings_subscriptions_title">Abos &amp; wiederkehrende Rechnungen</string>
+    <string name="settings_subscriptions_subtitle">Automatische Rechnungen &amp; Erinnerungen verwalten</string>
+    <string name="settings_insights_title">Ausgabenanalyse &amp; Trends</string>
+    <string name="settings_insights_subtitle">Monatsübersicht &amp; Kategorien</string>
+
+    <string name="settings_security_title">Sicherheit &amp; App-Schutz</string>
+    <string name="settings_security_subtitle">Biometrie-Sperre, PIN &amp; Zahlungserkennung</string>
+    <string name="settings_data_title">Daten &amp; Backups</string>
+    <string name="settings_data_subtitle">PDF/CSV-Export, JSON-Backups &amp; Gefahrenzone</string>
+    <string name="settings_about_title">Über SplitUp</string>
+    <string name="settings_bug_title">Fehler melden</string>
+    <string name="settings_bug_subtitle">Protokoll ansehen, teilen oder die Melde-Seite öffnen</string>
+
+    <string name="settings_exit_guest">Gastmodus beenden</string>
+    <string name="settings_sign_out">Abmelden</string>
+    <string name="settings_version">SplitUp v%1$s (%2$d)</string>
+
+    <string name="settings_exit_guest_title">Gastmodus beenden?</string>
+    <string name="settings_exit_guest_body">Du kehrst zum Anmeldebildschirm zurück. Deine Daten bleiben auf diesem Gerät.</string>
+    <string name="settings_cancel">Abbrechen</string>
+    <string name="settings_sign_out_confirm">Möchtest du dich wirklich von SplitUp abmelden?</string>
+    <string name="settings_unsynced_warning">Achtung: Es gibt nicht synchronisierte Offline-Änderungen. Wenn du dich jetzt abmeldest, können Daten verloren gehen.</string>
+    <string name="settings_sync_now">Jetzt synchronisieren</string>
+    <string name="settings_sync_complete">Synchronisierung abgeschlossen!</string>
+    <string name="settings_sync_failed">Synchronisierung fehlgeschlagen: %1$s</string>
+</resources>

@@ -111,17 +111,24 @@ fun GroupDetailScreen(
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("Group Not Found") },
+                    title = { Text(stringResource(com.finance.splitup.R.string.group_not_found_title)) },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(com.finance.splitup.R.string.group_back))
                         }
                     }
                 )
             }
         ) { padding ->
             Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text("This group no longer exists.")
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(stringResource(com.finance.splitup.R.string.group_not_found_body))
+                    Spacer(modifier = Modifier.height(12.dp))
+                    // The only way out used to be the system back gesture.
+                    Button(onClick = onBack, shape = RoundedCornerShape(12.dp)) {
+                        Text(stringResource(com.finance.splitup.R.string.group_back_to_groups))
+                    }
+                }
             }
         }
         return
@@ -255,15 +262,15 @@ fun GroupDetailContent(
                     Column {
                         Text(group.name, style = SplitUpType.ScreenSubtitle)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Icon(Icons.Rounded.Person, contentDescription = "Members", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(Icons.Rounded.Person, contentDescription = stringResource(com.finance.splitup.R.string.group_members_cd), modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             // Never print a raw Firebase id here: an older build
                             // stamped one into createdBy.
                             val creatorText = com.finance.splitup.data.GroupOwnership
                                 .creatorLabel(group, viewModel.currentUserEmail, viewModel.currentUserName, viewModel.currentUid)
-                                ?.let { "Created by $it" }
+                                ?.let { stringResource(com.finance.splitup.R.string.group_created_by, it) }
                             val subtitleText = listOfNotNull(
                                 "${group.members.size}",
-                                if (group.invitedMembers.isNotEmpty()) "${group.invitedMembers.size} invited" else null,
+                                if (group.invitedMembers.isNotEmpty()) stringResource(com.finance.splitup.R.string.group_invited_count, group.invitedMembers.size) else null,
                                 creatorText,
                                 group.type
                             ).joinToString(" • ")
@@ -283,21 +290,30 @@ fun GroupDetailContent(
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(com.finance.splitup.R.string.group_back))
                         }
                     }
                 },
                 actions = {
                     Box {
                         IconButton(onClick = { showMenu = true }) {
-                            Icon(Icons.Rounded.MoreVert, contentDescription = "More Options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(com.finance.splitup.R.string.group_more_options), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         DropdownMenu(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false }
                         ) {
+                            // Read at composition, not inside the click handlers, so
+                            // the text follows a language change.
+                            val shareInviteFormat = stringResource(com.finance.splitup.R.string.group_share_invite_message)
+                            val shareInviteChooser = stringResource(com.finance.splitup.R.string.group_share_invite_chooser)
+                            val csvSubjectFormat = stringResource(com.finance.splitup.R.string.group_export_csv_subject)
+                            val csvChooser = stringResource(com.finance.splitup.R.string.group_export_csv_chooser)
+                            val csvErrorFormat = stringResource(com.finance.splitup.R.string.group_export_csv_error)
+                            val unarchivedFormat = stringResource(com.finance.splitup.R.string.group_unarchived)
+                            val archivedFormat = stringResource(com.finance.splitup.R.string.group_archived)
                             DropdownMenuItem(
-                                text = { Text("Edit Group") },
+                                text = { Text(stringResource(com.finance.splitup.R.string.group_edit_group)) },
                                 onClick = {
                                     showMenu = false
                                     showEditGroupDialog = true
@@ -307,7 +323,7 @@ fun GroupDetailContent(
                             // #22: paying someone other than the next matched
                             // debtor is a secondary action, not a second button.
                             DropdownMenuItem(
-                                text = { Text("Pay someone else") },
+                                text = { Text(stringResource(com.finance.splitup.R.string.group_pay_someone_else)) },
                                 onClick = {
                                     showMenu = false
                                     val first = group.allMembers.firstOrNull() ?: "You"
@@ -319,31 +335,31 @@ fun GroupDetailContent(
                             // #28: invite actions grouped under one label.
                             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                             DropdownMenuItem(
-                                text = { Text("Invite", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                text = { Text(stringResource(com.finance.splitup.R.string.group_invite_section), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                                 onClick = {},
                                 enabled = false
                             )
                             DropdownMenuItem(
-                                text = { Text("Share invite link") },
+                                text = { Text(stringResource(com.finance.splitup.R.string.group_share_invite_link)) },
                                 onClick = {
                                     showMenu = false
                                     viewModel.createInviteLink(group.id) { link, failure ->
                                         if (link == null) {
                                             UiMessage.show(inviteFailureText(failure))
                                         } else {
-                                            val inviteText = "Join my SplitUp group '${group.name}'! Invite link: $link"
+                                            val inviteText = String.format(shareInviteFormat, group.name, link)
                                             val intent = Intent(Intent.ACTION_SEND).apply {
                                                 type = "text/plain"
                                                 putExtra(Intent.EXTRA_TEXT, inviteText)
                                             }
-                                            context.startActivity(Intent.createChooser(intent, "Share Group Invite"))
+                                            context.startActivity(Intent.createChooser(intent, shareInviteChooser))
                                         }
                                     }
                                 },
                                 leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) }
                             )
                             DropdownMenuItem(
-                                text = { Text("Show QR code") },
+                                text = { Text(stringResource(com.finance.splitup.R.string.group_show_qr)) },
                                 onClick = {
                                     showMenu = false
                                     showQrDialog = true
@@ -352,12 +368,12 @@ fun GroupDetailContent(
                             )
                             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                             DropdownMenuItem(
-                                text = { Text("Export", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                text = { Text(stringResource(com.finance.splitup.R.string.group_export_section), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                                 onClick = {},
                                 enabled = false
                             )
                             DropdownMenuItem(
-                                text = { Text("Export CSV") },
+                                text = { Text(stringResource(com.finance.splitup.R.string.group_export_csv)) },
                                 onClick = {
                                     showMenu = false
                                     try {
@@ -365,19 +381,19 @@ fun GroupDetailContent(
                                         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", csvFile)
                                         val intent = Intent(Intent.ACTION_SEND).apply {
                                             type = "text/csv"
-                                            putExtra(Intent.EXTRA_SUBJECT, "Group Expenses CSV - ${group.name}")
+                                            putExtra(Intent.EXTRA_SUBJECT, String.format(csvSubjectFormat, group.name))
                                             putExtra(Intent.EXTRA_STREAM, uri)
                                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                         }
-                                        context.startActivity(Intent.createChooser(intent, "Export Group Expenses CSV"))
+                                        context.startActivity(Intent.createChooser(intent, csvChooser))
                                     } catch (e: Exception) {
-                                        UiMessage.show("CSV export error: ${e.localizedMessage}")
+                                        UiMessage.show(String.format(csvErrorFormat, e.localizedMessage))
                                     }
                                 },
                                 leadingIcon = { Icon(Icons.Rounded.TableChart, contentDescription = null) }
                             )
                             DropdownMenuItem(
-                                text = { Text("Export PDF") },
+                                text = { Text(stringResource(com.finance.splitup.R.string.group_export_pdf)) },
                                 onClick = {
                                     showMenu = false
                                     showExportPreview = true
@@ -386,22 +402,22 @@ fun GroupDetailContent(
                             )
                             if (group.isArchived) {
                                 DropdownMenuItem(
-                                    text = { Text("Unarchive Group") },
+                                    text = { Text(stringResource(com.finance.splitup.R.string.group_unarchive)) },
                                     onClick = {
                                         showMenu = false
                                         viewModel.unarchiveGroup(group.id)
-                                        UiMessage.show("Group '${group.name}' unarchived")
+                                        UiMessage.show(String.format(unarchivedFormat, group.name))
                                         onBack?.invoke()
                                     },
                                     leadingIcon = { Icon(Icons.Rounded.Unarchive, contentDescription = null) }
                                 )
                             } else {
                                 DropdownMenuItem(
-                                    text = { Text("Archive Group") },
+                                    text = { Text(stringResource(com.finance.splitup.R.string.group_archive)) },
                                     onClick = {
                                         showMenu = false
                                         viewModel.archiveGroup(group.id)
-                                        UiMessage.show("Group '${group.name}' archived")
+                                        UiMessage.show(String.format(archivedFormat, group.name))
                                         onBack?.invoke()
                                     },
                                     leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) }
@@ -412,7 +428,7 @@ fun GroupDetailContent(
                                 // Gap #11: a member leaves; the group stays for
                                 // the rest, and only the owner can delete it.
                                 DropdownMenuItem(
-                                    text = { Text("Leave Group", color = MaterialTheme.colorScheme.error) },
+                                    text = { Text(stringResource(com.finance.splitup.R.string.group_leave), color = MaterialTheme.colorScheme.error) },
                                     onClick = {
                                         showMenu = false
                                         showLeaveGroupConfirmDialog = true
@@ -429,7 +445,7 @@ fun GroupDetailContent(
                                     leadingIcon = { Icon(Icons.Rounded.SwapHoriz, contentDescription = null) }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Delete Group", color = MaterialTheme.colorScheme.error) },
+                                    text = { Text(stringResource(com.finance.splitup.R.string.group_delete), color = MaterialTheme.colorScheme.error) },
                                     onClick = {
                                         showMenu = false
                                         showDeleteGroupConfirmDialog = true
@@ -452,7 +468,7 @@ fun GroupDetailContent(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Add Expense")
+                Icon(Icons.Rounded.Add, contentDescription = stringResource(com.finance.splitup.R.string.group_add_expense_cd))
             }
         }
     ) { innerPadding ->
@@ -477,8 +493,8 @@ fun GroupDetailContent(
                         color = MaterialTheme.colorScheme.tertiaryContainer
                     ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Group Invitation Request 📩", style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                            Text("You were invited to join '${group.name}' by ${group.createdBy}. Accept to participate in group expenses and settlements.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f))
+                            Text(stringResource(com.finance.splitup.R.string.group_invitation_title), style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                            Text(stringResource(com.finance.splitup.R.string.group_invitation_body, group.name, group.createdBy), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f))
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
                                     onClick = {
@@ -488,7 +504,7 @@ fun GroupDetailContent(
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(10.dp)
                                 ) {
-                                    Text("Accept Invitation", fontWeight = FontWeight.Bold)
+                                    Text(stringResource(com.finance.splitup.R.string.group_accept_invitation), fontWeight = FontWeight.Bold)
                                 }
                                 OutlinedButton(
                                     onClick = {
@@ -499,7 +515,7 @@ fun GroupDetailContent(
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(10.dp)
                                 ) {
-                                    Text("Decline", fontWeight = FontWeight.Bold)
+                                    Text(stringResource(com.finance.splitup.R.string.group_decline), fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -528,7 +544,7 @@ fun GroupDetailContent(
                             .fillMaxWidth()
                             .padding(22.dp)
                     ) {
-                        Text("Total Group Expenses", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                        Text(stringResource(com.finance.splitup.R.string.group_total_expenses), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
                         AnimatedAmountText(
                             targetAmount = totalSpent,
                             currencySymbol = currencySymbol,
@@ -550,9 +566,9 @@ fun GroupDetailContent(
                             ) {
                                 Text(
                                     text = when {
-                                        userBal > 0.01 -> "Overall: You are owed $currencySymbol${String.format(Locale.US, "%.2f", userBal)}"
-                                        userBal < -0.01 -> "Overall: You owe $currencySymbol${String.format(Locale.US, "%.2f", -userBal)}"
-                                        else -> "✨ All Square — You are fully settled up!"
+                                        userBal > 0.01 -> stringResource(com.finance.splitup.R.string.group_overall_owed, "$currencySymbol${String.format(Locale.US, "%.2f", userBal)}")
+                                        userBal < -0.01 -> stringResource(com.finance.splitup.R.string.group_overall_owe, "$currencySymbol${String.format(Locale.US, "%.2f", -userBal)}")
+                                        else -> stringResource(com.finance.splitup.R.string.group_all_square)
                                     },
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                     fontWeight = FontWeight.Bold,
@@ -568,7 +584,7 @@ fun GroupDetailContent(
                         val balanceRateDate = com.finance.splitup.data.FxRate.frozenDateFor(group, groupCurrency)
                         if (balanceRateDate > 0L) {
                             Text(
-                                "Exchange rate from ${com.finance.splitup.data.FxRate.label(balanceRateDate)}",
+                                stringResource(com.finance.splitup.R.string.group_rate_from, com.finance.splitup.data.FxRate.displayLabel(balanceRateDate)),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                             )
@@ -595,12 +611,12 @@ fun GroupDetailContent(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Member Balances Breakdown", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text(stringResource(com.finance.splitup.R.string.group_balances_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
                         netBalances.forEach { (member, bal) ->
                             val isSelf = com.finance.splitup.data.GroupIdentity.isMe(group, member, selfName, selfEmail)
-                            val displayName = if (isSelf) "You" else formatNameToFirstAndLastInitial(member, selfName)
+                            val displayName = if (isSelf) stringResource(com.finance.splitup.R.string.group_you) else formatNameToFirstAndLastInitial(member, selfName)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -672,7 +688,7 @@ fun GroupDetailContent(
                         ) {
                             Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Add Member", style = SplitUpType.BodySmallAlt, maxLines = 1, softWrap = false)
+                            Text(stringResource(com.finance.splitup.R.string.group_add_member), style = SplitUpType.BodySmallAlt, maxLines = 1, softWrap = false)
                         }
                     }
 
@@ -705,14 +721,15 @@ fun GroupDetailContent(
                             val namesakeHint = when {
                                 !namesakeNotSelf -> ""
                                 memberEmail.contains('@') -> memberEmail.substringBefore('@')
-                                else -> "different account"
+                                else -> stringResource(com.finance.splitup.R.string.group_different_account)
                             }
                             val chipLabel = when {
-                                isSelf && isCreator -> "You (Creator)"
-                                isSelf -> if (member == "You") "You" else "$member (You)"
-                                isCreator && namesakeHint.isNotBlank() -> "$member (Creator · $namesakeHint)"
-                                isCreator -> "$member (Creator)"
-                                namesakeNotSelf -> if (namesakeHint.isNotBlank()) "$member · $namesakeHint" else member
+                                isSelf && isCreator -> stringResource(com.finance.splitup.R.string.group_you_creator)
+                                isSelf -> if (member == "You") stringResource(com.finance.splitup.R.string.group_you)
+                                    else stringResource(com.finance.splitup.R.string.group_member_you, member)
+                                isCreator && namesakeHint.isNotBlank() -> stringResource(com.finance.splitup.R.string.group_member_creator_hint, member, namesakeHint)
+                                isCreator -> stringResource(com.finance.splitup.R.string.group_member_creator, member)
+                                namesakeNotSelf -> if (namesakeHint.isNotBlank()) stringResource(com.finance.splitup.R.string.group_member_hint, member, namesakeHint) else member
                                 else -> member
                             }
 
@@ -731,7 +748,7 @@ fun GroupDetailContent(
                                     {
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
-                                            contentDescription = "Remove Member",
+                                            contentDescription = stringResource(com.finance.splitup.R.string.group_remove_member_cd),
                                             modifier = Modifier
                                                 .size(16.dp)
                                                 .clickable {
@@ -751,14 +768,14 @@ fun GroupDetailContent(
                                 onClick = {
                                     memberToRemove = Pair(member, pendingEmail)
                                 },
-                                label = { Text("$member (Pending)", fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)) },
+                                label = { Text(stringResource(com.finance.splitup.R.string.group_member_pending, member), fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)) },
                                 leadingIcon = {
                                     MemberAvatar(name = member, size = 24.dp, backgroundColor = MaterialTheme.colorScheme.surfaceVariant)
                                 },
                                 trailingIcon = {
                                     Icon(
                                         imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Remove Member",
+                                        contentDescription = stringResource(com.finance.splitup.R.string.group_remove_member_cd),
                                         modifier = Modifier
                                             .size(16.dp)
                                             .clickable {
@@ -781,7 +798,7 @@ fun GroupDetailContent(
             if (selectedGroupTab == 0 && groupPendingReqs.isNotEmpty()) {
                 item {
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text("Pending Approvals ✋", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(com.finance.splitup.R.string.group_pending_approvals), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
                 }
                 items(groupPendingReqs, key = { "top_req_${it.id}" }) { req ->
                     PendingApprovalCard(req = req, group = group, viewModel = viewModel)
@@ -795,14 +812,14 @@ fun GroupDetailContent(
                         onClick = { selectedGroupTab = 0 },
                         shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
                     ) {
-                        Text("Expenses & Settlements")
+                        Text(stringResource(com.finance.splitup.R.string.group_tab_expenses))
                     }
                     SegmentedButton(
                         selected = selectedGroupTab == 1,
                         onClick = { selectedGroupTab = 1 },
                         shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
                     ) {
-                        Text("Activity Feed (${activityLogs.size})")
+                        Text(stringResource(com.finance.splitup.R.string.group_tab_activity, activityLogs.size))
                     }
                 }
             }
@@ -813,12 +830,12 @@ fun GroupDetailContent(
                 if (settlements.isNotEmpty()) {
                     item {
                         Spacer(modifier = Modifier.height(14.dp))
-                        Text("Who Owes Whom?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.alpha(blinkAlpha.value))
+                        Text(stringResource(com.finance.splitup.R.string.group_who_owes_whom), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.alpha(blinkAlpha.value))
                         // These amounts are converted too, so show the rate date.
                         val settlementRateDate = com.finance.splitup.data.FxRate.frozenDateFor(group, groupCurrency)
                         if (settlementRateDate > 0L) {
                             Text(
-                                "Exchange rate from ${com.finance.splitup.data.FxRate.label(settlementRateDate)}",
+                                stringResource(com.finance.splitup.R.string.group_rate_from, com.finance.splitup.data.FxRate.displayLabel(settlementRateDate)),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -841,7 +858,7 @@ fun GroupDetailContent(
                             ) {
                                 Icon(Icons.Rounded.Handshake, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Settle up", style = SplitUpType.BadgeLabel)
+                                Text(stringResource(com.finance.splitup.R.string.group_settle_up), style = SplitUpType.BadgeLabel)
                             }
                         }
                     }
@@ -916,9 +933,9 @@ fun GroupDetailContent(
                                         ) {
                                             Text(
                                                 text = when {
-                                                    isMyDebt -> "You Owe"
-                                                    isOwedToMe -> "Owed to You"
-                                                    else -> "Peer Transfer"
+                                                    isMyDebt -> stringResource(com.finance.splitup.R.string.group_you_owe)
+                                                    isOwedToMe -> stringResource(com.finance.splitup.R.string.group_owed_to_you)
+                                                    else -> stringResource(com.finance.splitup.R.string.group_peer_transfer)
                                                 },
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                                 style = MaterialTheme.typography.labelSmall,
@@ -946,7 +963,7 @@ fun GroupDetailContent(
                                     ) {
                                         Icon(Icons.Rounded.Payment, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Settle up", style = SplitUpType.BadgeLabel)
+                                        Text(stringResource(com.finance.splitup.R.string.group_settle_up), style = SplitUpType.BadgeLabel)
                                     }
                                 } else if (isOwedToMe) {
                                     Surface(
@@ -961,7 +978,7 @@ fun GroupDetailContent(
                                         ) {
                                             Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(16.dp), tint = EmeraldSuccess)
                                             Text(
-                                                text = "Pending payment from ${formatNameToFirstAndLastInitial(settlement.from, selfName)} • Owed to you",
+                                                text = stringResource(com.finance.splitup.R.string.group_pending_payment_from, formatNameToFirstAndLastInitial(settlement.from, selfName)),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = EmeraldSuccess
@@ -981,7 +998,7 @@ fun GroupDetailContent(
                                         ) {
                                             Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Text(
-                                                text = "Transfer between members • No action required from you",
+                                                text = stringResource(com.finance.splitup.R.string.group_transfer_between_members),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -1008,19 +1025,19 @@ fun GroupDetailContent(
                             ) {
                                 myGroupPendingReqs.forEach { pendingReq ->
                                     val what = when (pendingReq.requestType) {
-                                        "EXPENSE_EDIT" -> "edited expense"
-                                        "EXPENSE_DELETE" -> "delete request"
-                                        "SETTLEMENT_RECORD" -> "recorded settlement"
-                                        else -> "change"
+                                        "EXPENSE_EDIT" -> stringResource(com.finance.splitup.R.string.group_request_edit)
+                                        "EXPENSE_DELETE" -> stringResource(com.finance.splitup.R.string.group_request_delete)
+                                        "SETTLEMENT_RECORD" -> stringResource(com.finance.splitup.R.string.group_request_settlement)
+                                        else -> stringResource(com.finance.splitup.R.string.group_request_change)
                                     }
-                                    val approver = if (pendingReq.ownerName.isBlank()) "the group owner" else pendingReq.ownerName
+                                    val approver = if (pendingReq.ownerName.isBlank()) stringResource(com.finance.splitup.R.string.group_approver_owner) else pendingReq.ownerName
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Text("⏳", fontSize = 16.sp)
                                         Text(
-                                            text = "Your $what is awaiting approval from $approver.",
+                                            text = stringResource(com.finance.splitup.R.string.group_request_awaiting, what, approver),
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -1034,7 +1051,7 @@ fun GroupDetailContent(
                                             shape = RoundedCornerShape(8.dp),
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
                                         ) {
-                                            Text("Withdraw", style = SplitUpType.ChipLabel)
+                                            Text(stringResource(com.finance.splitup.R.string.group_withdraw), style = SplitUpType.ChipLabel)
                                         }
                                     }
                                 }
@@ -1045,7 +1062,7 @@ fun GroupDetailContent(
 
                 item {
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text("Expense History", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text(stringResource(com.finance.splitup.R.string.group_expense_history), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 }
 
                 if (group.expenses.isEmpty()) {
@@ -1054,7 +1071,7 @@ fun GroupDetailContent(
                             modifier = Modifier.fillMaxWidth().padding(32.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("No shared expenses yet. Tap + to add the first expense.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(com.finance.splitup.R.string.group_no_expenses), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 } else {
@@ -1137,7 +1154,7 @@ fun GroupDetailContent(
                                                             shape = RoundedCornerShape(6.dp),
                                                             color = MaterialTheme.colorScheme.tertiaryContainer
                                                         ) {
-                                                            Text(text = "Custom", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = SplitUpType.MicroLabel, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                                                            Text(text = stringResource(com.finance.splitup.R.string.group_custom_split), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = SplitUpType.MicroLabel, color = MaterialTheme.colorScheme.onTertiaryContainer)
                                                         }
                                                     }
                                                     // This expense has a change the group owner still has to approve —
@@ -1145,7 +1162,7 @@ fun GroupDetailContent(
                                                     myGroupPendingReqs.firstOrNull { it.targetId == expense.id }?.let { pendingReq ->
                                                         Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                                                             Text(
-                                                                text = if (pendingReq.requestType == "EXPENSE_DELETE") "⏳ Delete pending approval" else "⏳ Edit pending approval",
+                                                                text = if (pendingReq.requestType == "EXPENSE_DELETE") stringResource(com.finance.splitup.R.string.group_pending_delete) else stringResource(com.finance.splitup.R.string.group_pending_edit),
                                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                                                 style = SplitUpType.MicroLabel,
                                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1165,13 +1182,17 @@ fun GroupDetailContent(
                                                 }
                                                 val splitLabel = when {
                                                     splitMembers.isEmpty() -> null
-                                                    splitMembers.size == 1 -> "Not split"
-                                                    else -> "Split: " + joinNameList(
-                                                        splitMembers.map { formatNameToFirstAndLastInitial(it, selfName) }.distinct()
+                                                    splitMembers.size == 1 -> stringResource(com.finance.splitup.R.string.group_not_split)
+                                                    else -> stringResource(
+                                                        com.finance.splitup.R.string.group_split_prefix,
+                                                        joinNameList(splitMembers.map { formatNameToFirstAndLastInitial(it, selfName) }.distinct())
                                                     )
                                                 }
                                                 Text(
-                                                    text = listOfNotNull("Paid by $formattedPaidBy", splitLabel).joinToString(" • "),
+                                                    text = listOfNotNull(
+                                                        stringResource(com.finance.splitup.R.string.group_paid_by, formattedPaidBy),
+                                                        splitLabel
+                                                    ).joinToString(" • "),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     // No line cap: at a large text setting the
@@ -1198,7 +1219,8 @@ fun GroupDetailContent(
                                                     color = if (isPayer) EmeraldSuccess.copy(alpha = 0.12f) else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
                                                 ) {
                                                     Text(
-                                                        text = if (isPayer) "You paid $currencySym${String.format(Locale.US, "%.2f", expense.amount)}" else "Your share: $currencySym${String.format(Locale.US, "%.2f", myShare)}",
+                                                        text = if (isPayer) stringResource(com.finance.splitup.R.string.group_you_paid, "$currencySym${String.format(Locale.US, "%.2f", expense.amount)}")
+                                                        else stringResource(com.finance.splitup.R.string.group_your_share, "$currencySym${String.format(Locale.US, "%.2f", myShare)}"),
                                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                                         fontWeight = FontWeight.Bold,
                                                         fontSize = 11.sp,
@@ -1222,19 +1244,19 @@ fun GroupDetailContent(
                                         ) {
                                             Icon(
                                                 imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                                contentDescription = if (isExpanded) "Hide breakdown" else "View itemized split",
+                                                contentDescription = if (isExpanded) stringResource(com.finance.splitup.R.string.group_hide_breakdown_cd) else stringResource(com.finance.splitup.R.string.group_view_split_cd),
                                                 modifier = Modifier.size(22.dp),
                                                 tint = MaterialTheme.colorScheme.primary
                                             )
                                         }
                                         Row {
                                             IconButton(onClick = { onEditGroupExpense(group.id, expense.id) }, modifier = Modifier.size(32.dp)) {
-                                                Icon(Icons.Rounded.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp))
+                                                Icon(Icons.Rounded.Edit, contentDescription = stringResource(com.finance.splitup.R.string.group_edit_cd), tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp))
                                             }
                                             IconButton(onClick = { viewModel.deleteGroupExpense(group.id, expense.id) }, modifier = Modifier.size(32.dp)) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.DeleteOutline,
-                                                    contentDescription = "Delete",
+                                                    contentDescription = stringResource(com.finance.splitup.R.string.group_delete_cd),
                                                     tint = MaterialTheme.colorScheme.error,
                                                     modifier = Modifier.size(18.dp)
                                                 )
@@ -1260,7 +1282,7 @@ fun GroupDetailContent(
                                                 )
                                             }
 
-                                            Text("Itemized Member Split Breakdown:", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(stringResource(com.finance.splitup.R.string.group_itemized_breakdown), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             
                                             val memberShares: Map<String, Double> = if (isCustomSplit && expense.memberSplits.isNotEmpty()) {
                                                 expense.memberSplits
@@ -1284,7 +1306,7 @@ fun GroupDetailContent(
                                                         Text(displayName, style = MaterialTheme.typography.bodyMedium, fontWeight = if (isMe) FontWeight.Bold else FontWeight.Normal)
                                                         if (isGuest) {
                                                             Surface(shape = RoundedCornerShape(4.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                                                                Text("Guest", modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                                Text(stringResource(com.finance.splitup.R.string.group_guest), modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                             }
                                                         }
                                                     }
@@ -1305,13 +1327,13 @@ fun GroupDetailContent(
             } else {
                 item {
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text("Group Activity Stream", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text(stringResource(com.finance.splitup.R.string.group_activity_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 }
 
                 if (groupPendingReqs.isNotEmpty()) {
                     item {
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text("Pending Approvals ✋", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+                        Text(stringResource(com.finance.splitup.R.string.group_pending_approvals), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
                     }
                     items(groupPendingReqs, key = { "req_${it.id}" }) { req ->
                         PendingApprovalCard(req = req, group = group, viewModel = viewModel)
@@ -1326,7 +1348,7 @@ fun GroupDetailContent(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                         ) {
                             Box(modifier = Modifier.padding(24.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                Text("No activity recorded yet for this group.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(com.finance.splitup.R.string.group_no_activity), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -1340,12 +1362,14 @@ fun GroupDetailContent(
                             "EXPENSE_UPDATED" -> Icons.Rounded.Edit
                             else -> Icons.Rounded.History
                         }
+                        val fallbackRecently = stringResource(com.finance.splitup.R.string.group_recently)
+                        val undoneToast = stringResource(com.finance.splitup.R.string.group_action_undone_toast)
                         val timeFormatted = remember(log.timestamp) {
                             try {
                                 val sdf = java.text.SimpleDateFormat("MMM dd, h:mm a", java.util.Locale.US)
                                 sdf.format(java.util.Date(log.timestamp))
                             } catch (_: Exception) {
-                                "Recently"
+                                fallbackRecently
                             }
                         }
                         Card(
@@ -1371,7 +1395,7 @@ fun GroupDetailContent(
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(text = log.description, style = SplitUpType.ItemTitleMedium)
-                                    Text(text = "By ${log.actorName} • $timeFormatted", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                                    Text(text = stringResource(com.finance.splitup.R.string.group_activity_by, log.actorName, timeFormatted), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
 
                                     // A delete stays undoable only while the
                                     // expense is still missing — once it is
@@ -1389,12 +1413,12 @@ fun GroupDetailContent(
                                             onClick = {
                                                 if (log.actionType == "EXPENSE_ADDED" && log.referenceId.isNotBlank() && log.payloadJson.isBlank()) {
                                                     viewModel.deleteGroupExpense(group.id, log.referenceId)
-                                                    UiMessage.show("Action undone!")
+                                                    UiMessage.show(undoneToast)
                                                 } else {
                                                     viewModel.undoActivityLog(log)
                                                     // The restore prints its own name.
                                                     if (log.actionType != "EXPENSE_DELETED" && log.actionType != "GROUP_EXPENSE_DELETED") {
-                                                        UiMessage.show("Action undone!")
+                                                        UiMessage.show(undoneToast)
                                                     }
                                                 }
                                             },
@@ -1404,11 +1428,11 @@ fun GroupDetailContent(
                                         ) {
                                             Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = null, modifier = Modifier.size(14.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Undo", style = SplitUpType.ChipLabel)
+                                            Text(stringResource(com.finance.splitup.R.string.group_undo), style = SplitUpType.ChipLabel)
                                         }
                                     } else if (log.isUndone) {
                                         Spacer(modifier = Modifier.height(4.dp))
-                                        Text("Action Undone ↩️", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                                        Text(stringResource(com.finance.splitup.R.string.group_action_undone), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
                                     }
                                 }
                             }
@@ -1506,26 +1530,31 @@ fun GroupDetailContent(
             onDismissRequest = { viewModel.clearPendingPortalPayment() },
             title = {
                 Text(
-                    "Opened ${pendingPortal.portal} — did you send the payment?",
+                    stringResource(com.finance.splitup.R.string.group_portal_title, pendingPortal.portal),
                     style = SplitUpType.SectionTitle
                 )
             },
             text = {
                 Text(
-                    "${Currencies.getSymbol(pendingPortal.currency)}${String.format(java.util.Locale.US, "%.2f", pendingPortal.amount)} " +
-                            "from ${if (isSelfDisplayName(pendingPortal.payer, selfName, selfEmail)) "You" else pendingPortal.payer} to ${if (isSelfDisplayName(pendingPortal.payee, selfName, selfEmail)) "You" else pendingPortal.payee} in '${pendingPortal.groupName}'. " +
-                            "Confirming records it (and asks ${pendingPortal.payee} to approve when required).",
+                    stringResource(
+                        com.finance.splitup.R.string.group_portal_body,
+                        "${Currencies.getSymbol(pendingPortal.currency)}${String.format(java.util.Locale.US, "%.2f", pendingPortal.amount)}",
+                        if (isSelfDisplayName(pendingPortal.payer, selfName, selfEmail)) stringResource(com.finance.splitup.R.string.group_you) else pendingPortal.payer,
+                        if (isSelfDisplayName(pendingPortal.payee, selfName, selfEmail)) stringResource(com.finance.splitup.R.string.group_you) else pendingPortal.payee,
+                        pendingPortal.groupName,
+                        pendingPortal.payee
+                    ),
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
             confirmButton = {
                 TextButton(onClick = { viewModel.confirmPendingPortalPayment() }) {
-                    Text("Yes, record it ✓")
+                    Text(stringResource(com.finance.splitup.R.string.group_confirm_record))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.clearPendingPortalPayment() }) {
-                    Text("Not yet")
+                    Text(stringResource(com.finance.splitup.R.string.group_not_yet))
                 }
             }
         )
@@ -1555,21 +1584,19 @@ fun GroupDetailContent(
     if (showLeaveGroupConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showLeaveGroupConfirmDialog = false },
-            title = { Text("Leave '${group.name}'?") },
+            title = { Text(stringResource(com.finance.splitup.R.string.group_leave_title, group.name)) },
             text = {
-                Text(
-                    "You will stop seeing this group and its expenses. The group and your recorded debts stay with the other members."
-                )
+                Text(stringResource(com.finance.splitup.R.string.group_leave_body))
             },
             confirmButton = {
                 TextButton(onClick = {
                     showLeaveGroupConfirmDialog = false
                     viewModel.leaveGroup(group.id)
                     onBack?.invoke()
-                }) { Text("Leave Group", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(com.finance.splitup.R.string.group_leave), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { showLeaveGroupConfirmDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showLeaveGroupConfirmDialog = false }) { Text(stringResource(com.finance.splitup.R.string.group_cancel)) }
             }
         )
     }
@@ -1584,6 +1611,14 @@ fun GroupDetailContent(
     }
 
     if (showExportPreview) {
+        // Read at composition, not inside the export handler, so the texts
+        // follow a language change.
+        val pdfNotificationTitle = stringResource(com.finance.splitup.R.string.group_pdf_notification_title)
+        val pdfNotificationBodyFormat = stringResource(com.finance.splitup.R.string.group_pdf_notification_body)
+        val pdfShareSubjectFormat = stringResource(com.finance.splitup.R.string.group_pdf_share_subject)
+        val pdfChooser = stringResource(com.finance.splitup.R.string.group_pdf_chooser)
+        val pdfFailed = stringResource(com.finance.splitup.R.string.group_pdf_failed)
+        val pdfErrorFormat = stringResource(com.finance.splitup.R.string.group_pdf_error)
         ExportPdfPreviewDialog(
             group = group,
             netBalances = netBalances,
@@ -1594,23 +1629,23 @@ fun GroupDetailContent(
                     val pdfFile = com.finance.splitup.data.PdfGenerator.generateGroupStatementPdf(context, group, netBalances, settlements)
                     if (pdfFile != null) {
                         viewModel.postSystemNotification(
-                            "PDF Statement Generated 📄",
-                            "Group statement for '${group.name}' is ready to view.",
+                            pdfNotificationTitle,
+                            String.format(pdfNotificationBodyFormat, group.name),
                             com.finance.splitup.viewmodel.FinanceViewModel.CHANNEL_EXPORTS_INSIGHTS
                         )
                         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", pdfFile)
                         val intent = Intent(Intent.ACTION_SEND).apply {
                             type = "application/pdf"
-                            putExtra(Intent.EXTRA_SUBJECT, "Group Statement PDF - ${group.name}")
+                            putExtra(Intent.EXTRA_SUBJECT, String.format(pdfShareSubjectFormat, group.name))
                             putExtra(Intent.EXTRA_STREAM, uri)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
-                        context.startActivity(Intent.createChooser(intent, "Export Group PDF Statement"))
+                        context.startActivity(Intent.createChooser(intent, pdfChooser))
                     } else {
-                        UiMessage.show("Failed to generate group statement PDF")
+                        UiMessage.show(pdfFailed)
                     }
                 } catch (e: Exception) {
-                    UiMessage.show("PDF export failed: ${e.localizedMessage}")
+                    UiMessage.show(String.format(pdfErrorFormat, e.localizedMessage))
                 }
             }
         )

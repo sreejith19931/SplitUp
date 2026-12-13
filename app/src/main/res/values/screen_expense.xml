@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Text of the add / edit expense screen (expense, income and investment). -->
+<resources>
+
+    <string name="expense_title_add_personal">Add Personal Expense</string>
+    <string name="expense_title_edit_personal">Edit Personal Expense</string>
+    <string name="expense_title_add_income">Add Income</string>
+    <string name="expense_title_edit_income">Edit Income</string>
+    <string name="expense_title_add_investment">Add Investment</string>
+    <string name="expense_title_edit_investment">Edit Investment</string>
+
+    <string name="expense_entry_type">Entry Type</string>
+    <string name="expense_type_expense">Expense</string>
+    <string name="expense_type_income">Income</string>
+    <string name="expense_type_investment">Investment</string>
+
+    <string name="expense_scan_receipt">Scan Receipt</string>
+    <string name="expense_scan_receipt_cd">Scan a receipt</string>
+    <string name="expense_back">Back</string>
+
+    <string name="expense_title_hint_expense">Expense Title (e.g. Grocery)</string>
+    <string name="expense_title_hint_income">Income Title (e.g. Salary)</string>
+    <string name="expense_title_hint_asset">Asset Title (e.g. Apple Stock, Vanguard ETF)</string>
+    <string name="expense_auto_category">Auto-detected category: %1$s</string>
+
+    <string name="expense_amount">Amount</string>
+    <string name="expense_currency">Currency</string>
+    <string name="expense_travel_mode">Travel Mode: ~ %1$s (%2$s)</string>
+
+    <string name="expense_asset_category">Asset Category</string>
+    <string name="expense_broker">Broker / Platform</string>
+    <string name="expense_broker_hint">Zerodha, Groww, Trade Republic, Scalable Capital, Robinhood, Binance…</string>
+    <string name="expense_transaction_type">Transaction Type</string>
+    <string name="expense_buy">Buy / Contribution</string>
+    <string name="expense_sell">Sell / Withdrawal</string>
+    <string name="expense_dividend">Dividend / Return</string>
+
+    <string name="expense_category">Category</string>
+    <string name="expense_subcategory">Sub-category</string>
+    <string name="expense_budget_exceeded">Budget exceeded for %1$s!</string>
+    <string name="expense_budget_warning">Budget warning: approaching the limit</string>
+    <string name="expense_budget_projected">Projected: %1$s / Limit: %2$s</string>
+
+    <string name="expense_description">Description / Notes</string>
+    <string name="expense_income_date">Income Date</string>
+    <string name="expense_expense_date">Expense Date</string>
+    <string name="expense_today">Today</string>
+    <string name="expense_yesterday">Yesterday</string>
+    <string name="expense_received_by">Received By</string>
+
+    <string name="expense_line_items">Receipt Line Items (%1$d)</string>
+    <string name="expense_line_item_default_name">New Item</string>
+    <string name="expense_add_item">Add Item</string>
+    <string name="expense_item_name">Item Name</string>
+    <string name="expense_item_price">Price (%1$s)</string>
+    <string name="expense_delete_item">Delete item</string>
+
+    <string name="expense_payment_method">Payment Method</string>
+    <string name="expense_error_title">Please enter a title.</string>
+    <string name="expense_error_amount">Please enter a valid amount greater than 0.</string>
+
+    <string name="expense_recurring_income">Recurring Income</string>
+    <string name="expense_recurring_income_hint">Auto-log this income periodically</string>
+    <string name="expense_frequency">Frequency</string>
+    <string name="expense_freq_weekly">Weekly</string>
+    <string name="expense_freq_monthly">Monthly</string>
+    <string name="expense_freq_yearly">Yearly</string>
+
+    <string name="expense_save_expense">Save Expense</string>
+    <string name="expense_save_changes">Save Changes</string>
+    <string name="expense_save_income">Save Income</string>
+    <string name="expense_save_investment">Save Investment</string>
+
+</resources>

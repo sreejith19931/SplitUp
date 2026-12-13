@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Text of the Settings & Profile screen. -->
+<resources>
+    <string name="settings_title">Settings &amp; Profile</string>
+    <string name="settings_guest_name">Guest</string>
+    <string name="settings_default_user_name">User</string>
+    <string name="settings_data_stays_on_phone">Data stays on this phone</string>
+    <string name="settings_sign_in">Sign in</string>
+    <string name="settings_edit_profile">Edit Profile</string>
+    <string name="settings_my_qr_code">My QR Code</string>
+
+    <string name="settings_preferences_title">Preferences &amp; General</string>
+    <string name="settings_default_currency">Default Currency</string>
+    <string name="settings_rates_today">Today, %1$s</string>
+    <string name="settings_live_rates">Live Exchange Rates</string>
+    <string name="settings_rates_updated">Live exchange rates updated successfully!</string>
+    <string name="settings_rates_failed">Failed to update rates. Check internet connection.</string>
+    <string name="settings_updating">Updating...</string>
+    <string name="settings_refresh">Refresh</string>
+    <string name="settings_last_synced">Last synced: %1$s</string>
+    <string name="settings_common_rates">Common Exchange Rates (Base: 1 %1$s)</string>
+
+    <string name="settings_app_theme">App Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+
+    <string name="settings_subscriptions_title">Subscriptions &amp; Recurring Bills</string>
+    <string name="settings_subscriptions_subtitle">Manage automated bills &amp; reminders</string>
+    <string name="settings_insights_title">Spending Insights &amp; Trends</string>
+    <string name="settings_insights_subtitle">Monthly overview &amp; category breakdown</string>
+
+    <string name="settings_security_title">Security &amp; App Protection</string>
+    <string name="settings_security_subtitle">Biometric lock, PIN &amp; payment notification detector</string>
+    <string name="settings_data_title">Data &amp; Backups</string>
+    <string name="settings_data_subtitle">PDF/CSV exports, JSON backups &amp; danger zone</string>
+    <string name="settings_about_title">About SplitUp</string>
+    <string name="settings_bug_title">Report a bug</string>
+    <string name="settings_bug_subtitle">See the log, share it, or open the report page</string>
+
+    <string name="settings_exit_guest">Exit guest mode</string>
+    <string name="settings_sign_out">Sign Out</string>
+    <string name="settings_version">SplitUp v%1$s (%2$d)</string>
+
+    <string name="settings_exit_guest_title">Exit guest mode?</string>
+    <string name="settings_exit_guest_body">You will return to the sign-in screen. Your data stays on this phone.</string>
+    <string name="settings_cancel">Cancel</string>
+    <string name="settings_sign_out_confirm">Are you sure you want to sign out of SplitUp?</string>
+    <string name="settings_unsynced_warning">Warning: You have unsynced offline changes. Signing out now may result in data loss if you don\'t sync first.</string>
+    <string name="settings_sync_now">Sync Now</string>
+    <string name="settings_sync_complete">Sync completed successfully!</string>
+    <string name="settings_sync_failed">Sync failed: %1$s</string>
+</resources>

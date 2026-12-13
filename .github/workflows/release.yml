@@ -76,10 +76,30 @@ jobs:
         run: |
           ./gradlew assembleRelease bundleRelease --no-daemon
 
-      - name: Verify the APK signature
+      # The keystore secrets could point at the wrong file. Publish nothing
+      # unless the APK carries the release key's certificate fingerprint.
+      - name: Verify the APK signature and certificate
         run: |
+          set -euo pipefail
+          EXPECTED="20:DF:F4:97:2F:91:10:3B:99:7A:49:BB:79:C7:E8:97:62:39:DF:40:03:FB:96:86:10:FA:E0:23:B5:E1:B0:77"
+          WANT=$(echo "$EXPECTED" | tr -d ':' | tr 'A-F' 'a-f')
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$BT/apksigner" verify --print-certs app/build/outputs/apk/release/*.apk
+          for APK in app/build/outputs/apk/release/*.apk; do
+            echo "Checking $APK"
+            "$BT/apksigner" verify --print-certs "$APK"
+            GOT=$( "$BT/apksigner" verify --print-certs "$APK" | sed -n 's/.*certificate SHA-256 digest: //p' | tr -d ':' | tr 'A-F' 'a-f' | sort -u )
+            if [ -z "$GOT" ]; then
+              echo "::error::$APK has no signer certificate"
+              exit 1
+            fi
+            for FP in $GOT; do
+              if [ "$FP" != "$WANT" ]; then
+                echo "::error::$APK is signed with $FP, not the release key $EXPECTED"
+                exit 1
+              fi
+            done
+            echo "OK: $APK is signed with the release key ($EXPECTED)"
+          done
 
       # R8 can strip a constructor that Android needs to build a class by
       # reflection. That shipped in 1.7.1 and crashed the app on start, so the

@@ -298,9 +298,39 @@ object CloudSyncManager {
      */
     internal fun clampUpdatedAt(
         timestamp: Long,
-        now: Long = System.currentTimeMillis(),
-        maxAheadMs: Long = 5 * 60 * 1000L
-    ): Long = if (timestamp > now + maxAheadMs) now else timestamp
+        now: Long = CloudClock.now(),
+        maxAheadMs: Long = SyncTime.MAX_AHEAD_MS
+    ): Long = SyncTime.clamp(timestamp, now, maxAheadMs)
+
+    /**
+     * Measures the distance between the phone clock and the server clock.
+     *
+     * The doc is stamped by the server, so reading it back gives the server
+     * time. A phone that is slow then no longer loses every merge, and a phone
+     * that is fast no longer wins every merge.
+     */
+    private suspend fun measureServerClock(uid: String, db: com.google.firebase.firestore.FirebaseFirestore) {
+        try {
+            withTimeout(SYNC_TIMEOUT_MS) {
+                val ref = db.collection("users").document(uid)
+                    .collection("sync_clock").document("clock")
+                val localBefore = System.currentTimeMillis()
+                ref.set(
+                    mapOf("at" to com.google.firebase.firestore.FieldValue.serverTimestamp())
+                ).await()
+                val snapshot = ref.get(com.google.firebase.firestore.Source.SERVER).await()
+                val serverAt = snapshot.getTimestamp(
+                    "at",
+                    com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                )
+                if (serverAt != null) {
+                    CloudClock.observeServerTime(serverAt.toDate().time, localBefore)
+                }
+            }
+        } catch (e: Exception) {
+            AppLog.w(TAG, "Could not measure the server clock", e)
+        }
+    }
 
     internal fun mergeFetchedGroupExpenses(
         subcollExpenses: List<GroupExpense>,
@@ -1269,6 +1299,9 @@ object CloudSyncManager {
                     SyncPrefs.setLastSyncUid(prefs, uid)
                     SyncPrefs.setGuestTransferPending(prefs, false)
                     }
+
+                    // A wrong phone clock must not decide a merge.
+                    if (CloudClock.needsMeasurement()) measureServerClock(uid, db)
 
                     // Push local dirty changes first
                     pushAllLocalDataToCloud(repository)

@@ -363,6 +363,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteAccount(
+        password: String? = null,
         onSuccess: () -> Unit,
         onError: (String) -> Unit
     ) {
@@ -371,9 +372,46 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             onError("No logged in user found.")
             return
         }
+        // 0. Confirm it is the account holder BEFORE any cloud record goes.
+        //    A stolen unlocked phone must not be able to erase the account.
+        val hasPasswordSignIn = try {
+            user.providerData.any { it.providerId == "password" }
+        } catch (_: Exception) {
+            true
+        }
+        val minutesSinceSignIn = try {
+            val last = user.metadata?.lastSignInTimestamp ?: 0L
+            if (last <= 0L) null else (System.currentTimeMillis() - last) / 60_000L
+        } catch (_: Exception) {
+            null
+        }
+        com.finance.splitup.data.DeleteAccountGate
+            .check(hasPasswordSignIn, password, minutesSinceSignIn)
+            ?.let { message ->
+                onError(message)
+                return
+            }
         viewModelScope.launch {
             _authState.value = AuthState.Loading
             try {
+                if (hasPasswordSignIn) {
+                    // A wrong password stops here: nothing has been removed yet.
+                    try {
+                        val credential = com.google.firebase.auth.EmailAuthProvider.getCredential(
+                            user.email.orEmpty(),
+                            password.orEmpty()
+                        )
+                        user.reauthenticate(credential).await()
+                    } catch (e: com.google.firebase.auth.FirebaseAuthInvalidCredentialsException) {
+                        _authState.value = AuthState.Authenticated(user)
+                        onError("That password is not correct. Your account was not deleted.")
+                        return@launch
+                    } catch (e: Exception) {
+                        _authState.value = AuthState.Authenticated(user)
+                        onError("SplitUp could not confirm your password. Your account was not deleted. Check your internet connection and try again.")
+                        return@launch
+                    }
+                }
                 val uid = user.uid
                 // 1. Wipe cloud data FIRST, while the session is still valid.
                 //    Deleting the auth user revokes the token and every Firestore

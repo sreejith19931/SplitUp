@@ -3068,7 +3068,12 @@ class FinanceViewModel @JvmOverloads constructor(
         return calculateGroupSettlementsUseCase.calculateSettlements(group, targetCurrency, currentUserName, currentUserEmail)
     }
 
-    fun exportBackupJson(): String {
+    /**
+     * The backup file. With [password] the JSON is encrypted, so a shared file
+     * holds no readable name, address or amount. Without one the file is plain
+     * JSON, and the screen says so before it exports.
+     */
+    fun exportBackupJson(password: String? = null): String {
         val payload = BackupPayload(
             expenses = expenses.value,
             budgets = budgets.value,
@@ -3077,16 +3082,39 @@ class FinanceViewModel @JvmOverloads constructor(
             recurringExpenses = recurringExpenses.value,
             investments = investments.value
         )
-        return Json.encodeToString(payload)
+        val json = Json.encodeToString(payload)
+        return if (password.isNullOrEmpty()) json else com.finance.splitup.data.BackupCrypto.encrypt(json, password)
     }
 
     /**
      * Gap #17/#18/#19: reports the real result, never overwrites a newer local
      * row, never restores a group this phone deleted, and carries investments.
      */
-    fun importBackupJson(jsonStr: String, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+    fun importBackupJson(
+        jsonStr: String,
+        password: String? = null,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        // A protected file must be opened before it is read as JSON.
+        val plain = if (com.finance.splitup.data.BackupCrypto.isEncrypted(jsonStr)) {
+            if (password.isNullOrEmpty()) {
+                onResult(false, "This backup is protected by a password. Enter the password to restore it.")
+                return
+            }
+            try {
+                com.finance.splitup.data.BackupCrypto.decrypt(jsonStr, password)
+            } catch (e: com.finance.splitup.data.BackupCrypto.WrongPasswordException) {
+                onResult(false, "That password is not correct for this backup file.")
+                return
+            } catch (e: Exception) {
+                onResult(false, "That password-protected backup could not be opened.")
+                return
+            }
+        } else {
+            jsonStr
+        }
         val payload = try {
-            Json.decodeFromString<BackupPayload>(jsonStr)
+            Json.decodeFromString<BackupPayload>(plain)
         } catch (e: Exception) {
             onResult(false, "That file is not a SplitUp backup.")
             return

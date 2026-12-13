@@ -70,6 +70,10 @@ class GroupSpentMetricsTest {
         val result = CalculateGroupMetricsUseCase().calculateTotalGroupSpent(g)
         // Group base is the first expense's currency (EUR); the USD row must be
         // converted, not raw-added: result must differ from a naive 30.0.
-        assertEquals(20.0 + com.finance.splitup.data.Currencies.convert(10.0, "USD", "EUR"), result, 0.001)
+        // The total is at cent level, so the expected value is rounded too.
+        val expected = com.finance.splitup.domain.MoneyMath.round2(
+            20.0 + com.finance.splitup.data.Currencies.convert(10.0, "USD", "EUR")
+        )
+        assertEquals(expected, result, 0.001)
     }
 }

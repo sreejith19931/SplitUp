@@ -26,6 +26,11 @@ class AccountDeletionTest {
             return if (AccountDeletion.PRIVATE_DATA in failing) listOf("users/$uid/expenses") else emptyList()
         }
 
+        override suspend fun deleteReceiptImages(uid: String, email: String?): List<String> {
+            calls += AccountDeletion.RECEIPTS
+            return if (AccountDeletion.RECEIPTS in failing) listOf("receipts") else emptyList()
+        }
+
         override suspend fun deleteLookup(uid: String, email: String?): List<String> {
             calls += AccountDeletion.LOOKUP
             return if (AccountDeletion.LOOKUP in failing) listOf("user_lookup") else emptyList()
@@ -51,6 +56,7 @@ class AccountDeletionTest {
         assertEquals(
             listOf(
                 AccountDeletion.PRIVATE_DATA,
+                AccountDeletion.RECEIPTS,
                 AccountDeletion.LOOKUP,
                 AccountDeletion.APPROVALS,
                 AccountDeletion.GROUPS
@@ -68,7 +74,7 @@ class AccountDeletionTest {
 
         assertFalse(result.ok)
         assertEquals(listOf(AccountDeletion.LOOKUP), result.failedSteps)
-        assertEquals(4, fake.calls.size)
+        assertEquals(5, fake.calls.size)
     }
 
     @Test
@@ -80,7 +86,7 @@ class AccountDeletionTest {
         assertEquals(listOf(AccountDeletion.PRIVATE_DATA), result.failedSteps)
         assertEquals("network down", result.firstProblem)
         // The rest was still attempted.
-        assertEquals(4, fake.calls.size)
+        assertEquals(5, fake.calls.size)
     }
 
     @Test
@@ -94,6 +100,16 @@ class AccountDeletionTest {
         assertTrue(message, message.contains("try again"))
         // It must not claim that anything was removed.
         assertFalse(message, message.contains("deleted successfully"))
+    }
+
+    @Test
+    fun theReceiptPhotosAreClearedAndAFailureThereStopsTheDelete() = runTest {
+        val fake = FakeEraser(failing = setOf(AccountDeletion.RECEIPTS))
+        val result = AccountDeletion.run("uid-1", "me@x.com", fake)
+
+        assertFalse(result.ok)
+        assertEquals(listOf(AccountDeletion.RECEIPTS), result.failedSteps)
+        assertTrue(result.failedSteps.first().contains("receipt"))
     }
 
     @Test

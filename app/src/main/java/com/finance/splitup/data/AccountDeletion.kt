@@ -7,6 +7,10 @@ package com.finance.splitup.data
  */
 interface AccountEraser {
     suspend fun deletePrivateData(uid: String, email: String?): List<String>
+
+    /** Receipt photos in Storage. A default keeps older test doubles working. */
+    suspend fun deleteReceiptImages(uid: String, email: String?): List<String> = emptyList()
+
     suspend fun deleteLookup(uid: String, email: String?): List<String>
     suspend fun deleteApprovalRequests(uid: String, email: String?): List<String>
     suspend fun leaveGroupsAndCleanup(uid: String, email: String?): List<String>
@@ -30,6 +34,7 @@ data class AccountDeletionResult(val failures: Map<String, List<String>>) {
  */
 object AccountDeletion {
     const val PRIVATE_DATA = "your private data"
+    const val RECEIPTS = "your receipt images"
     const val LOOKUP = "your profile entry"
     const val APPROVALS = "your approval requests"
     const val GROUPS = "your group memberships"
@@ -47,6 +52,7 @@ object AccountDeletion {
         }
 
         step(PRIVATE_DATA) { eraser.deletePrivateData(uid, email) }
+        step(RECEIPTS) { eraser.deleteReceiptImages(uid, email) }
         step(LOOKUP) { eraser.deleteLookup(uid, email) }
         step(APPROVALS) { eraser.deleteApprovalRequests(uid, email) }
         step(GROUPS) { eraser.leaveGroupsAndCleanup(uid, email) }

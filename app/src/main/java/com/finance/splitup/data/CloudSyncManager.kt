@@ -194,6 +194,38 @@ object CloudSyncManager {
         }
     }
 
+    /** Deletes one receipt image. A missing file is not an error: the goal is
+     *  that no photo outlives its row. */
+    suspend fun deleteReceiptImage(storagePath: String) {
+        try {
+            withTimeout(SYNC_TIMEOUT_MS) {
+                FirebaseStorage.getInstance().reference.child(storagePath).delete().await()
+            }
+        } catch (e: Exception) {
+            AppLog.w(TAG, "Receipt image not deleted (missing or offline): $storagePath", e)
+        }
+    }
+
+    /** Deletes every receipt image under one folder (a group, or an account).
+     *  Storage has no folder delete, so the folder is listed and each file is
+     *  removed. */
+    suspend fun deleteReceiptFolder(folderPath: String) {
+        try {
+            withTimeout(SYNC_TIMEOUT_MS * 2) {
+                val listing = FirebaseStorage.getInstance().reference.child(folderPath).listAll().await()
+                for (item in listing.items) {
+                    try {
+                        item.delete().await()
+                    } catch (e: Exception) {
+                        AppLog.w(TAG, "Receipt image not deleted: ${item.path}", e)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            AppLog.w(TAG, "Receipt folder could not be listed: $folderPath", e)
+        }
+    }
+
     suspend fun uploadReceiptImageToStorage(context: Context, localPath: String, storagePath: String): String? {
         return try {
             val fileUri = if (localPath.startsWith("content://") || localPath.startsWith("file://")) {
@@ -1255,7 +1287,11 @@ object CloudSyncManager {
             withTimeout(SYNC_TIMEOUT_MS) {
                 var currentExpense = expense
                 if (!currentExpense.receiptImagePath.isNullOrBlank() && currentExpense.receiptUrl.isNullOrBlank() && context != null) {
-                    val uploadedUrl = uploadReceiptImageToStorage(context, currentExpense.receiptImagePath!!, "receipts/${user.uid}/${currentExpense.id}.jpg")
+                    val uploadedUrl = uploadReceiptImageToStorage(
+                        context,
+                        currentExpense.receiptImagePath!!,
+                        ReceiptStorage.personalExpenseImage(user.uid, currentExpense.id)
+                    )
                     if (uploadedUrl != null) {
                         currentExpense = currentExpense.copy(receiptUrl = uploadedUrl)
                     }
@@ -1284,6 +1320,8 @@ object CloudSyncManager {
                     .delete()
                     .await()
             }
+            // The photo goes with its row, never after it.
+            ReceiptCleanup.onExpenseDeleted(user.uid, expenseId) { deleteReceiptImage(it) }
         } catch (e: Exception) {
             AppLog.e(TAG, "Failed deleteExpenseFromCloud $expenseId", e)
         }
@@ -1368,6 +1406,7 @@ object CloudSyncManager {
                     .delete()
                     .await()
             }
+            ReceiptCleanup.onGroupExpenseDeleted(groupId, expenseId) { deleteReceiptImage(it) }
         } catch (e: Exception) {
             AppLog.e(TAG, "Failed deleteGroupExpenseFromCloud $groupId/$expenseId", e)
         }
@@ -1433,7 +1472,11 @@ object CloudSyncManager {
                         currentExp = currentExp.copy(paidBy = userName)
                     }
                     if (!currentExp.receiptImagePath.isNullOrBlank() && currentExp.receiptUrl.isNullOrBlank() && context != null) {
-                        val uploadedUrl = uploadReceiptImageToStorage(context, currentExp.receiptImagePath!!, "group_receipts/${group.id}/${currentExp.id}.jpg")
+                        val uploadedUrl = uploadReceiptImageToStorage(
+                            context,
+                            currentExp.receiptImagePath!!,
+                            ReceiptStorage.groupExpenseImage(group.id, currentExp.id)
+                        )
                         if (uploadedUrl != null) {
                             currentExp = currentExp.copy(receiptUrl = uploadedUrl)
                         }
@@ -1693,6 +1736,9 @@ object CloudSyncManager {
                     .await()
 
                 db.collection("groups").document(groupId).delete().await()
+
+                // Every receipt photo of the group goes with it.
+                ReceiptCleanup.onGroupDeleted(groupId) { deleteReceiptFolder(it) }
 
                 // Clean up own private copy
                 db.collection("users").document(user.uid).collection("groups").document(groupId).delete().await()
@@ -2002,6 +2048,7 @@ object CloudSyncManager {
 
         val eraser = object : AccountEraser {
             override suspend fun deletePrivateData(uid: String, email: String?) = deletePrivateDataFor(uid)
+            override suspend fun deleteReceiptImages(uid: String, email: String?) = deleteReceiptImagesFor(uid)
             override suspend fun deleteLookup(uid: String, email: String?) = deleteLookupFor(email)
             override suspend fun deleteApprovalRequests(uid: String, email: String?) = deleteApprovalRequestsFor(email)
             override suspend fun leaveGroupsAndCleanup(uid: String, email: String?) = leaveSharedGroupsFor(uid, email)
@@ -2043,6 +2090,25 @@ object CloudSyncManager {
             failures += "users/$uid"
         }
         return failures
+    }
+
+    /** Removes every personal receipt photo of the account. */
+    private suspend fun deleteReceiptImagesFor(uid: String): List<String> {
+        return try {
+            var failed = false
+            ReceiptCleanup.onAccountDeleted(uid) { folder ->
+                try {
+                    deleteReceiptFolder(folder)
+                } catch (e: Exception) {
+                    AppLog.e(TAG, "Failed deleting the receipt folder $folder", e)
+                    failed = true
+                }
+            }
+            if (failed) listOf(ReceiptStorage.personalFolder(uid)) else emptyList()
+        } catch (e: Exception) {
+            AppLog.e(TAG, "Failed deleting receipt images for $uid", e)
+            listOf(ReceiptStorage.personalFolder(uid))
+        }
     }
 
     /** Removes the public lookup entry that Find Friends reads by email. */

@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,6 +40,7 @@ import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
+import com.finance.splitup.R
 import com.finance.splitup.data.ReceiptProcessor
 import com.finance.splitup.viewmodel.FinanceViewModel
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
@@ -182,6 +184,10 @@ fun ReceiptScannerScreen(
         }
     }
 
+    // Read before the callbacks: stringResource cannot run inside a click.
+    val imageLoadFailedText = stringResource(R.string.scanner_image_load_failed)
+    val captureFailedText = stringResource(R.string.scanner_capture_failed)
+
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
@@ -191,10 +197,10 @@ fun ReceiptScannerScreen(
                 if (bitmap != null) {
                     capturedBitmap = bitmap
                 } else {
-                    UiMessage.show("Couldn't load that image — try another photo")
+                    UiMessage.show(imageLoadFailedText)
                 }
             } catch (_: Exception) {
-                UiMessage.show("Couldn't load that image — try another photo")
+                UiMessage.show(imageLoadFailedText)
             }
         }
     }
@@ -210,10 +216,10 @@ fun ReceiptScannerScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Scan a receipt", style = SplitUpType.ScreenSubtitle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                title = { Text(stringResource(R.string.scanner_title), style = SplitUpType.ScreenSubtitle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = goBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.scanner_back))
                     }
                 },
                 actions = {
@@ -227,7 +233,7 @@ fun ReceiptScannerScreen(
                         }) {
                             Icon(
                                 imageVector = if (isTorchOn) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
-                                contentDescription = "Torch",
+                                contentDescription = stringResource(R.string.scanner_torch),
                                 tint = if (isTorchOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -333,7 +339,7 @@ fun ReceiptScannerScreen(
                             ) {
                                 Icon(Icons.Rounded.DocumentScanner, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 Text(
-                                    text = "Align receipt within frame & capture",
+                                    text = stringResource(R.string.scanner_align_hint),
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -355,9 +361,9 @@ fun ReceiptScannerScreen(
                                         .size(52.dp)
                                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f), CircleShape)
                                 ) {
-                                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = "Gallery", tint = MaterialTheme.colorScheme.primary)
+                                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = stringResource(R.string.scanner_gallery), tint = MaterialTheme.colorScheme.primary)
                                 }
-                                Text("Gallery", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.surface, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+                                Text(stringResource(R.string.scanner_gallery), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.surface, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                             }
 
                             // Center: Capture Camera Shutter Button
@@ -403,7 +409,7 @@ fun ReceiptScannerScreen(
                                                 override fun onError(exception: ImageCaptureException) {
                                                     isProcessing = false
                                                     coroutineScope.launch {
-                                                        UiMessage.show("Capture failed — please try again")
+                                                        UiMessage.show(captureFailedText)
                                                     }
                                                 }
                                             }
@@ -413,9 +419,9 @@ fun ReceiptScannerScreen(
                                     shape = CircleShape,
                                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                                 ) {
-                                    Icon(Icons.Rounded.CameraAlt, contentDescription = "Capture", modifier = Modifier.size(34.dp))
+                                    Icon(Icons.Rounded.CameraAlt, contentDescription = stringResource(R.string.scanner_capture), modifier = Modifier.size(34.dp))
                                 }
-                                Text("Capture", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.surface, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+                                Text(stringResource(R.string.scanner_capture), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.surface, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                             }
 
                         }
@@ -437,13 +443,13 @@ fun ReceiptScannerScreen(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = "Camera Permission Required",
+                        text = stringResource(R.string.scanner_permission_title),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "SplitUp needs camera access to read the items and prices from a photo of your receipt.",
+                        text = stringResource(R.string.scanner_permission_body),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -459,7 +465,7 @@ fun ReceiptScannerScreen(
                         },
                         shape = RoundedCornerShape(16.dp)
                     ) {
-                        Text("Grant Camera Permission")
+                        Text(stringResource(R.string.scanner_grant_permission))
                     }
                     if (permissionRequested && !cameraPermissionState.status.isGranted) {
                         OutlinedButton(
@@ -475,7 +481,7 @@ fun ReceiptScannerScreen(
                             },
                             shape = RoundedCornerShape(16.dp)
                         ) {
-                            Text("Open App Settings")
+                            Text(stringResource(R.string.scanner_open_settings))
                         }
                     }
                 }
@@ -515,7 +521,7 @@ fun ReceiptScannerScreen(
                         modifier = Modifier.size(240.dp)
                     ) {
                         com.finance.splitup.ui.components.SplitUpLoadingAnimation(
-                            message = "Running OCR & Parsing..."
+                            message = stringResource(R.string.scanner_processing)
                         )
                     }
                 }
@@ -585,7 +591,7 @@ fun ReceiptInteractiveCropView(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Editor", style = SplitUpType.ScreenSubtitleStrong)
+                Text(stringResource(R.string.scanner_editor), style = SplitUpType.ScreenSubtitleStrong)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(
                         onClick = { autoStraighten() },
@@ -594,7 +600,7 @@ fun ReceiptInteractiveCropView(
                     ) {
                         Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Rotate", style = SplitUpType.Caption)
+                        Text(stringResource(R.string.scanner_rotate), style = SplitUpType.Caption)
                     }
                     Button(
                         onClick = { performAutoCrop() },
@@ -603,7 +609,7 @@ fun ReceiptInteractiveCropView(
                     ) {
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Auto Crop", style = SplitUpType.Caption, maxLines = 1)
+                        Text(stringResource(R.string.scanner_auto_crop), style = SplitUpType.Caption, maxLines = 1)
                     }
                 }
             }
@@ -620,7 +626,7 @@ fun ReceiptInteractiveCropView(
 
                 Image(
                     bitmap = imageBitmap,
-                    contentDescription = "Captured Receipt",
+                    contentDescription = stringResource(R.string.scanner_captured_description),
                     modifier = Modifier.fillMaxSize(),
                     contentScale = androidx.compose.ui.layout.ContentScale.Fit
                 )
@@ -752,7 +758,7 @@ fun ReceiptInteractiveCropView(
             }
 
             Text(
-                text = "Drag corner handles or inside the box to adjust crop area.",
+                text = stringResource(R.string.scanner_crop_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.CenterHorizontally)
@@ -771,7 +777,7 @@ fun ReceiptInteractiveCropView(
                         .heightIn(min = 52.dp),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text("Retake")
+                    Text(stringResource(R.string.scanner_retake))
                 }
 
                 Button(
@@ -794,7 +800,7 @@ fun ReceiptInteractiveCropView(
                 ) {
                     Icon(Icons.Rounded.DocumentScanner, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Crop & Run OCR", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.scanner_crop_ocr), fontWeight = FontWeight.Bold)
                 }
             }
         }

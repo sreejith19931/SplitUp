@@ -28,6 +28,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
+import com.finance.splitup.R
 import com.finance.splitup.data.ApprovalChangeFormatter
 import com.finance.splitup.ui.theme.CrimsonDanger
 import com.finance.splitup.ui.theme.EmeraldSuccess
@@ -83,22 +87,26 @@ private sealed class AlertItem {
     }
 }
 
-private fun relativeTime(timestamp: Long): String? {
+private fun relativeTime(timestamp: Long, context: android.content.Context): String? {
     if (timestamp <= 0L) return null
     val minutes = (System.currentTimeMillis() - timestamp).coerceAtLeast(0L) / 60_000L
     return when {
-        minutes < 1L -> "Just now"
-        minutes < 60L -> "$minutes min ago"
+        minutes < 1L -> context.getString(R.string.notifications_time_just_now)
+        minutes < 60L -> context.getString(R.string.notifications_time_minutes, minutes.toInt())
         minutes < 60L * 24L -> {
             val hours = minutes / 60L
-            if (hours == 1L) "1 hour ago" else "$hours hours ago"
+            if (hours == 1L) context.getString(R.string.notifications_time_hour, 1)
+            else context.getString(R.string.notifications_time_hours, hours.toInt())
         }
         minutes < 60L * 24L * 7L -> {
             val days = minutes / (60L * 24L)
-            if (days == 1L) "1 day ago" else "$days days ago"
+            if (days == 1L) context.getString(R.string.notifications_time_day, 1)
+            else context.getString(R.string.notifications_time_days, days.toInt())
         }
-        else -> java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault())
-            .format(java.util.Date(timestamp))
+        // An older alert shows a real date in the device form.
+        else -> com.finance.splitup.data.LocaleFormats.mediumDate(
+            java.time.Instant.ofEpochMilli(timestamp).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        )
     }
 }
 
@@ -114,12 +122,12 @@ internal fun clearAllConfirmBody(pendingCount: Int): String = when {
     else -> "This removes every alert from the list. Pending approval requests are not touched."
 }
 
-private enum class NotificationFilter(val label: String) {
-    ALL("All"),
-    APPROVALS("Approvals"),
-    BALANCES("Balances"),
-    BUDGETS("Budgets"),
-    SUBSCRIPTIONS("Subscriptions")
+private enum class NotificationFilter(@StringRes val labelRes: Int) {
+    ALL(R.string.notifications_filter_all),
+    APPROVALS(R.string.notifications_filter_approvals),
+    BALANCES(R.string.notifications_filter_balances),
+    BUDGETS(R.string.notifications_filter_budgets),
+    SUBSCRIPTIONS(R.string.notifications_filter_subscriptions)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -157,11 +165,27 @@ fun NotificationsScreen(
     // this screen, and using it as a remember key made every recomposition
     // re-parse all alerts (unstable identity). The data keys below cover all
     // inputs that can change the parsed list.
-    val parsedAlertItems = remember(groups, recurringExpenses, budgets, expenses, dismissedNotifications) {
+    val context = LocalContext.current
+    // Read the message shapes once; the list builder below is not composable.
+    val oweFormat = stringResource(R.string.notifications_owe_format)
+    val owedFormat = stringResource(R.string.notifications_owed_format)
+    val recurringDueFormat = stringResource(R.string.notifications_recurring_due_format)
+    val recurringExpectedFormat = stringResource(R.string.notifications_recurring_expected_format)
+    val budgetReachedFormat = stringResource(R.string.notifications_budget_reached_format)
+    val budgetPercentFormat = stringResource(R.string.notifications_budget_percent_format)
+    val dueOnFormat = stringResource(R.string.notifications_due_on)
+
+    val parsedAlertItems = remember(
+        groups, recurringExpenses, budgets, expenses, dismissedNotifications,
+        oweFormat, owedFormat, recurringDueFormat, recurringExpectedFormat,
+        budgetReachedFormat, budgetPercentFormat, dueOnFormat
+    ) {
         val list = mutableListOf<AlertItem>()
         groups.forEach { g ->
             val myBal = viewModel.getUserNetBalance(g)
-            val key = "group_bal_${g.id}_${String.format(java.util.Locale.US, "%.2f", myBal)}"
+            // The key must not follow the language, or a language change would
+            // make every dismissed alert come back.
+            val key = "group_bal_${g.id}_${Math.round(myBal * 100)}"
             val sym = com.finance.splitup.data.Currencies.getSymbol(viewModel.defaultCurrency)
             // Recency of the balance is the newest change to the group or its
             // expenses, so the alert shows a real age instead of none.
@@ -169,9 +193,9 @@ fun NotificationsScreen(
                 g.updatedAt,
                 g.expenses.maxOfOrNull { it.updatedAt } ?: 0L
             )
-            val ageLabel = relativeTime(lastActivity)
+            val ageLabel = relativeTime(lastActivity, context)
             if (myBal < -0.01) {
-                val msg = "You owe $sym${String.format(java.util.Locale.US, "%.2f", -myBal)} in '${g.name}'."
+                val msg = String.format(oweFormat, sym, com.finance.splitup.data.LocaleFormats.fixed2(-myBal), g.name)
                 if (!dismissedNotifications.contains(key)) {
                     list.add(
                         AlertItem.GroupBalance(
@@ -186,7 +210,7 @@ fun NotificationsScreen(
                     )
                 }
             } else if (myBal > 0.01) {
-                val msg = "You are owed $sym${String.format(java.util.Locale.US, "%.2f", myBal)} in '${g.name}'."
+                val msg = String.format(owedFormat, sym, com.finance.splitup.data.LocaleFormats.fixed2(myBal), g.name)
                 if (!dismissedNotifications.contains(key)) {
                     list.add(
                         AlertItem.GroupBalance(
@@ -207,8 +231,15 @@ fun NotificationsScreen(
             // Key includes the due date: dismissing one cycle's reminder must
             // not silence the next cycle's reminder for the same item.
             val key = "recurring_${r.id}_${r.nextDueDate}"
-            val actionText = if (isInc) "expected on" else "due on"
-            val msg = "'${r.title}' (${com.finance.splitup.data.Currencies.getSymbol(r.currency)}${String.format(java.util.Locale.US, "%.2f", r.amount)}) $actionText ${r.nextDueDate}."
+            // The stored date is a fixed form; the screen shows the device form.
+            val dueText = com.finance.splitup.data.DateUtils.formatDisplayDate(r.nextDueDate)
+            val msg = String.format(
+                if (isInc) recurringExpectedFormat else recurringDueFormat,
+                r.title,
+                com.finance.splitup.data.Currencies.getSymbol(r.currency),
+                com.finance.splitup.data.LocaleFormats.fixed2(r.amount),
+                dueText
+            )
             if (!dismissedNotifications.contains(key)) {
                 list.add(
                     AlertItem.Subscription(
@@ -217,20 +248,24 @@ fun NotificationsScreen(
                         title = r.title,
                         isIncome = isInc,
                         message = msg,
-                        timeLabel = "Due ${r.nextDueDate}"
+                        timeLabel = String.format(dueOnFormat, dueText)
                     )
                 )
             }
         }
         budgets.forEach { (cat, limit) ->
             val spent = viewModel.getSpendingForCategory(cat)
-            val spentRounded = String.format(java.util.Locale.US, "%.0f", spent)
-            val key = "budget_${cat}_${limit.toInt()}_${spentRounded}"
+            val key = "budget_${cat}_${limit.toInt()}_${Math.round(spent * 100)}"
             val sym = com.finance.splitup.data.Currencies.getSymbol(viewModel.defaultCurrency)
             val lastSpentAt = expenses.filter { it.category == cat }.maxOfOrNull { it.updatedAt } ?: 0L
-            val ageLabel = relativeTime(lastSpentAt)
+            val ageLabel = relativeTime(lastSpentAt, context)
             if (spent >= limit && limit > 0) {
-                val msg = "Limit $sym${limit.toInt()} reached ($sym${String.format(java.util.Locale.US, "%.2f", spent)} spent)."
+                val msg = String.format(
+                    budgetReachedFormat,
+                    sym,
+                    com.finance.splitup.data.LocaleFormats.fixed0(limit),
+                    com.finance.splitup.data.LocaleFormats.fixed2(spent)
+                )
                 if (!dismissedNotifications.contains(key)) {
                     list.add(
                         AlertItem.Budget(
@@ -243,7 +278,12 @@ fun NotificationsScreen(
                     )
                 }
             } else if (spent >= limit * 0.8 && limit > 0) {
-                val msg = "At ${(spent / limit * 100).toInt()}% of $sym${limit.toInt()} limit."
+                val msg = String.format(
+                    budgetPercentFormat,
+                    (spent / limit * 100).toInt(),
+                    sym,
+                    com.finance.splitup.data.LocaleFormats.fixed0(limit)
+                )
                 if (!dismissedNotifications.contains(key)) {
                     list.add(
                         AlertItem.Budget(
@@ -321,11 +361,13 @@ fun NotificationsScreen(
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Clear all", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.notifications_clear_all_short), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showClearAllConfirm = false }) { Text("Cancel") }
+                TextButton(onClick = { showClearAllConfirm = false }) {
+                    Text(stringResource(R.string.notifications_cancel))
+                }
             }
         )
     }
@@ -340,7 +382,7 @@ fun NotificationsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Notifications Hub", style = SplitUpType.ScreenSubtitleStrong)
+                        Text(stringResource(R.string.notifications_title), style = SplitUpType.ScreenSubtitleStrong)
                         if (hasAnyAlerts) {
                             Surface(
                                 shape = CircleShape,
@@ -359,7 +401,11 @@ fun NotificationsScreen(
                             .size(36.dp)
                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), CircleShape)
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.group_back),
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 },
                 actions = {
@@ -367,13 +413,17 @@ fun NotificationsScreen(
                         TextButton(onClick = { showClearAllConfirm = true }) {
                             Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Clear All", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                            Text(
+                                stringResource(R.string.notifications_clear_all),
+                                color = MaterialTheme.colorScheme.error,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     } else if (dismissedNotifications.isNotEmpty()) {
                         TextButton(onClick = { viewModel.clearDismissedNotifications() }) {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Reset Cleared", fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.notifications_reset_cleared), fontWeight = FontWeight.Bold)
                         }
                     }
                 },
@@ -415,7 +465,7 @@ fun NotificationsScreen(
                         )
                         Text(
                             if (hasAnyAlerts) alertsNeedingAttention(totalActiveAlertsCount)
-                            else "All caught up! No active financial alerts.",
+                            else stringResource(R.string.notifications_none_active),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -445,7 +495,11 @@ fun NotificationsScreen(
                                 onClick = { selectedFilter = filter },
                                 label = {
                                     Text(
-                                        "${filter.label} ($count)",
+                                        stringResource(
+                                            R.string.notifications_filter_chip,
+                                            stringResource(filter.labelRes),
+                                            count
+                                        ),
                                         fontWeight = if (selectedFilter == filter) FontWeight.Bold else FontWeight.Medium
                                     )
                                 },
@@ -463,7 +517,11 @@ fun NotificationsScreen(
             // Section: Pending Group Approval Requests
             if (filteredApprovalRequests.isNotEmpty()) {
                 item {
-                    Text("Pending Group Requests (${filteredApprovalRequests.size})", style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        stringResource(R.string.notifications_pending_title, filteredApprovalRequests.size),
+                        style = SplitUpType.CardTitle,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
                 items(filteredApprovalRequests, key = { "req_${it.id}" }) { req ->
                     AnimatedVisibility(
@@ -505,11 +563,11 @@ fun NotificationsScreen(
                                         Column {
                                             Text(req.groupName, style = SplitUpType.RowTitle, color = MaterialTheme.colorScheme.onTertiaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Text(
-                                                "From ${req.requestedBy}",
+                                                stringResource(R.string.notifications_from, req.requestedBy),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.75f)
                                             )
-                                            relativeTime(req.timestamp)?.let { age ->
+                                            relativeTime(req.timestamp, context)?.let { age ->
                                                 Text(
                                                     age,
                                                     style = MaterialTheme.typography.labelSmall,
@@ -533,7 +591,12 @@ fun NotificationsScreen(
                                 }
 
                                 Text(
-                                    "${req.requestedBy} requested ${req.requestType.lowercase().replace("_", " ")} in '${req.groupName}'. Tap to review and approve.",
+                                    stringResource(
+                                        R.string.notifications_request_message,
+                                        req.requestedBy,
+                                        req.requestType.lowercase().replace("_", " "),
+                                        req.groupName
+                                    ),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.95f)
                                 )
@@ -554,7 +617,7 @@ fun NotificationsScreen(
                                             verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Text(
-                                                "Requested change",
+                                                stringResource(R.string.notifications_requested_change),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onTertiaryContainer
@@ -583,7 +646,7 @@ fun NotificationsScreen(
                                     ) {
                                         Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Approve", fontWeight = FontWeight.Bold)
+                                        Text(stringResource(R.string.notifications_approve), fontWeight = FontWeight.Bold)
                                     }
                                     OutlinedButton(
                                         onClick = { viewModel.rejectGroupRequest(req) },
@@ -593,7 +656,7 @@ fun NotificationsScreen(
                                     ) {
                                         Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Decline", fontWeight = FontWeight.Bold)
+                                        Text(stringResource(R.string.notifications_decline), fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -605,7 +668,11 @@ fun NotificationsScreen(
             // Section: Active Alerts
             if (filteredAlertItems.isNotEmpty()) {
                 item {
-                    Text("Active Alerts (${filteredAlertItems.size})", style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.onBackground)
+                    Text(
+                        stringResource(R.string.notifications_active_title, filteredAlertItems.size),
+                        style = SplitUpType.CardTitle,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
                 }
 
                 items(filteredAlertItems, key = { it.key }) { item ->
@@ -638,7 +705,7 @@ fun NotificationsScreen(
                                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
                                             Icon(
                                                 Icons.Rounded.DeleteOutline,
-                                                contentDescription = "Dismiss notification",
+                                                contentDescription = stringResource(R.string.notifications_dismiss_notification),
                                                 tint = MaterialTheme.colorScheme.onErrorContainer,
                                                 modifier = Modifier.padding(end = 20.dp)
                                             )
@@ -703,11 +770,26 @@ fun NotificationsScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Text(when (item) {
-                                                is AlertItem.GroupBalance -> if (item.isOwed) "Owed Money • ${item.groupName}" else "Balance Owed • ${item.groupName}"
-                                                is AlertItem.Budget -> if (item.isExceeded) "Budget Exceeded • ${item.category}" else "Budget Warning • ${item.category}"
-                                                is AlertItem.Subscription -> if (item.isIncome) "Recurring Income • ${item.title}" else "Subscription Due • ${item.title}"
-                                            }, style = SplitUpType.ItemTitle, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            when (item) {
+                                                is AlertItem.GroupBalance -> stringResource(
+                                                    if (item.isOwed) R.string.notifications_title_owed_money else R.string.notifications_title_balance_owed,
+                                                    item.groupName
+                                                )
+                                                is AlertItem.Budget -> stringResource(
+                                                    if (item.isExceeded) R.string.notifications_title_budget_exceeded else R.string.notifications_title_budget_warning,
+                                                    item.category
+                                                )
+                                                is AlertItem.Subscription -> stringResource(
+                                                    if (item.isIncome) R.string.notifications_title_recurring_income else R.string.notifications_title_subscription_due,
+                                                    item.title
+                                                )
+                                            },
+                                            style = SplitUpType.ItemTitle,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
@@ -731,7 +813,7 @@ fun NotificationsScreen(
                                 ) {
                                     Icon(
                                         Icons.Rounded.Close,
-                                        contentDescription = "Dismiss",
+                                        contentDescription = stringResource(R.string.notifications_dismiss),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -772,12 +854,15 @@ fun NotificationsScreen(
                                     )
                                 }
                             }
-                            Text("All Caught Up! ✨", style = SplitUpType.SectionTitle, color = MaterialTheme.colorScheme.onSurface)
+                            Text(stringResource(R.string.notifications_empty_title), style = SplitUpType.SectionTitle, color = MaterialTheme.colorScheme.onSurface)
                             Text(
                                 if (selectedFilter == NotificationFilter.ALL)
-                                    "No pending group approval requests, budget alerts, or upcoming subscription reminders."
+                                    stringResource(R.string.notifications_empty_body)
                                 else
-                                    "No active alerts found in category '${selectedFilter.label}'.",
+                                    stringResource(
+                                        R.string.notifications_empty_category,
+                                        stringResource(selectedFilter.labelRes)
+                                    ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -791,7 +876,7 @@ fun NotificationsScreen(
                                 ) {
                                     Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Reset Cleared Alerts", fontWeight = FontWeight.SemiBold)
+                                    Text(stringResource(R.string.notifications_reset_cleared_alerts), fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }

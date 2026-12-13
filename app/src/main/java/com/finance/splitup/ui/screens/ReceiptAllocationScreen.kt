@@ -13,9 +13,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.finance.splitup.R
 import com.finance.splitup.data.Currencies
 import com.finance.splitup.data.ExpenseCategories
 import com.finance.splitup.viewmodel.FinanceViewModel
@@ -43,9 +45,9 @@ fun ReceiptAllocationScreen(
         ) {
             Icon(Icons.Rounded.DocumentScanner, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
             Spacer(modifier = Modifier.height(12.dp))
-            Text("No receipt scanned", style = SplitUpType.CardTitle)
+            Text(stringResource(R.string.receipt_allocation_no_receipt), style = SplitUpType.CardTitle)
             Text(
-                "Scan a receipt first, then allocate it here.",
+                stringResource(R.string.receipt_allocation_no_receipt_body),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -53,7 +55,7 @@ fun ReceiptAllocationScreen(
             Button(onClick = onBack, shape = RoundedCornerShape(16.dp)) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Back")
+                Text(stringResource(R.string.receipt_allocation_back))
             }
         }
         return
@@ -128,10 +130,13 @@ fun ReceiptAllocationScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Receipt Cost Allocation", style = SplitUpType.ScreenSubtitle) },
+                title = { Text(stringResource(R.string.receipt_allocation_title), style = SplitUpType.ScreenSubtitle) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.receipt_allocation_back)
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -156,20 +161,37 @@ fun ReceiptAllocationScreen(
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(text = extracted.merchantName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     if (extracted.subtotal > 0.0) {
-                        Text(text = "Netto (before tax): $currencySymbol${String.format(Locale.US, "%.2f", extracted.subtotal)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
-                        Text(text = "Included Tax/VAT: $currencySymbol${String.format(Locale.US, "%.2f", extracted.taxAmount)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                        Text(text = stringResource(R.string.receipt_allocation_netto, "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(extracted.subtotal)}"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                        Text(text = stringResource(R.string.receipt_allocation_included_tax, "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(extracted.taxAmount)}"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
                     }
-                    Text(text = if (extracted.subtotal > 0.0) "Brutto (after tax): $currencySymbol${String.format(Locale.US, "%.2f", extracted.totalAmount)}" else "Base Total: $currencySymbol${String.format(Locale.US, "%.2f", extracted.totalAmount)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                    Text(
+                        text = if (extracted.subtotal > 0.0) {
+                            stringResource(R.string.receipt_allocation_brutto, "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(extracted.totalAmount)}")
+                        } else {
+                            stringResource(R.string.receipt_allocation_base_total, "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(extracted.totalAmount)}")
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                    )
                     if (totalDiscount > 0.0) {
-                        Text(text = "Discount: -$currencySymbol${String.format(Locale.US, "%.2f", totalDiscount)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text(text = stringResource(R.string.receipt_allocation_discount, "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(totalDiscount)}"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                     if (totalTax > 0.0) {
-                        Text(text = "Tax/Fees: +$currencySymbol${String.format(Locale.US, "%.2f", totalTax)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text(text = stringResource(R.string.receipt_allocation_tax, "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(totalTax)}"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                     if (totalTip > 0.0) {
-                        Text(text = "Tip: +$currencySymbol${String.format(Locale.US, "%.2f", totalTip)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text(text = stringResource(R.string.receipt_allocation_tip, "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(totalTip)}"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
-                    Text(text = if (extracted.subtotal > 0.0) "To Split (Brutto): $currencySymbol${String.format(Locale.US, "%.2f", calculatedTotal)}" else "Final Total: $currencySymbol${String.format(Locale.US, "%.2f", calculatedTotal)}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(
+                        text = if (extracted.subtotal > 0.0) {
+                            stringResource(R.string.receipt_allocation_to_split, "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(calculatedTotal)}")
+                        } else {
+                            stringResource(R.string.receipt_allocation_final_total, "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(calculatedTotal)}")
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
                 }
             }
 
@@ -179,21 +201,21 @@ fun ReceiptAllocationScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Expense Type", style = SplitUpType.SectionTitle)
+                Text(stringResource(R.string.receipt_allocation_expense_type), style = SplitUpType.SectionTitle)
                 SingleChoiceSegmentedButtonRow {
                     SegmentedButton(
                         selected = isPersonalExpense,
                         onClick = { isPersonalExpense = true },
                         shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
                     ) {
-                        Text("Personal")
+                        Text(stringResource(R.string.receipt_allocation_personal))
                     }
                     SegmentedButton(
                         selected = !isPersonalExpense,
                         onClick = { isPersonalExpense = false },
                         shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
                     ) {
-                        Text("Group")
+                        Text(stringResource(R.string.receipt_allocation_group))
                     }
                 }
             }
@@ -210,17 +232,21 @@ fun ReceiptAllocationScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Tip, Tax & Discount", style = SplitUpType.RowTitle, modifier = Modifier.weight(1f))
+                        Text(stringResource(R.string.receipt_allocation_calculator), style = SplitUpType.RowTitle, modifier = Modifier.weight(1f))
                         IconButton(onClick = { calculatorExpanded = !calculatorExpanded }, modifier = Modifier.size(32.dp)) {
                             Icon(
                                 if (calculatorExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = if (calculatorExpanded) "Collapse" else "Expand"
+                                contentDescription = if (calculatorExpanded) {
+                                    stringResource(R.string.receipt_allocation_collapse)
+                                } else {
+                                    stringResource(R.string.receipt_allocation_expand)
+                                }
                             )
                         }
                     }
                     if (calculatorExpanded) {
 
-                    Text("Tip", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.receipt_allocation_tip_label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -233,7 +259,7 @@ fun ReceiptAllocationScreen(
                                     tipPercent = pct
                                     tipPercentText = if (pct > 0) pct.toString() else ""
                                 },
-                                label = { Text("$pct% Tip") },
+                                label = { Text(stringResource(R.string.receipt_allocation_tip_chip, pct)) },
                                 shape = RoundedCornerShape(10.dp)
                             )
                         }
@@ -253,8 +279,8 @@ fun ReceiptAllocationScreen(
                                     tipPercent = valInt
                                 }
                             },
-                            label = { Text("Tip (%)") },
-                            placeholder = { Text("Whole %") },
+                            label = { Text(stringResource(R.string.receipt_allocation_tip_percent)) },
+                            placeholder = { Text(stringResource(R.string.receipt_allocation_whole_percent)) },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp),
                             singleLine = true,
@@ -263,7 +289,7 @@ fun ReceiptAllocationScreen(
                         OutlinedTextField(
                             value = tipAmountText,
                             onValueChange = { tipAmountText = filterPriceInput(it) },
-                            label = { Text("Flat Tip ($currencySymbol)") },
+                            label = { Text(stringResource(R.string.receipt_allocation_flat_tip, currencySymbol)) },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp),
                             singleLine = true,
@@ -271,7 +297,7 @@ fun ReceiptAllocationScreen(
                         )
                     }
 
-                    Text("Discount", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.receipt_allocation_discount_label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -284,7 +310,12 @@ fun ReceiptAllocationScreen(
                                     discountPercent = pct
                                     discountPercentText = if (pct > 0) pct.toString() else ""
                                 },
-                                label = { Text(if (pct == 0) "No Discount" else "$pct% Off") },
+                                label = {
+                                    Text(
+                                        if (pct == 0) stringResource(R.string.receipt_allocation_no_discount)
+                                        else stringResource(R.string.receipt_allocation_percent_off, pct)
+                                    )
+                                },
                                 shape = RoundedCornerShape(10.dp)
                             )
                         }
@@ -304,8 +335,8 @@ fun ReceiptAllocationScreen(
                                     discountPercent = valInt
                                 }
                             },
-                            label = { Text("Discount (%)") },
-                            placeholder = { Text("Whole %") },
+                            label = { Text(stringResource(R.string.receipt_allocation_discount_percent)) },
+                            placeholder = { Text(stringResource(R.string.receipt_allocation_whole_percent)) },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp),
                             singleLine = true,
@@ -314,7 +345,7 @@ fun ReceiptAllocationScreen(
                         OutlinedTextField(
                             value = discountAmountText,
                             onValueChange = { discountAmountText = filterPriceInput(it) },
-                            label = { Text("Flat Discount ($currencySymbol)") },
+                            label = { Text(stringResource(R.string.receipt_allocation_flat_discount, currencySymbol)) },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp),
                             singleLine = true,
@@ -322,7 +353,7 @@ fun ReceiptAllocationScreen(
                         )
                     }
 
-                    Text("Tax & Fees", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.receipt_allocation_tax_label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -335,7 +366,12 @@ fun ReceiptAllocationScreen(
                                     taxPercent = pct
                                     taxPercentText = if (pct > 0) pct.toString() else ""
                                 },
-                                label = { Text(if (pct == 0) "No Tax %" else "$pct% Tax") },
+                                label = {
+                                    Text(
+                                        if (pct == 0) stringResource(R.string.receipt_allocation_no_tax)
+                                        else stringResource(R.string.receipt_allocation_percent_tax, pct)
+                                    )
+                                },
                                 shape = RoundedCornerShape(10.dp)
                             )
                         }
@@ -355,8 +391,8 @@ fun ReceiptAllocationScreen(
                                     taxPercent = valInt
                                 }
                             },
-                            label = { Text("Tax (%)") },
-                            placeholder = { Text("Whole %") },
+                            label = { Text(stringResource(R.string.receipt_allocation_tax_percent)) },
+                            placeholder = { Text(stringResource(R.string.receipt_allocation_whole_percent)) },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp),
                             singleLine = true,
@@ -365,7 +401,7 @@ fun ReceiptAllocationScreen(
                         OutlinedTextField(
                             value = extraTaxAmount,
                             onValueChange = { extraTaxAmount = filterPriceInput(it) },
-                            label = { Text("Extra Tax/Fees ($currencySymbol)") },
+                            label = { Text(stringResource(R.string.receipt_allocation_extra_tax, currencySymbol)) },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp),
                             singleLine = true,
@@ -389,8 +425,8 @@ fun ReceiptAllocationScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("Applied Discount:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                                        Text("-$currencySymbol${String.format(Locale.US, "%.2f", totalDiscount)}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                        Text(stringResource(R.string.receipt_allocation_applied_discount), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                        Text("-$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(totalDiscount)}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                     }
                                 }
                                 if (totalTax > 0.0) {
@@ -399,8 +435,8 @@ fun ReceiptAllocationScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("Applied Tax/Fees:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                                        Text("+$currencySymbol${String.format(Locale.US, "%.2f", totalTax)}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                                        Text(stringResource(R.string.receipt_allocation_applied_tax), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                        Text("+$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(totalTax)}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
                                     }
                                 }
                                 if (totalTip > 0.0) {
@@ -409,8 +445,8 @@ fun ReceiptAllocationScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("Applied Tip:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                                        Text("+$currencySymbol${String.format(Locale.US, "%.2f", totalTip)}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                        Text(stringResource(R.string.receipt_allocation_applied_tip), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                        Text("+$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(totalTip)}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                     }
                                 }
                             }
@@ -421,7 +457,7 @@ fun ReceiptAllocationScreen(
             }
 
             if (isPersonalExpense) {
-                Text("Category", style = SplitUpType.SectionTitle)
+                Text(stringResource(R.string.receipt_allocation_category), style = SplitUpType.SectionTitle)
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -436,18 +472,18 @@ fun ReceiptAllocationScreen(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Expense Date", style = SplitUpType.SectionTitle)
+                    Text(stringResource(R.string.receipt_allocation_expense_date), style = SplitUpType.SectionTitle)
                     DatePickerFieldToModal(
-                        selectedDateText = expenseDate,
+                        selectedDateText = com.finance.splitup.data.DateUtils.formatDisplayDate(expenseDate),
                         onDateSelected = { expenseDate = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = "Expense Date"
+                        label = stringResource(R.string.receipt_allocation_expense_date)
                     )
                 }
 
-                Text("Extracted Line Items", style = SplitUpType.SectionTitle)
+                Text(stringResource(R.string.receipt_allocation_line_items), style = SplitUpType.SectionTitle)
             } else {
-                Text("Select Group", style = SplitUpType.SectionTitle)
+                Text(stringResource(R.string.receipt_allocation_select_group), style = SplitUpType.SectionTitle)
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -464,16 +500,16 @@ fun ReceiptAllocationScreen(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Expense Date", style = SplitUpType.SectionTitle)
+                    Text(stringResource(R.string.receipt_allocation_expense_date), style = SplitUpType.SectionTitle)
                     DatePickerFieldToModal(
-                        selectedDateText = expenseDate,
+                        selectedDateText = com.finance.splitup.data.DateUtils.formatDisplayDate(expenseDate),
                         onDateSelected = { expenseDate = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = "Expense Date"
+                        label = stringResource(R.string.receipt_allocation_expense_date)
                     )
                 }
 
-                Text("Paid By", style = SplitUpType.SectionTitle)
+                Text(stringResource(R.string.receipt_allocation_paid_by), style = SplitUpType.SectionTitle)
                 selectedGroup?.let { group ->
                     LazyRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -497,27 +533,27 @@ fun ReceiptAllocationScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(text = "Split Mode", style = SplitUpType.SectionTitle, modifier = Modifier.weight(1f))
+                    Text(text = stringResource(R.string.receipt_allocation_split_mode), style = SplitUpType.SectionTitle, modifier = Modifier.weight(1f))
                     SingleChoiceSegmentedButtonRow {
                         SegmentedButton(
                             selected = splitModeEqual,
                             onClick = { splitModeEqual = true },
                             shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
                         ) {
-                            Text("Equal Split")
+                            Text(stringResource(R.string.receipt_allocation_equal_split))
                         }
                         SegmentedButton(
                             selected = !splitModeEqual,
                             onClick = { splitModeEqual = false },
                             shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
                         ) {
-                            Text("Line Items")
+                            Text(stringResource(R.string.receipt_allocation_line_items_mode))
                         }
                     }
                 }
 
                 if (!splitModeEqual) {
-                    Text("Assign items to members:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.receipt_allocation_assign_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(modifier = Modifier.height(4.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -534,7 +570,7 @@ fun ReceiptAllocationScreen(
                         ) {
                             Icon(Icons.Rounded.Balance, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Split Evenly", style = SplitUpType.BodySmallAlt)
+                            Text(stringResource(R.string.receipt_allocation_split_evenly), style = SplitUpType.BodySmallAlt)
                         }
                         OutlinedButton(
                             onClick = {
@@ -556,7 +592,7 @@ fun ReceiptAllocationScreen(
                         ) {
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Round-Robin", style = SplitUpType.BadgeLabel)
+                            Text(stringResource(R.string.receipt_allocation_round_robin), style = SplitUpType.BadgeLabel)
                         }
                     }
                 }
@@ -584,7 +620,7 @@ fun ReceiptAllocationScreen(
                                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
                                 ) {
                                     Text(
-                                        text = "$currencySymbol${String.format(Locale.US, "%.2f", item.price)}",
+                                        text = "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(item.price)}",
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary
@@ -697,7 +733,11 @@ fun ReceiptAllocationScreen(
             ) {
                 Icon(Icons.Rounded.Receipt, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(text = if (isPersonalExpense) "Add as Personal Expense" else "Add as Group Expense", style = SplitUpType.CardTitle)
+                Text(
+                    text = if (isPersonalExpense) stringResource(R.string.receipt_allocation_add_personal)
+                    else stringResource(R.string.receipt_allocation_add_group),
+                    style = SplitUpType.CardTitle
+                )
             }
         }
     }

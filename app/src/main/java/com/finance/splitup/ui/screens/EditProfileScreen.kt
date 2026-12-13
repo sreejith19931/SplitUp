@@ -14,10 +14,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.finance.splitup.R
 import com.finance.splitup.viewmodel.AuthViewModel
 import com.finance.splitup.viewmodel.FinanceViewModel
 import com.finance.splitup.data.UiMessage
@@ -60,13 +62,23 @@ fun EditProfileScreen(
 
     val userInitials = remember(displayName) { getInitials(displayName) }
 
+    // Read once at composition: the click handlers below are not composable.
+    val securityAlertTitle = stringResource(R.string.profile_security_alert_title)
+    val securityAlertBody = stringResource(R.string.profile_security_alert_body)
+    val securityAlertBodyEmail = stringResource(R.string.profile_security_alert_body_email)
+    val profileSavedToast = stringResource(R.string.profile_saved_toast)
+    val passwordSavedToast = stringResource(R.string.profile_password_saved_toast)
+    val passwordMismatch = stringResource(R.string.profile_pwd_mismatch)
+    val upiCopiedToast = stringResource(R.string.profile_upi_copied)
+    val paypalCopiedToast = stringResource(R.string.profile_paypal_copied)
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Edit Profile", style = SplitUpType.ScreenSubtitle) },
+                title = { Text(stringResource(R.string.profile_title), style = SplitUpType.ScreenSubtitle) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.profile_back_cd))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -111,19 +123,19 @@ fun EditProfileScreen(
                             }
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(text = displayName.ifBlank { "User" }, style = SplitUpType.SectionTitle, color = MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Text(text = displayName.ifBlank { stringResource(R.string.profile_user_fallback) }, style = SplitUpType.SectionTitle, color = MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             Text(text = userEmail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                     }
                 }
             }
 
-            Text("Account Details", style = SplitUpType.SectionTitle)
+            Text(stringResource(R.string.profile_account_details), style = SplitUpType.SectionTitle)
 
             OutlinedTextField(
                 value = displayName,
                 onValueChange = { displayName = it },
-                label = { Text("Display Name") },
+                label = { Text(stringResource(R.string.profile_display_name)) },
                 leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -134,7 +146,7 @@ fun EditProfileScreen(
                 value = userEmail,
                 onValueChange = {},
                 enabled = false,
-                label = { Text("Email Address (Cannot be changed)") },
+                label = { Text(stringResource(R.string.profile_email_label)) },
                 leadingIcon = { Icon(Icons.Rounded.Email, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -154,19 +166,19 @@ fun EditProfileScreen(
                     ) {
                         Icon(Icons.Rounded.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Text(
-                            "Signed in with Google. Password and authentication are managed securely through your Google Account.",
+                            stringResource(R.string.profile_google_note),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
             } else {
-                Text("Change Password", style = SplitUpType.SectionTitle)
+                Text(stringResource(R.string.profile_change_password), style = SplitUpType.SectionTitle)
 
                 OutlinedTextField(
                     value = newPassword,
                     onValueChange = { newPassword = it },
-                    label = { Text("New Password") },
+                    label = { Text(stringResource(R.string.profile_new_password)) },
                     leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
@@ -177,7 +189,7 @@ fun EditProfileScreen(
                 OutlinedTextField(
                     value = confirmPassword,
                     onValueChange = { confirmPassword = it },
-                    label = { Text("Confirm New Password") },
+                    label = { Text(stringResource(R.string.profile_confirm_password)) },
                     leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
@@ -199,7 +211,7 @@ fun EditProfileScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Rounded.MarkEmailRead, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                        Text("Send confirmation email on password change", style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.profile_send_email_toggle), style = MaterialTheme.typography.bodyMedium)
                     }
                     Switch(
                         checked = sendEmailOnPasswordChange,
@@ -208,12 +220,12 @@ fun EditProfileScreen(
                 }
             }
 
-            Text("Payment Handles for 'Settle Up'", style = SplitUpType.SectionTitle)
+            Text(stringResource(R.string.profile_payment_handles), style = SplitUpType.SectionTitle)
 
             OutlinedTextField(
                 value = upiVpa,
                 onValueChange = { upiVpa = it },
-                label = { Text("UPI ID / VPA (e.g. name@oksbi)") },
+                label = { Text(stringResource(R.string.profile_upi_label)) },
                 leadingIcon = { Icon(Icons.Rounded.Payment, contentDescription = null) },
                 trailingIcon = if (upiVpa.isNotBlank()) {
                     {
@@ -222,10 +234,10 @@ fun EditProfileScreen(
                                 val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                 val clip = android.content.ClipData.newPlainText("UPI VPA", upiVpa)
                                 clipboard.setPrimaryClip(clip)
-                                UiMessage.show("UPI VPA copied to clipboard")
+                                UiMessage.show(upiCopiedToast)
                             }
                         ) {
-                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy UPI VPA", modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.profile_upi_copy_cd), modifier = Modifier.size(18.dp))
                         }
                     }
                 } else null,
@@ -242,7 +254,7 @@ fun EditProfileScreen(
                 OutlinedTextField(
                     value = paypalHandle,
                     onValueChange = { paypalHandle = it },
-                    label = { Text("PayPal Username / Email") },
+                    label = { Text(stringResource(R.string.profile_paypal_label)) },
                     leadingIcon = { Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null) },
                     trailingIcon = if (paypalHandle.isNotBlank()) {
                         {
@@ -251,11 +263,11 @@ fun EditProfileScreen(
                                     val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                     val clip = android.content.ClipData.newPlainText("PayPal Handle", paypalHandle)
                                     clipboard.setPrimaryClip(clip)
-                                    UiMessage.show("PayPal handle copied to clipboard")
+                                    UiMessage.show(paypalCopiedToast)
                                 },
                                 modifier = Modifier.size(48.dp)
                             ) {
-                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy PayPal Handle", modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.profile_paypal_copy_cd), modifier = Modifier.size(18.dp))
                             }
                         }
                     } else null,
@@ -271,7 +283,7 @@ fun EditProfileScreen(
                 ) {
                     Icon(Icons.Rounded.Login, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Connect", style = SplitUpType.ChipLabel)
+                    Text(stringResource(R.string.profile_connect), style = SplitUpType.ChipLabel)
                 }
             }
 
@@ -287,7 +299,7 @@ fun EditProfileScreen(
             OutlinedTextField(
                 value = venmoHandle,
                 onValueChange = { venmoHandle = it },
-                label = { Text("Venmo Handle") },
+                label = { Text(stringResource(R.string.profile_venmo_label)) },
                 leadingIcon = { Icon(Icons.Rounded.Badge, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -297,7 +309,7 @@ fun EditProfileScreen(
             OutlinedTextField(
                 value = revolutHandle,
                 onValueChange = { revolutHandle = it },
-                label = { Text("Revolut Tag / Handle") },
+                label = { Text(stringResource(R.string.profile_revolut_label)) },
                 leadingIcon = { Icon(Icons.Rounded.CreditCard, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -325,11 +337,11 @@ fun EditProfileScreen(
                                             onSuccess = {
                                                 isLoading = false
                                                 viewModel.postSystemNotification(
-                                                    "Security Alert 🔐",
-                                                    "Your SplitUp password was changed.${if (sendEmailOnPasswordChange) " Confirmation email sent." else ""}",
+                                                    securityAlertTitle,
+                                                    if (sendEmailOnPasswordChange) securityAlertBodyEmail else securityAlertBody,
                                                     FinanceViewModel.CHANNEL_SECURITY_ALERTS
                                                 )
-                                                UiMessage.show("Profile and password updated successfully!")
+                                                UiMessage.show(profileSavedToast)
                                                 onBack()
                                             },
                                             onError = { err ->
@@ -339,11 +351,11 @@ fun EditProfileScreen(
                                         )
                                     } else {
                                         isLoading = false
-                                        UiMessage.show("Passwords do not match.")
+                                        UiMessage.show(passwordMismatch)
                                     }
                                 } else {
                                     isLoading = false
-                                    UiMessage.show("Profile updated successfully!")
+                                    UiMessage.show(profileSavedToast)
                                     onBack()
                                 }
                             },
@@ -360,11 +372,11 @@ fun EditProfileScreen(
                                 onSuccess = {
                                     isLoading = false
                                     viewModel.postSystemNotification(
-                                        "Security Alert 🔐",
-                                        "Your SplitUp password was changed.${if (sendEmailOnPasswordChange) " Confirmation email sent." else ""}",
+                                        securityAlertTitle,
+                                        if (sendEmailOnPasswordChange) securityAlertBodyEmail else securityAlertBody,
                                         FinanceViewModel.CHANNEL_SECURITY_ALERTS
                                     )
-                                    UiMessage.show("Password updated successfully!")
+                                    UiMessage.show(passwordSavedToast)
                                     onBack()
                                 },
                                 onError = { err ->
@@ -374,11 +386,11 @@ fun EditProfileScreen(
                             )
                         } else {
                             isLoading = false
-                            UiMessage.show("Passwords do not match.")
+                            UiMessage.show(passwordMismatch)
                         }
                     } else {
                         isLoading = false
-                        UiMessage.show("Profile updated successfully!")
+                        UiMessage.show(profileSavedToast)
                         onBack()
                     }
                 },
@@ -394,7 +406,7 @@ fun EditProfileScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(Icons.Rounded.Save, contentDescription = null)
-                        Text("Save Changes", style = SplitUpType.CardTitle)
+                        Text(stringResource(R.string.profile_save), style = SplitUpType.CardTitle)
                     }
                 }
             }

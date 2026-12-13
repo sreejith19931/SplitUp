@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,17 +44,17 @@ fun AboutScreen(
     if (showWhatsNewDialog) {
         AlertDialog(
             onDismissRequest = { showWhatsNewDialog = false },
-            title = { Text("What's new in 1.6.4") },
+            title = { Text(stringResource(R.string.about_whats_new_title, BuildConfig.VERSION_NAME)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("• Group owner is now an account, not a display name.")
-                    Text("• Members can leave a group; only the owner can delete it.")
-                    Text("• Restoring a backup says what worked and what it skipped.")
-                    Text("• Scanned receipts keep their photo with the expense.")
-                    Text("• Lock: no built-in PIN, longer lockout after wrong tries, reset from the lock screen.")
+                    Text(stringResource(R.string.about_whats_new_1))
+                    Text(stringResource(R.string.about_whats_new_2))
+                    Text(stringResource(R.string.about_whats_new_3))
+                    Text(stringResource(R.string.about_whats_new_4))
+                    Text(stringResource(R.string.about_whats_new_5))
                 }
             },
-            confirmButton = { TextButton(onClick = { showWhatsNewDialog = false }) { Text("Close") } }
+            confirmButton = { TextButton(onClick = { showWhatsNewDialog = false }) { Text(stringResource(R.string.about_close)) } }
         )
     }
     val openWeb: (String) -> Unit = { url -> UpdateChecker.openReleaseUrl(context, url) }
@@ -61,55 +62,55 @@ fun AboutScreen(
     if (showPrivacyDialog) {
         AlertDialog(
             onDismissRequest = { showPrivacyDialog = false },
-            title = { Text("Privacy and data") },
+            title = { Text(stringResource(R.string.about_privacy_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Your expenses and groups are stored on this phone and, when you sign in, in your own Firebase account.")
-                    Text("Group data is shared only with the members of that group.")
-                    Text("Contact names are read on this phone to find friends on SplitUp. They are not uploaded.")
-                    Text("No data is sold. You can delete your account and all its data in Settings, Data and Backups.")
-                    Text("Full policy: splitupfin.vercel.app/privacy")
+                    Text(stringResource(R.string.about_privacy_1))
+                    Text(stringResource(R.string.about_privacy_2))
+                    Text(stringResource(R.string.about_privacy_3))
+                    Text(stringResource(R.string.about_privacy_4))
+                    Text(stringResource(R.string.about_privacy_5))
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     showPrivacyDialog = false
                     openWeb("https://splitupfin.vercel.app/privacy")
-                }) { Text("Open full policy") }
+                }) { Text(stringResource(R.string.about_open_full_policy)) }
             },
-            dismissButton = { TextButton(onClick = { showPrivacyDialog = false }) { Text("Close") } }
+            dismissButton = { TextButton(onClick = { showPrivacyDialog = false }) { Text(stringResource(R.string.about_close)) } }
         )
     }
 
     if (showTermsDialog) {
         AlertDialog(
             onDismissRequest = { showTermsDialog = false },
-            title = { Text("Terms of use") },
+            title = { Text(stringResource(R.string.about_terms_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("SplitUp helps you record and split expenses. It does not move money and is not a bank or payment service.")
-                    Text("You are responsible for the amounts you enter. Check a payment before you send it.")
-                    Text("The app is provided as is, without a warranty. Keep your own copy of important data.")
-                    Text("Full terms: splitupfin.vercel.app/terms")
+                    Text(stringResource(R.string.about_terms_1))
+                    Text(stringResource(R.string.about_terms_2))
+                    Text(stringResource(R.string.about_terms_3))
+                    Text(stringResource(R.string.about_terms_4))
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     showTermsDialog = false
                     openWeb("https://splitupfin.vercel.app/terms")
-                }) { Text("Open full terms") }
+                }) { Text(stringResource(R.string.about_open_full_terms)) }
             },
-            dismissButton = { TextButton(onClick = { showTermsDialog = false }) { Text("Close") } }
+            dismissButton = { TextButton(onClick = { showTermsDialog = false }) { Text(stringResource(R.string.about_close)) } }
         )
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("About SplitUp", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.about_title), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.about_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -133,7 +134,7 @@ fun AboutScreen(
             SplitUpLogo(size = 100.dp, style = LogoStyle.REFINED_CARD_SPLITUP)
 
             Text(
-                text = "SplitUp",
+                text = stringResource(R.string.about_app_name),
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -144,7 +145,11 @@ fun AboutScreen(
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
             ) {
                 Text(
-                    text = "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                    text = stringResource(
+                        R.string.about_version_line,
+                        BuildConfig.VERSION_NAME,
+                        BuildConfig.VERSION_CODE
+                    ),
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -153,7 +158,7 @@ fun AboutScreen(
             }
 
             Text(
-                text = "Smart Expense Splitting & Personal Tracking",
+                text = stringResource(R.string.about_tagline),
                 fontSize = 15.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.Medium
@@ -171,7 +176,7 @@ fun AboutScreen(
                 QuickActionItem(
                     iconPainter = painterResource(id = R.drawable.ic_github),
                     imageVector = null,
-                    label = "GitHub",
+                    label = stringResource(R.string.about_github),
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     onClick = {
@@ -183,7 +188,7 @@ fun AboutScreen(
                 QuickActionItem(
                     iconPainter = null,
                     imageVector = Icons.Rounded.Language,
-                    label = "Website",
+                    label = stringResource(R.string.about_website),
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     onClick = {
@@ -195,7 +200,7 @@ fun AboutScreen(
                 QuickActionItem(
                     iconPainter = null,
                     imageVector = Icons.Rounded.SystemUpdate,
-                    label = "Play Store",
+                    label = stringResource(R.string.about_play_store),
                     containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                     contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                     onClick = {
@@ -219,9 +224,9 @@ fun AboutScreen(
                     modifier = Modifier.padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(text = "Architecture & Build", style = SplitUpType.SectionTitle, color = MaterialTheme.colorScheme.primary)
+                    Text(text = stringResource(R.string.about_arch_title), style = SplitUpType.SectionTitle, color = MaterialTheme.colorScheme.primary)
                     Text(
-                        text = "Engineered with modern Android best practices: Jetpack Compose, Material 3, Navigation 3, Kotlin Coroutines & StateFlow, Room Database, and WorkManager.",
+                        text = stringResource(R.string.about_arch_body),
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -238,9 +243,9 @@ fun AboutScreen(
                     modifier = Modifier.padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(text = "Privacy & Local-First Security", style = SplitUpType.SectionTitle, color = MaterialTheme.colorScheme.primary)
+                    Text(text = stringResource(R.string.about_privacy_card_title), style = SplitUpType.SectionTitle, color = MaterialTheme.colorScheme.primary)
                     Text(
-                        text = "Your data stays private. SplitUp operates on a local-first model where your records remain securely on your device unless you explicitly enable cloud sync.",
+                        text = stringResource(R.string.about_privacy_card_body),
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -257,9 +262,9 @@ fun AboutScreen(
                     modifier = Modifier.padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(text = "Legal & Financial Disclaimers", style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.onSurface)
+                    Text(text = stringResource(R.string.about_legal_title), style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.onSurface)
                     Text(
-                        text = "• Financial Disclaimer: SplitUp is a personal expense calculation and tracking tool. SplitUp is not a bank, escrow service, or licensed money transmitter, and does not hold, transmit, or process financial payments directly.\n\n• Trademark Notice: PayPal, Venmo, Revolut, and UPI are registered trademarks of their respective owners. SplitUp is an independent app and is not affiliated with or endorsed by these entities.",
+                        text = stringResource(R.string.about_legal_body),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -278,7 +283,7 @@ fun AboutScreen(
                 ) {
                     Icon(Icons.Rounded.PrivacyTip, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Privacy Policy", style = SplitUpType.Caption)
+                    Text(stringResource(R.string.about_privacy_policy), style = SplitUpType.Caption)
                 }
 
                 OutlinedButton(
@@ -288,12 +293,12 @@ fun AboutScreen(
                 ) {
                     Icon(Icons.Rounded.Gavel, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Terms", style = SplitUpType.Caption)
+                    Text(stringResource(R.string.about_terms), style = SplitUpType.Caption)
                 }
             }
 
             TextButton(onClick = { showWhatsNewDialog = true }) {
-                Text("What's new in this version", style = SplitUpType.Caption)
+                Text(stringResource(R.string.about_whats_new_link), style = SplitUpType.Caption)
             }
 
             var showLicensesDialog by remember { mutableStateOf(false) }
@@ -309,7 +314,7 @@ fun AboutScreen(
             ) {
                 Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Replay Interactive Product Tour", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.about_replay_tour), fontWeight = FontWeight.Bold)
             }
 
             OutlinedButton(
@@ -319,7 +324,7 @@ fun AboutScreen(
             ) {
                 Icon(Icons.Rounded.Code, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Open-Source Licenses")
+                Text(stringResource(R.string.about_licenses))
             }
 
             if (showLicensesDialog) {
@@ -394,7 +399,7 @@ fun QuickActionItem(
 fun LicensesDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Open-Source Licenses", fontWeight = FontWeight.Bold) },
+        title = { Text(stringResource(R.string.about_licenses), fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier
@@ -403,18 +408,18 @@ fun LicensesDialog(onDismiss: () -> Unit) {
                     .heightIn(max = 300.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                LicenseItem("Jetpack Compose", "Apache 2.0", "Modern declarative UI toolkit for Android.")
-                LicenseItem("Material 3", "Apache 2.0", "Material Design 3 components and theming.")
-                LicenseItem("Jetpack Room", "Apache 2.0", "Robust SQLite database persistence library.")
-                LicenseItem("CameraX", "Apache 2.0", "Consistent camera capture and live analysis.")
-                LicenseItem("ZXing (Zebra Crossing)", "Apache 2.0", "QR code generation and barcode scanning.")
-                LicenseItem("Coil", "Apache 2.0", "Image loading for Jetpack Compose.")
-                LicenseItem("Retrofit & OkHttp", "Apache 2.0", "Type-safe HTTP client for network requests.")
+                LicenseItem("Jetpack Compose", "Apache 2.0", stringResource(R.string.about_license_compose))
+                LicenseItem("Material 3", "Apache 2.0", stringResource(R.string.about_license_material))
+                LicenseItem("Jetpack Room", "Apache 2.0", stringResource(R.string.about_license_room))
+                LicenseItem("CameraX", "Apache 2.0", stringResource(R.string.about_license_camerax))
+                LicenseItem("ZXing (Zebra Crossing)", "Apache 2.0", stringResource(R.string.about_license_zxing))
+                LicenseItem("Coil", "Apache 2.0", stringResource(R.string.about_license_coil))
+                LicenseItem("Retrofit & OkHttp", "Apache 2.0", stringResource(R.string.about_license_retrofit))
             }
         },
         confirmButton = {
             Button(onClick = onDismiss, shape = RoundedCornerShape(12.dp)) {
-                Text("Close")
+                Text(stringResource(R.string.about_close))
             }
         },
         shape = RoundedCornerShape(20.dp)

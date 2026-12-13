@@ -20,11 +20,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.finance.splitup.R
 import com.finance.splitup.data.Currencies
 import com.finance.splitup.data.ExpenseCategories
 import com.finance.splitup.viewmodel.FinanceViewModel
@@ -66,6 +68,14 @@ fun OnboardingSetupScreen(
     var expandedCurrency by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
 
+    // Read once at composition, so the messages below follow the device language.
+    val welcomeBackText = stringResource(R.string.onboarding_welcome_back)
+    val setupDoneText = stringResource(R.string.onboarding_setup_done)
+    val pinTooEasy = stringResource(R.string.onboarding_pin_too_easy)
+    val pinMismatch = stringResource(R.string.onboarding_pin_mismatch)
+    val pinLength = stringResource(R.string.onboarding_pin_length)
+    val pinSaved = stringResource(R.string.onboarding_pin_saved)
+
     fun completeOnboarding() {
         // Destructive-write guard: if the cloud says this account ALREADY
         // onboarded (reinstall, device switch, or a mistimed check), the setup
@@ -86,7 +96,7 @@ fun OnboardingSetupScreen(
                     .putBoolean("has_completed_onboarding_$currentUserId", true)
                     .putBoolean("has_completed_onboarding", true)
                     .apply()
-                UiMessage.show("Welcome back — your existing settings were kept.")
+                UiMessage.show(welcomeBackText)
                 onSetupComplete()
                 return@launch
             }
@@ -105,7 +115,7 @@ fun OnboardingSetupScreen(
                 .putBoolean("has_completed_onboarding_$currentUserId", true)
                 .putBoolean("has_completed_onboarding", true)
                 .apply()
-            UiMessage.show("Setup complete! Welcome to SplitUp.")
+            UiMessage.show(setupDoneText)
             onSetupComplete()
         }
     }
@@ -138,14 +148,14 @@ fun OnboardingSetupScreen(
                             Text(text = "✨", style = SplitUpType.Caption)
                         }
                     }
-                    Text(text = "Quick Setup", style = SplitUpType.RowTitle, color = MaterialTheme.colorScheme.onSurface)
+                    Text(text = stringResource(R.string.onboarding_quick_setup), style = SplitUpType.RowTitle, color = MaterialTheme.colorScheme.onSurface)
                 }
                 TextButton(onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     completeOnboarding()
                 }) {
                     Text(
-                        text = "Skip for now — you can set these in Settings",
+                        text = stringResource(R.string.onboarding_skip),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
                         textAlign = androidx.compose.ui.text.style.TextAlign.End,
@@ -180,12 +190,12 @@ fun OnboardingSetupScreen(
                     }
                 }
                 Text(
-                    text = "Welcome to SplitUp! 🎉",
+                    text = stringResource(R.string.onboarding_welcome),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Personalize your default currency, monthly budgets, and security preferences.",
+                    text = stringResource(R.string.onboarding_welcome_body),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -196,7 +206,7 @@ fun OnboardingSetupScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("1. Default Currency", style = SplitUpType.RowTitle)
+                        Text(stringResource(R.string.onboarding_currency_title), style = SplitUpType.RowTitle)
                         ExposedDropdownMenuBox(
                             expanded = expandedCurrency,
                             onExpandedChange = { expandedCurrency = it }
@@ -221,7 +231,7 @@ fun OnboardingSetupScreen(
                                 OutlinedTextField(
                                     value = currencySearchQuery,
                                     onValueChange = { currencySearchQuery = it },
-                                    placeholder = { Text("Search currency...") },
+                                    placeholder = { Text(stringResource(R.string.onboarding_search_currency)) },
                                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                                     modifier = Modifier.fillMaxWidth().padding(8.dp),
                                     singleLine = true,
@@ -230,7 +240,7 @@ fun OnboardingSetupScreen(
                                 val filteredCurrencies = Currencies.all.filter { it.contains(currencySearchQuery, ignoreCase = true) }
                                 if (filteredCurrencies.isEmpty()) {
                                     DropdownMenuItem(
-                                        text = { Text("No currencies found", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                        text = { Text(stringResource(R.string.onboarding_no_currency), color = MaterialTheme.colorScheme.onSurfaceVariant) },
                                         onClick = {}
                                     )
                                 } else {
@@ -265,9 +275,9 @@ fun OnboardingSetupScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("2. Set Monthly Category Budgets", style = SplitUpType.RowTitle)
+                        Text(stringResource(R.string.onboarding_budgets_title), style = SplitUpType.RowTitle)
                         Text(
-                            "These are example amounts. Change them to your own.",
+                            stringResource(R.string.onboarding_budgets_body),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -276,7 +286,7 @@ fun OnboardingSetupScreen(
                             OutlinedTextField(
                                 value = foodBudget,
                                 onValueChange = { foodBudget = it.filter { c -> c.isDigit() } },
-                                label = { Text("Food & Dining") },
+                                label = { Text(stringResource(R.string.onboarding_budget_food)) },
                                 leadingIcon = { Text("🍔", style = SplitUpType.BodyRegular) },
                                 prefix = { Text(currencySymbol) },
                                 singleLine = true,
@@ -287,7 +297,7 @@ fun OnboardingSetupScreen(
                             OutlinedTextField(
                                 value = transportBudget,
                                 onValueChange = { transportBudget = it.filter { c -> c.isDigit() } },
-                                label = { Text("Transport") },
+                                label = { Text(stringResource(R.string.onboarding_budget_transport)) },
                                 leadingIcon = { Text("🚗", style = SplitUpType.BodyRegular) },
                                 prefix = { Text(currencySymbol) },
                                 singleLine = true,
@@ -300,7 +310,7 @@ fun OnboardingSetupScreen(
                             OutlinedTextField(
                                 value = shoppingBudget,
                                 onValueChange = { shoppingBudget = it.filter { c -> c.isDigit() } },
-                                label = { Text("Shopping") },
+                                label = { Text(stringResource(R.string.onboarding_budget_shopping)) },
                                 leadingIcon = { Text("🛒", style = SplitUpType.BodyRegular) },
                                 prefix = { Text(currencySymbol) },
                                 singleLine = true,
@@ -311,7 +321,7 @@ fun OnboardingSetupScreen(
                             OutlinedTextField(
                                 value = billsBudget,
                                 onValueChange = { billsBudget = it.filter { c -> c.isDigit() } },
-                                label = { Text("Bills") },
+                                label = { Text(stringResource(R.string.onboarding_budget_bills)) },
                                 leadingIcon = { Text("⚡", style = SplitUpType.BodyRegular) },
                                 prefix = { Text(currencySymbol) },
                                 singleLine = true,
@@ -323,7 +333,7 @@ fun OnboardingSetupScreen(
                         OutlinedTextField(
                             value = entertainmentBudget,
                             onValueChange = { entertainmentBudget = it.filter { c -> c.isDigit() } },
-                            label = { Text("Entertainment") },
+                                                            label = { Text(stringResource(R.string.onboarding_budget_entertainment)) },
                             leadingIcon = { Text("🎬", style = SplitUpType.BodyRegular) },
                             prefix = { Text(currencySymbol) },
                             singleLine = true,
@@ -340,11 +350,11 @@ fun OnboardingSetupScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("3. Settlement Handles (Optional)", style = SplitUpType.RowTitle)
+                        Text(stringResource(R.string.onboarding_handles_title), style = SplitUpType.RowTitle)
                         OutlinedTextField(
                             value = upiVpa,
                             onValueChange = { upiVpa = it },
-                            label = { Text("UPI VPA (e.g. name@upi)") },
+                            label = { Text(stringResource(R.string.onboarding_upi)) },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp)
                         )
@@ -356,7 +366,7 @@ fun OnboardingSetupScreen(
                             OutlinedTextField(
                                 value = paypalHandle,
                                 onValueChange = { paypalHandle = it },
-                                label = { Text("PayPal Username / Handle") },
+                                label = { Text(stringResource(R.string.onboarding_paypal)) },
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(10.dp)
                             )
@@ -365,7 +375,7 @@ fun OnboardingSetupScreen(
                                 modifier = Modifier.heightIn(min = 56.dp),
                                 shape = RoundedCornerShape(10.dp)
                             ) {
-                                Text("Connect", style = SplitUpType.ChipLabel)
+                                Text(stringResource(R.string.onboarding_connect), style = SplitUpType.ChipLabel)
                             }
                         }
 
@@ -393,10 +403,10 @@ fun OnboardingSetupScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("4. Biometric / Security Lock", style = SplitUpType.RowTitle)
+                            Text(stringResource(R.string.onboarding_lock_title), style = SplitUpType.RowTitle)
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                "Require biometrics or device PIN when opening app",
+                                stringResource(R.string.onboarding_lock_body),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -423,14 +433,14 @@ fun OnboardingSetupScreen(
                             confirmPinInput = ""
                             pinError = null
                         },
-                        title = { Text("Set Fallback 4-Digit PIN", fontWeight = FontWeight.Bold) },
+                        title = { Text(stringResource(R.string.onboarding_pin_title), fontWeight = FontWeight.Bold) },
                         text = {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Please enter and confirm your 4-digit numeric fallback PIN:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(R.string.onboarding_pin_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 OutlinedTextField(
                                     value = newPinInput,
                                     onValueChange = { if (it.length <= 4 && it.all { c -> c.isDigit() }) newPinInput = it },
-                                    label = { Text("4-Digit PIN") },
+                                    label = { Text(stringResource(R.string.onboarding_pin_field)) },
                                     singleLine = true,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth(),
@@ -440,7 +450,7 @@ fun OnboardingSetupScreen(
                                 OutlinedTextField(
                                     value = confirmPinInput,
                                     onValueChange = { if (it.length <= 4 && it.all { c -> c.isDigit() }) confirmPinInput = it },
-                                    label = { Text("Confirm 4-Digit PIN") },
+                                    label = { Text(stringResource(R.string.onboarding_pin_confirm)) },
                                     singleLine = true,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth(),
@@ -458,7 +468,7 @@ fun OnboardingSetupScreen(
                                     if (newPinInput.length == 4 && confirmPinInput.length == 4) {
                                         if (com.finance.splitup.data.PinSecurity.isWeakPin(newPinInput)) {
                                             // Gap #6: refuse a PIN that is guessed in seconds.
-                                            pinError = "That PIN is too easy to guess. Do not repeat one digit or use four digits in a row."
+                                            pinError = pinTooEasy
                                         } else if (newPinInput == confirmPinInput) {
                                             val hashed = com.finance.splitup.data.PinSecurity.hash(newPinInput)
                                                 ?: com.finance.splitup.data.PinSecurity.legacyHash(newPinInput)
@@ -469,16 +479,16 @@ fun OnboardingSetupScreen(
                                             newPinInput = ""
                                             confirmPinInput = ""
                                             pinError = null
-                                            UiMessage.show("Fallback PIN set & biometrics enabled!")
+                                            UiMessage.show(pinSaved)
                                         } else {
-                                            pinError = "PINs do not match. Please try again."
+                                            pinError = pinMismatch
                                         }
                                     } else {
-                                        pinError = "PIN must be exactly 4 digits."
+                                        pinError = pinLength
                                     }
                                 }
                             ) {
-                                Text("Set PIN & Enable")
+                                Text(stringResource(R.string.onboarding_pin_set))
                             }
                         },
                         dismissButton = {
@@ -488,7 +498,7 @@ fun OnboardingSetupScreen(
                                 confirmPinInput = ""
                                 pinError = null
                             }) {
-                                Text("Cancel")
+                                Text(stringResource(R.string.onboarding_cancel))
                             }
                         }
                     )
@@ -510,7 +520,7 @@ fun OnboardingSetupScreen(
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Complete Setup & Get Started", style = SplitUpType.CardTitle)
+                    Text(stringResource(R.string.onboarding_complete), style = SplitUpType.CardTitle)
                     Icon(Icons.Rounded.RocketLaunch, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
             }

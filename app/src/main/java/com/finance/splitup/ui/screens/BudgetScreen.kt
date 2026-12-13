@@ -16,8 +16,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
+import com.finance.splitup.R
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.finance.splitup.data.Currencies
@@ -87,10 +89,13 @@ fun BudgetScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Monthly Category Budgets", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.budget_title), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.budget_cd_back)
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -118,9 +123,9 @@ fun BudgetScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Budget Management", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                        Text(stringResource(R.string.budget_management), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
                         Text(
-                            "Set monthly spending limits per category. SplitUp will notify you when you approach or exceed your budget limits.",
+                            stringResource(R.string.budget_intro),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -136,12 +141,24 @@ fun BudgetScreen(
                 val limit = budgets[category] ?: 0.0
                 val ratio = if (limit > 0.0) (spent / limit).toFloat() else 0f
                 val isExceeded = hasBudget && spent > limit
+                val displayCategory = ExpenseCategories.getDisplayName(category)
+                val spentText = com.finance.splitup.data.LocaleFormats.fixed2(spent)
+                val limitText = com.finance.splitup.data.LocaleFormats.fixed2(limit)
+                // TalkBack gets the same numbers the screen shows.
+                val budgetDescription = if (hasBudget) {
+                    stringResource(
+                        R.string.budget_cd_with_limit,
+                        displayCategory, currencySymbol, spentText, currencySymbol, limitText
+                    )
+                } else {
+                    stringResource(R.string.budget_cd_no_limit, displayCategory, currencySymbol, spentText)
+                }
 
                 Surface(
                     modifier = Modifier
                         .animateItem()
                         .fillMaxWidth()
-                        .semantics { contentDescription = if (hasBudget) "Budget for $category: Spent $currencySymbol$spent of $currencySymbol$limit" else "Budget for $category: Spent $currencySymbol$spent, no limit set" },
+                        .semantics { contentDescription = budgetDescription },
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, if (isExceeded) MaterialTheme.colorScheme.error.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
@@ -173,9 +190,10 @@ fun BudgetScreen(
                                     }
                                 }
                                 Column {
-                                    Text(ExpenseCategories.getDisplayName(category), style = SplitUpType.CardTitle)
+                                    Text(displayCategory, style = SplitUpType.CardTitle)
                                     Text(
-                                        if (hasBudget) "$currencySymbol${String.format(Locale.US, "%.2f", spent)} spent of $currencySymbol${String.format(Locale.US, "%.2f", limit)} limit" else "$currencySymbol${String.format(Locale.US, "%.2f", spent)} spent · no budget set",
+                                        if (hasBudget) stringResource(R.string.budget_spent_of_limit, currencySymbol, spentText, currencySymbol, limitText)
+                                        else stringResource(R.string.budget_spent_no_limit, currencySymbol, spentText),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (isExceeded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -185,12 +203,13 @@ fun BudgetScreen(
                             FilledTonalButton(
                                 onClick = {
                                     editingCategory = category
-                                    budgetInput = limit.toString()
+                                    // The shared input formatter, not a number built here.
+                                    budgetInput = formatInputNumber(limit)
                                 },
                                 shape = RoundedCornerShape(10.dp),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                             ) {
-                                Text("Edit Limit", style = SplitUpType.Caption, maxLines = 1, softWrap = false)
+                                Text(stringResource(R.string.budget_edit_limit), style = SplitUpType.Caption, maxLines = 1, softWrap = false)
                             }
                         }
 
@@ -230,7 +249,11 @@ fun BudgetScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "⚡ Pacing Alert: On track to reach $currencySymbol${String.format(Locale.US, "%.2f", projectedSpent)} by month end",
+                                    text = stringResource(
+                                        R.string.budget_pacing_alert,
+                                        currencySymbol,
+                                        com.finance.splitup.data.LocaleFormats.fixed2(projectedSpent)
+                                    ),
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -248,12 +271,12 @@ fun BudgetScreen(
         val cat = editingCategory!!
         AlertDialog(
             onDismissRequest = { editingCategory = null },
-            title = { Text("Edit Budget for $cat") },
+            title = { Text(stringResource(R.string.budget_edit_title, ExpenseCategories.getDisplayName(cat))) },
             text = {
                 OutlinedTextField(
                     value = budgetInput,
                     onValueChange = { budgetInput = it },
-                    label = { Text("Monthly Limit ($currencySymbol)") },
+                    label = { Text(stringResource(R.string.budget_monthly_limit, currencySymbol)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp)
@@ -267,12 +290,12 @@ fun BudgetScreen(
                         editingCategory = null
                     }
                 ) {
-                    Text("Save")
+                    Text(stringResource(R.string.budget_save))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { editingCategory = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.budget_cancel))
                 }
             }
         )

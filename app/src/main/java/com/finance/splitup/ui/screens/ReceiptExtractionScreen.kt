@@ -13,10 +13,12 @@ import androidx.compose.runtime.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.finance.splitup.R
 import com.finance.splitup.data.Currencies
 import com.finance.splitup.viewmodel.FinanceViewModel
 import com.finance.splitup.ui.theme.SplitUpType
@@ -29,6 +31,7 @@ fun ReceiptExtractionScreen(
     onProceedToAllocate: () -> Unit
 ) {
     val scannedReceipt = viewModel.currentExtractedReceipt
+    val newItemName = stringResource(R.string.receipt_extraction_new_item)
 
     if (scannedReceipt == null) {
         // No receipt scanned (e.g. process death restored this screen). Never
@@ -42,9 +45,9 @@ fun ReceiptExtractionScreen(
         ) {
             Icon(Icons.Rounded.DocumentScanner, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
             Spacer(modifier = Modifier.height(12.dp))
-            Text("No receipt scanned", style = SplitUpType.CardTitle)
+            Text(stringResource(R.string.receipt_extraction_no_receipt), style = SplitUpType.CardTitle)
             Text(
-                "Scan a receipt to review and allocate it.",
+                stringResource(R.string.receipt_extraction_no_receipt_body),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -52,7 +55,7 @@ fun ReceiptExtractionScreen(
             Button(onClick = onBack, shape = RoundedCornerShape(16.dp)) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Back to Scanner")
+                Text(stringResource(R.string.receipt_extraction_back_to_scanner))
             }
         }
         return
@@ -93,10 +96,10 @@ fun ReceiptExtractionScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Extracted Receipt Details", style = SplitUpType.ScreenSubtitle) },
+                title = { Text(stringResource(R.string.receipt_extraction_title), style = SplitUpType.ScreenSubtitle) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.receipt_extraction_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -126,9 +129,9 @@ fun ReceiptExtractionScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("ML Kit OCR Scan Results", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                        Text(stringResource(R.string.receipt_extraction_ocr_results), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
                         Badge(containerColor = MaterialTheme.colorScheme.primary) {
-                            Text("Confidence $confidencePct%", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), color = MaterialTheme.colorScheme.onPrimary)
+                            Text(stringResource(R.string.receipt_extraction_confidence, confidencePct), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), color = MaterialTheme.colorScheme.onPrimary)
                         }
                     }
 
@@ -146,7 +149,7 @@ fun ReceiptExtractionScreen(
                             ) {
                                 Icon(Icons.Rounded.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(18.dp))
                                 Text(
-                                    "We couldn't read much from this photo — please fill in the details below or retake it with better lighting.",
+                                    stringResource(R.string.receipt_extraction_low_confidence),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onErrorContainer
                                 )
@@ -157,7 +160,7 @@ fun ReceiptExtractionScreen(
                     OutlinedTextField(
                         value = merchant,
                         onValueChange = { merchant = it },
-                        label = { Text("Merchant Name") },
+                        label = { Text(stringResource(R.string.receipt_extraction_merchant)) },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
                         singleLine = true
@@ -167,14 +170,14 @@ fun ReceiptExtractionScreen(
                         selectedDateText = dateText,
                         onDateSelected = { dateText = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = "Receipt Date"
+                        label = stringResource(R.string.receipt_extraction_date_label)
                     )
 
                     if (showNettoField) {
                         OutlinedTextField(
                             value = nettoAmount,
                             onValueChange = { nettoAmount = filterPriceInput(it) },
-                            label = { Text("Netto — before tax ($currencySymbol)") },
+                            label = { Text(stringResource(R.string.receipt_extraction_netto, currencySymbol)) },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
                             singleLine = true,
@@ -189,7 +192,7 @@ fun ReceiptExtractionScreen(
                         OutlinedTextField(
                             value = totalAmount,
                             onValueChange = { totalAmount = filterPriceInput(it) },
-                            label = { Text("Total ($currencySymbol)") },
+                            label = { Text(stringResource(R.string.receipt_extraction_total, currencySymbol)) },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(14.dp),
                             singleLine = true,
@@ -198,7 +201,7 @@ fun ReceiptExtractionScreen(
                         OutlinedTextField(
                             value = taxAmount,
                             onValueChange = { taxAmount = filterPriceInput(it) },
-                            label = { Text("Tax ($currencySymbol)") },
+                            label = { Text(stringResource(R.string.receipt_extraction_tax, currencySymbol)) },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(14.dp),
                             singleLine = true,
@@ -207,7 +210,7 @@ fun ReceiptExtractionScreen(
                         OutlinedTextField(
                             value = tipAmount,
                             onValueChange = { tipAmount = filterPriceInput(it) },
-                            label = { Text("Tip ($currencySymbol)") },
+                            label = { Text(stringResource(R.string.receipt_extraction_tip, currencySymbol)) },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(14.dp),
                             singleLine = true,
@@ -242,9 +245,15 @@ fun ReceiptExtractionScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(text = if (isTotalMatched) "✅ Total matches item prices" else "⚠️ Discrepancy: $currencySymbol${String.format(java.util.Locale.US, "%.2f", diff)}", style = SplitUpType.BadgeLabel, color = if (isTotalMatched) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                                 Text(
-                                    text = "Items Sum: $currencySymbol${String.format(java.util.Locale.US, "%.2f", itemsSum)}" + (if (parsedTax > 0 || parsedTip > 0) " (+ Tax/Tip: $currencySymbol${String.format(java.util.Locale.US, "%.2f", parsedTax + parsedTip)})" else ""),
+                                    text = if (isTotalMatched) stringResource(R.string.receipt_extraction_total_matches)
+                                    else stringResource(R.string.receipt_extraction_discrepancy, currencySymbol, com.finance.splitup.data.LocaleFormats.fixed2(diff)),
+                                    style = SplitUpType.BadgeLabel,
+                                    color = if (isTotalMatched) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                                )
+                                Text(
+                                    text = stringResource(R.string.receipt_extraction_items_sum, currencySymbol, com.finance.splitup.data.LocaleFormats.fixed2(itemsSum)) +
+                                        (if (parsedTax > 0 || parsedTip > 0) stringResource(R.string.receipt_extraction_tax_tip_suffix, currencySymbol, com.finance.splitup.data.LocaleFormats.fixed2(parsedTax + parsedTip)) else ""),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -259,7 +268,7 @@ fun ReceiptExtractionScreen(
                                 ) {
                                     Icon(Icons.Rounded.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Match Total", style = SplitUpType.ChipLabel)
+                                    Text(stringResource(R.string.receipt_extraction_match_total), style = SplitUpType.ChipLabel)
                                 }
                             }
                         }
@@ -272,13 +281,13 @@ fun ReceiptExtractionScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(text = "Detected Line Items (${lineItems.size})", style = SplitUpType.SectionTitle, modifier = Modifier.weight(1f))
+                Text(text = stringResource(R.string.receipt_extraction_line_items, lineItems.size), style = SplitUpType.SectionTitle, modifier = Modifier.weight(1f))
                 OutlinedButton(
                     onClick = {
                         val newId = java.util.UUID.randomUUID().toString()
                         val newItem = com.finance.splitup.data.ReceiptLineItem(
                             id = newId,
-                            name = "New Item",
+                            name = newItemName,
                             price = 0.0
                         )
                         lineItems = lineItems + newItem
@@ -289,7 +298,7 @@ fun ReceiptExtractionScreen(
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Add Item", style = SplitUpType.Caption, maxLines = 1, softWrap = false)
+                    Text(stringResource(R.string.receipt_extraction_add_item), style = SplitUpType.Caption, maxLines = 1, softWrap = false)
                 }
             }
 
@@ -315,7 +324,7 @@ fun ReceiptExtractionScreen(
                                 onValueChange = { newName ->
                                     lineItems = lineItems.map { if (it.id == item.id) it.copy(name = newName) else it }
                                 },
-                                label = { Text("Item") },
+                                label = { Text(stringResource(R.string.receipt_extraction_item_name)) },
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(10.dp),
                                 singleLine = true
@@ -328,7 +337,7 @@ fun ReceiptExtractionScreen(
                                     val newPrice = filtered.parseAmount()
                                     lineItems = lineItems.map { if (it.id == item.id) it.copy(price = newPrice) else it }
                                 },
-                                label = { Text("Price") },
+                                label = { Text(stringResource(R.string.receipt_extraction_price)) },
                                 modifier = Modifier.width(110.dp),
                                 shape = RoundedCornerShape(10.dp),
                                 singleLine = true,
@@ -343,7 +352,7 @@ fun ReceiptExtractionScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.DeleteOutline,
-                                    contentDescription = "Delete item",
+                                    contentDescription = stringResource(R.string.receipt_extraction_delete_item),
                                     tint = MaterialTheme.colorScheme.error
                                 )
                             }
@@ -354,7 +363,7 @@ fun ReceiptExtractionScreen(
 
             if (!isTotalMatched) {
                 Text(
-                    text = "⚠️ Price discrepancy detected ($currencySymbol${String.format(java.util.Locale.US, "%.2f", diff)}). Please match total or adjust items before proceeding.",
+                    text = stringResource(R.string.receipt_extraction_blocking_discrepancy, currencySymbol, com.finance.splitup.data.LocaleFormats.fixed2(diff)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                     fontWeight = FontWeight.SemiBold,
@@ -388,7 +397,7 @@ fun ReceiptExtractionScreen(
             ) {
                 Icon(Icons.Rounded.Group, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Proceed to Cost Allocation", style = SplitUpType.CardTitle)
+                Text(stringResource(R.string.receipt_extraction_proceed), style = SplitUpType.CardTitle)
             }
         }
     }

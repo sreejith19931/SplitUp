@@ -15,7 +15,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import com.finance.splitup.R
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.finance.splitup.data.SampleContacts
@@ -89,10 +91,10 @@ fun FindFriendsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Find Friends on SplitUp", style = SplitUpType.ScreenSubtitleStrong) },
+                title = { Text(stringResource(R.string.friends_title), style = SplitUpType.ScreenSubtitleStrong) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.friends_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -119,7 +121,7 @@ fun FindFriendsScreen(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Rounded.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Text(
-                                "You're browsing as a guest. Sign in to see which of your friends are on SplitUp. Guest data stays on this phone.",
+                                stringResource(R.string.friends_guest_text),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
@@ -128,7 +130,7 @@ fun FindFriendsScreen(
                             onClick = onSignIn,
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                         ) {
-                            Text("Sign in")
+                            Text(stringResource(R.string.friends_sign_in))
                         }
                     }
                 }
@@ -143,10 +145,10 @@ fun FindFriendsScreen(
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Rounded.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Text("Why SplitUp needs your contacts", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text(stringResource(R.string.friends_contacts_title), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                         }
                         Text(
-                            "SplitUp reads your contacts on this phone only, to find friends who already use SplitUp. Your contacts are never uploaded, stored on a server or sold.",
+                            stringResource(R.string.friends_contacts_body),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                         )
@@ -154,7 +156,7 @@ fun FindFriendsScreen(
                             onClick = { contactPermissionState.launchPermissionRequest() },
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                         ) {
-                            Text("Allow contacts")
+                            Text(stringResource(R.string.friends_allow_contacts))
                         }
                     }
                 }
@@ -163,7 +165,7 @@ fun FindFriendsScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                label = { Text("Search contacts by name or email...") },
+                label = { Text(stringResource(R.string.friends_search_hint)) },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -176,7 +178,7 @@ fun FindFriendsScreen(
             ) {
                 if (onSplitUp.isNotEmpty()) {
                     item {
-                        Text("On SplitUp (${onSplitUp.size}) 🎉", style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.primary)
+                        Text(stringResource(R.string.friends_on_splitup_header, onSplitUp.size), style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.primary)
                     }
                     items(onSplitUp, key = { it.email }) { contact ->
                         Surface(
@@ -203,7 +205,7 @@ fun FindFriendsScreen(
                                     color = MaterialTheme.colorScheme.primary
                                 ) {
                                     Text(
-                                        "On SplitUp",
+                                        stringResource(R.string.friends_on_splitup_badge),
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onPrimary,
@@ -218,9 +220,14 @@ fun FindFriendsScreen(
                 if (inviteOthers.isNotEmpty()) {
                     item {
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text("Invite to SplitUp (${inviteOthers.size}) 🔗", style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.friends_invite_header, inviteOthers.size), style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     items(inviteOthers, key = { it.email }) { contact ->
+                        // Read at composition: a language change updates them, and a
+                        // click handler cannot call stringResource itself.
+                        val inviteMessageFormat = stringResource(R.string.friends_invite_message, "%1\$s", "%2\$s")
+                        val inviteChooser = stringResource(R.string.friends_invite_chooser)
+                        val shareFailedText = stringResource(R.string.friends_share_failed)
                         Surface(
                             modifier = Modifier.animateItem().fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
@@ -249,22 +256,22 @@ fun FindFriendsScreen(
                                         val senderEmail = java.net.URLEncoder.encode(viewModel.currentUserEmail.ifBlank { "" }, "UTF-8")
                                         val senderName = java.net.URLEncoder.encode(viewModel.currentUserName.ifBlank { "" }, "UTF-8")
                                         val inviteUrl = "https://splitupfin.vercel.app/invite?email=$senderEmail&name=$senderName"
-                                        val inviteText = "Hey ${contact.name}! Join me on SplitUp to easily split bills & expenses: $inviteUrl"
+                                        val inviteText = String.format(inviteMessageFormat, contact.name, inviteUrl)
                                         val intent = Intent(Intent.ACTION_SEND).apply {
                                             type = "text/plain"
                                             putExtra(Intent.EXTRA_TEXT, inviteText)
                                         }
                                         try {
-                                            context.startActivity(Intent.createChooser(intent, "Invite via"))
+                                            context.startActivity(Intent.createChooser(intent, inviteChooser))
                                         } catch (_: Exception) {
-                                            UiMessage.show("Could not open share sheet")
+                                            UiMessage.show(shareFailedText)
                                         }
                                     },
                                     shape = RoundedCornerShape(10.dp)
                                 ) {
                                     Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Invite", style = SplitUpType.Caption)
+                                    Text(stringResource(R.string.friends_invite), style = SplitUpType.Caption)
                                 }
                             }
                         }
@@ -275,11 +282,11 @@ fun FindFriendsScreen(
                     item {
                         com.finance.splitup.ui.components.EmptyStateComponent(
                             icon = Icons.Rounded.PersonSearch,
-                            title = "No Contacts Found",
+                            title = stringResource(R.string.friends_empty_title),
                             description = when {
-                                !isSignedInForSearch -> "Sign in to find your friends on SplitUp."
-                                searchQuery.isNotBlank() -> "No contacts match '$searchQuery'."
-                                else -> "No contacts loaded. Make sure contacts permission is granted."
+                                !isSignedInForSearch -> stringResource(R.string.friends_empty_guest)
+                                searchQuery.isNotBlank() -> stringResource(R.string.friends_empty_search, searchQuery)
+                                else -> stringResource(R.string.friends_empty_permission)
                             }
                         )
                     }

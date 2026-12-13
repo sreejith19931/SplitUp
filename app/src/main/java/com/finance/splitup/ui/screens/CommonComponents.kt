@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
@@ -51,6 +52,7 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import com.finance.splitup.R
 import com.finance.splitup.data.UiMessage
 import com.finance.splitup.ui.theme.SplitUpType
 
@@ -174,7 +176,7 @@ fun formatInputNumber(value: Double): String {
     return if (value % 1.0 == 0.0) {
         value.toLong().toString()
     } else {
-        String.format(Locale.US, "%.2f", value)
+        com.finance.splitup.data.LocaleFormats.fixed2(value)
     }
 }
 
@@ -267,10 +269,11 @@ fun MemberAvatar(
     backgroundColor: Color = MaterialTheme.colorScheme.primaryContainer,
     textColor: Color = MaterialTheme.colorScheme.onPrimaryContainer
 ) {
+    val avatarDescription = stringResource(R.string.common_avatar_of, name)
     Surface(
         modifier = modifier
             .size(size)
-            .semantics { contentDescription = "Avatar for $name" },
+            .semantics { contentDescription = avatarDescription },
         shape = CircleShape,
         color = backgroundColor
     ) {
@@ -399,15 +402,17 @@ fun DatePickerFieldToModal(
     selectedDateText: String,
     onDateSelected: (String) -> Unit,
     modifier: Modifier = Modifier,
-    label: String = "Expense Date"
+    label: String = ""
 ) {
     var showDatePickerDialog by remember { mutableStateOf(false) }
+    val defaultLabel = stringResource(R.string.common_expense_date)
+    val shownLabel = if (label.isBlank()) defaultLabel else label
 
     // A real button with a label: TalkBack used to announce a disabled text
     // field and never said what the invisible click box did.
     Column(modifier = modifier) {
         Text(
-            text = label,
+            text = shownLabel,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -478,12 +483,12 @@ fun DatePickerFieldToModal(
                         showDatePickerDialog = false
                     }
                 ) {
-                    Text("Select", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.common_select), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDatePickerDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             }
         ) {
@@ -514,7 +519,7 @@ fun ReceiptImageViewerDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.AutoMirrored.Rounded.ReceiptLong, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text("Receipt Photo (Zoom & Pan)", style = SplitUpType.SectionTitle)
+                Text(stringResource(R.string.common_receipt_photo_title), style = SplitUpType.SectionTitle)
             }
         },
         text = {
@@ -544,7 +549,7 @@ fun ReceiptImageViewerDialog(
                 if (bitmap != null) {
                     Image(
                         bitmap = bitmap,
-                        contentDescription = "Zoomable Scanned Receipt Photo",
+                        contentDescription = stringResource(R.string.common_receipt_photo_desc),
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer(
@@ -556,7 +561,7 @@ fun ReceiptImageViewerDialog(
                             .clip(RoundedCornerShape(12.dp))
                     )
                 } else {
-                    Text("Could not load receipt photo.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.common_receipt_photo_failed), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },
@@ -564,11 +569,11 @@ fun ReceiptImageViewerDialog(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (scale > 1f) {
                     TextButton(onClick = { scale = 1f; offsetX = 0f; offsetY = 0f }) {
-                        Text("Reset")
+                        Text(stringResource(R.string.common_reset))
                     }
                 }
                 Button(onClick = onDismiss) {
-                    Text("Close")
+                    Text(stringResource(R.string.common_close))
                 }
             }
         }
@@ -587,7 +592,9 @@ fun WhatsAppInviteDialog(
     val context = LocalContext.current
     val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
     val inviteUrl = inviteUrl ?: "https://splitupfin.vercel.app/invite?groupId=$groupId"
-    val inviteMessage = "Hey $memberName! I added you to our SplitUp group '$groupName'. Join here: $inviteUrl"
+    val inviteMessage = stringResource(R.string.common_whatsapp_message, memberName, groupName, inviteUrl)
+    val copiedMessage = stringResource(R.string.common_invite_link_copied)
+    val shareChooserTitle = stringResource(R.string.common_share_app_invite)
     // Without WhatsApp the button opens the share sheet, so its label follows.
     val hasWhatsApp = remember(context) {
         try {
@@ -601,10 +608,10 @@ fun WhatsAppInviteDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Send WhatsApp Invite", fontWeight = FontWeight.Bold) },
+        title = { Text(stringResource(R.string.common_whatsapp_title), fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("$memberName is not on SplitUp yet. Send them this link.")
+                Text(stringResource(R.string.common_whatsapp_body, memberName))
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
@@ -613,7 +620,7 @@ fun WhatsAppInviteDialog(
                         .padding(top = 4.dp)
                         .clickable {
                             clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(inviteUrl))
-                            UiMessage.show("Invite link copied to clipboard!")
+                            UiMessage.show(copiedMessage)
                         }
                 ) {
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -624,7 +631,7 @@ fun WhatsAppInviteDialog(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Tap to copy",
+                            text = stringResource(R.string.common_tap_to_copy),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -647,7 +654,7 @@ fun WhatsAppInviteDialog(
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, inviteMessage)
                         }
-                        context.startActivity(Intent.createChooser(fallback, "Share App Invite"))
+                        context.startActivity(Intent.createChooser(fallback, shareChooserTitle))
                     }
                     onDismiss()
                 },
@@ -656,14 +663,15 @@ fun WhatsAppInviteDialog(
                 Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    if (hasWhatsApp) "Send via WhatsApp" else "Share the invite link",
+                    if (hasWhatsApp) stringResource(R.string.common_send_via_whatsapp)
+                    else stringResource(R.string.common_share_invite_link),
                     fontWeight = FontWeight.Bold
                 )
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Later")
+                Text(stringResource(R.string.common_later))
             }
         }
     )
@@ -710,7 +718,7 @@ fun ProfileQRCodeDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("My SplitUp Profile QR", fontWeight = FontWeight.Bold) },
+        title = { Text(stringResource(R.string.common_qr_title), fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(8.dp),
@@ -729,7 +737,11 @@ fun ProfileQRCodeDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     TextButton(onClick = { showEmail = !showEmail }) {
-                        Text(if (showEmail) "Hide email" else "Show email", style = MaterialTheme.typography.labelSmall)
+                        Text(
+                            if (showEmail) stringResource(R.string.common_hide_email)
+                            else stringResource(R.string.common_show_email),
+                            style = MaterialTheme.typography.labelSmall
+                        )
                     }
                 }
                 
@@ -742,7 +754,7 @@ fun ProfileQRCodeDialog(
                     ) {
                         Image(
                             bitmap = currentQr.asImageBitmap(),
-                            contentDescription = "Profile QR Code",
+                            contentDescription = stringResource(R.string.common_qr_desc),
                             // A share of the width, so a small phone with a
                             // large font still shows the button below.
                             modifier = Modifier
@@ -751,14 +763,14 @@ fun ProfileQRCodeDialog(
                         )
                     }
                 } else {
-                    Text("Could not generate QR code", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.common_qr_failed), color = MaterialTheme.colorScheme.error)
                 }
-                Text("Friends can scan this QR code to add you instantly.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.common_qr_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         confirmButton = {
             Button(onClick = onDismiss) {
-                Text("Done")
+                Text(stringResource(R.string.common_done))
             }
         }
     )
@@ -799,9 +811,9 @@ fun ReceiptLineItemsBreakdownView(
                         modifier = Modifier.size(16.dp),
                         tint = MaterialTheme.colorScheme.primary
                     )
-                    Text(text = "Receipt Breakdown (${lineItems.size} items)", style = SplitUpType.ChipLabel, color = MaterialTheme.colorScheme.primary)
+                    Text(text = stringResource(R.string.common_receipt_breakdown, lineItems.size), style = SplitUpType.ChipLabel, color = MaterialTheme.colorScheme.primary)
                 }
-                Text(text = "$currencySymbol${String.format(Locale.US, "%.2f", lineItems.sumOf { it.price })}", style = SplitUpType.ChipLabel, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                Text(text = "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(lineItems.sumOf { it.price })}", style = SplitUpType.ChipLabel, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -823,7 +835,7 @@ fun ReceiptLineItemsBreakdownView(
                         )
                         if (item.assignedTo.isNotEmpty()) {
                             Text(
-                                text = "Assigned to: ${item.assignedTo.joinToString(", ")}",
+                                text = stringResource(R.string.common_assigned_to, item.assignedTo.joinToString(", ")),
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2,
@@ -831,7 +843,7 @@ fun ReceiptLineItemsBreakdownView(
                             )
                         }
                     }
-                    Text(text = if (item.price < 0) "-$currencySymbol${String.format(Locale.US, "%.2f", kotlin.math.abs(item.price))}" else "$currencySymbol${String.format(Locale.US, "%.2f", item.price)}", style = SplitUpType.ChipLabelMedium, color = if (item.price < 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface)
+                    Text(text = if (item.price < 0) "-$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(kotlin.math.abs(item.price))}" else "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(item.price)}", style = SplitUpType.ChipLabelMedium, color = if (item.price < 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface)
                 }
             }
         }
@@ -845,6 +857,8 @@ fun PayPalLoginDialog(
 ) {
     val context = LocalContext.current
     var paypalEmailInput by remember { mutableStateOf("") }
+    val browserFailedText = stringResource(R.string.common_browser_failed)
+    val paypalConnectedFormat = stringResource(R.string.common_paypal_connected)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -858,13 +872,13 @@ fun PayPalLoginDialog(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             Icons.Rounded.AccountBalanceWallet,
-                            contentDescription = "Payment Handle",
+                            contentDescription = stringResource(R.string.common_payment_handle),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
                 }
-                Text("Connect PayPal Account", style = SplitUpType.SectionTitle)
+                Text(stringResource(R.string.common_paypal_title), style = SplitUpType.SectionTitle)
             }
         },
         text = {
@@ -875,7 +889,7 @@ fun PayPalLoginDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Sign in to PayPal via web browser or enter your PayPal email / me handle below to automatically retrieve and save your payment username:",
+                    text = stringResource(R.string.common_paypal_body),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -883,8 +897,8 @@ fun PayPalLoginDialog(
                 OutlinedTextField(
                     value = paypalEmailInput,
                     onValueChange = { paypalEmailInput = it },
-                    label = { Text("PayPal Email or PayPal.Me Handle") },
-                    placeholder = { Text("e.g. user@example.com or paypal.me/john") },
+                    label = { Text(stringResource(R.string.common_paypal_label)) },
+                    placeholder = { Text(stringResource(R.string.common_paypal_placeholder)) },
                     leadingIcon = { Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -898,7 +912,7 @@ fun PayPalLoginDialog(
                         try {
                             context.startActivity(intent)
                         } catch (_: Exception) {
-                            UiMessage.show("Could not open web browser")
+                            UiMessage.show(browserFailedText)
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -907,7 +921,7 @@ fun PayPalLoginDialog(
                 ) {
                     Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Sign In on PayPal Web", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.common_paypal_signin), fontWeight = FontWeight.Bold)
                 }
             }
         },
@@ -921,19 +935,19 @@ fun PayPalLoginDialog(
                             "paypal.me/${paypalEmailInput.trim().removePrefix("@")}"
                         }
                         onPayPalHandleRetrieved(handle)
-                        UiMessage.show("PayPal account '$handle' connected!")
+                        UiMessage.show(String.format(Locale.getDefault(), paypalConnectedFormat, handle))
                         onDismiss()
                     }
                 },
                 enabled = paypalEmailInput.isNotBlank(),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Text("Confirm & Use Handle", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.common_paypal_confirm), fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.common_cancel))
             }
         }
     )

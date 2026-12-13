@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.res.stringResource
+import com.finance.splitup.R
 import com.finance.splitup.data.Currencies
 import com.finance.splitup.data.Expense
 import com.finance.splitup.data.ExpenseCategories
@@ -69,6 +71,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 import com.finance.splitup.ui.theme.SplitUpType
+
+/** The stored filter value stays English; the chip shows the device language. */
+@Composable
+private fun dateRangeLabel(range: String): String = when (range) {
+    "This Month" -> stringResource(R.string.dashboard_range_this_month)
+    "Last 30 Days" -> stringResource(R.string.dashboard_range_last_30_days)
+    "This Year" -> stringResource(R.string.dashboard_range_this_year)
+    else -> stringResource(R.string.dashboard_range_all)
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -150,38 +161,68 @@ fun DashboardScreen(
 
     val dismissedNotifications by viewModel.dismissedNotifications.collectAsState()
 
-    val activeNotificationItems = remember(groups, recurringExpenses, budgets, viewModel, dismissedNotifications) {
+    // The texts come from resources; the remember block only fills them in.
+    val msgOwe = stringResource(R.string.dashboard_owe_in_group)
+    val msgOwed = stringResource(R.string.dashboard_owed_in_group)
+    val msgUpcomingIncome = stringResource(R.string.dashboard_recurring_income_msg)
+    val msgUpcomingBill = stringResource(R.string.dashboard_recurring_bill_msg)
+    val msgBudgetExceeded = stringResource(R.string.dashboard_budget_exceeded)
+    val msgBudgetAlert = stringResource(R.string.dashboard_budget_alert)
+
+    val activeNotificationItems = remember(
+        groups, recurringExpenses, budgets, viewModel, dismissedNotifications,
+        msgOwe, msgOwed, msgUpcomingIncome, msgUpcomingBill, msgBudgetExceeded, msgBudgetAlert
+    ) {
         val list = mutableListOf<Pair<String, String>>()
         groups.forEach { g ->
             val myBal = viewModel.getUserNetBalance(g)
-            val key = "group_bal_${g.id}_${String.format(Locale.US, "%.2f", myBal)}"
+            val key = "group_bal_${g.id}_${com.finance.splitup.data.LocaleFormats.fixed2(myBal)}"
             val sym = Currencies.getSymbol(viewModel.defaultCurrency)
             if (myBal < -0.01) {
-                val msg = "You owe $sym${String.format(Locale.US, "%.2f", -myBal)} in group '${g.name}'."
+                val msg = String.format(
+                    java.util.Locale.getDefault(), msgOwe, sym,
+                    com.finance.splitup.data.LocaleFormats.fixed2(-myBal), g.name
+                )
                 if (!dismissedNotifications.contains(key)) list.add(key to msg)
             } else if (myBal > 0.01) {
-                val msg = "You are owed $sym${String.format(Locale.US, "%.2f", myBal)} in group '${g.name}'."
+                val msg = String.format(
+                    java.util.Locale.getDefault(), msgOwed, sym,
+                    com.finance.splitup.data.LocaleFormats.fixed2(myBal), g.name
+                )
                 if (!dismissedNotifications.contains(key)) list.add(key to msg)
             }
         }
         recurringExpenses.forEach { r ->
             val isInc = r.isIncome || r.category == ExpenseCategories.INCOME
             val key = "recurring_${r.id}"
-            val prefix = if (isInc) "Upcoming Income:" else "Upcoming Subscription:"
-            val actionText = if (isInc) "expected on" else "due on"
-            val msg = "$prefix '${r.title}' (${Currencies.getSymbol(r.currency)}${r.amount}) $actionText ${r.nextDueDate}."
+            val template = if (isInc) msgUpcomingIncome else msgUpcomingBill
+            // The stored date and the raw amount used to show as they are.
+            val msg = String.format(
+                java.util.Locale.getDefault(), template, r.title,
+                Currencies.getSymbol(r.currency),
+                com.finance.splitup.data.LocaleFormats.fixed2(r.amount),
+                com.finance.splitup.data.DateUtils.formatDisplayDate(r.nextDueDate)
+            )
             if (!dismissedNotifications.contains(key)) list.add(key to msg)
         }
         budgets.forEach { (cat, limit) ->
             val spent = viewModel.getSpendingForCategory(cat)
-            val spentRounded = String.format(Locale.US, "%.0f", spent)
+            val spentRounded = com.finance.splitup.data.LocaleFormats.fixed0(spent)
             val key = "budget_${cat}_${limit.toInt()}_${spentRounded}"
             val sym = Currencies.getSymbol(viewModel.defaultCurrency)
             if (limit > 0 && spent >= limit) {
-                val msg = "Budget Exceeded: $cat limit ($sym${limit.toInt()}) reached ($sym${String.format(Locale.US, "%.2f", spent)})!"
+                val msg = String.format(
+                    java.util.Locale.getDefault(), msgBudgetExceeded, cat, sym,
+                    com.finance.splitup.data.LocaleFormats.fixed0(limit), sym,
+                    com.finance.splitup.data.LocaleFormats.fixed2(spent)
+                )
                 if (!dismissedNotifications.contains(key)) list.add(key to msg)
             } else if (spent >= limit * 0.8) {
-                val msg = "Budget Alert: $cat is at ${(spent / limit * 100).toInt()}% of limit ($sym${String.format(Locale.US, "%.0f", limit)})."
+                val percent = ((spent / limit) * 100).toInt()
+                val msg = String.format(
+                    java.util.Locale.getDefault(), msgBudgetAlert, cat, percent, sym,
+                    com.finance.splitup.data.LocaleFormats.fixed0(limit)
+                )
                 if (!dismissedNotifications.contains(key)) list.add(key to msg)
             }
         }
@@ -200,21 +241,23 @@ fun DashboardScreen(
     // Greetings address the signed-in user by first name (viewer-local only —
     // this is the one surface where seeing your own name is intended).
     // Finding #14: a stranger is never called "Friend".
-    val greetings = remember(accountName) {
+    val greetingAnonymous = stringResource(R.string.dashboard_greeting_welcome)
+    val greetingTemplates = listOf(
+        stringResource(R.string.dashboard_greeting_welcome_back),
+        stringResource(R.string.dashboard_greeting_hi),
+        stringResource(R.string.dashboard_greeting_great),
+        stringResource(R.string.dashboard_greeting_good_day),
+        stringResource(R.string.dashboard_greeting_hello)
+    )
+    val greetings = remember(accountName, greetingAnonymous, greetingTemplates) {
         val greetingName = accountName?.substringBefore(" ")
         if (greetingName.isNullOrBlank()) {
-            listOf("Welcome to SplitUp! 👋")
+            listOf(greetingAnonymous)
         } else {
-            listOf(
-                "Welcome back, $greetingName! 👋",
-                "Hi $greetingName ✨",
-                "Great to see you, $greetingName! 🚀",
-                "Good day, $greetingName! ☀️",
-                "Hello again, $greetingName 👋"
-            )
+            greetingTemplates.map { String.format(java.util.Locale.getDefault(), it, greetingName) }
         }
     }
-    val selectedGreeting = remember(accountName) { greetings.random() }
+    val selectedGreeting = remember(accountName, greetings) { greetings.random() }
 
     var displayedGreeting by remember { mutableStateOf("") }
     LaunchedEffect(selectedGreeting) {
@@ -247,7 +290,7 @@ fun DashboardScreen(
                                         contentColor = MaterialTheme.colorScheme.onTertiaryContainer
                                     ) {
                                         Text(
-                                            text = "ALPHA",
+                                            text = stringResource(R.string.dashboard_badge_alpha),
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.ExtraBold
@@ -266,7 +309,7 @@ fun DashboardScreen(
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Icon(Icons.Rounded.CloudOff, contentDescription = null, modifier = Modifier.size(12.dp))
-                                            Text("Offline", style = SplitUpType.MicroLabel)
+                                            Text(stringResource(R.string.dashboard_offline), style = SplitUpType.MicroLabel)
                                         }
                                     }
                                 }
@@ -285,11 +328,11 @@ fun DashboardScreen(
                             }
                         ) {
                             IconButton(onClick = onNavigateToNotifications) {
-                                Icon(Icons.Rounded.Notifications, contentDescription = "Notifications", tint = MaterialTheme.colorScheme.onSurface)
+                                Icon(Icons.Rounded.Notifications, contentDescription = stringResource(R.string.dashboard_cd_notifications), tint = MaterialTheme.colorScheme.onSurface)
                             }
                         }
                         IconButton(onClick = onNavigateToGlobalSearch) {
-                            Icon(Icons.Rounded.Search, contentDescription = "Global Search", tint = MaterialTheme.colorScheme.onSurface)
+                            Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.dashboard_cd_search), tint = MaterialTheme.colorScheme.onSurface)
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -349,7 +392,7 @@ fun DashboardScreen(
                                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
                                                     Text(
-                                                        text = "Offline Mode — Local data is saved securely",
+                                                        text = stringResource(R.string.dashboard_offline_mode),
                                                         style = MaterialTheme.typography.bodySmall,
                                                         fontWeight = FontWeight.SemiBold,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -385,7 +428,7 @@ fun DashboardScreen(
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         Text(
-                                            text = "Turn on alerts for group activity and budget limits.",
+                                            text = stringResource(R.string.dashboard_alerts_prompt),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.weight(1f)
@@ -405,11 +448,11 @@ fun DashboardScreen(
                                             },
                                             shape = RoundedCornerShape(10.dp),
                                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                                        ) { Text("Turn on", maxLines = 1) }
+                                        ) { Text(stringResource(R.string.dashboard_turn_on), maxLines = 1) }
                                         TextButton(
                                             onClick = { notificationRationaleDismissed = true },
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                                        ) { Text("Not now", maxLines = 1) }
+                                        ) { Text(stringResource(R.string.dashboard_not_now), maxLines = 1) }
                                     }
                                 }
                             }
@@ -429,13 +472,13 @@ fun DashboardScreen(
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
-                                        "Start here",
+                                        stringResource(R.string.dashboard_start_here),
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                     Text(
-                                        "Add your first expense, or create a group to split costs with other people.",
+                                        stringResource(R.string.dashboard_start_here_desc),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
@@ -444,13 +487,13 @@ fun DashboardScreen(
                                             onClick = { onNavigateToAddExpense(false) },
                                             shape = RoundedCornerShape(12.dp)
                                         ) {
-                                            Text("Add expense")
+                                            Text(stringResource(R.string.dashboard_add_expense))
                                         }
                                         OutlinedButton(
                                             onClick = onNavigateToCreateGroup,
                                             shape = RoundedCornerShape(12.dp)
                                         ) {
-                                            Text("Create group")
+                                            Text(stringResource(R.string.dashboard_create_group))
                                         }
                                     }
                                 }
@@ -469,7 +512,7 @@ fun DashboardScreen(
                                 FilterChip(
                                     selected = selectedDateRange == range,
                                     onClick = { viewModel.updateDashboardDateRange(range) },
-                                    label = { Text(range, style = SplitUpType.Caption, fontWeight = if (selectedDateRange == range) FontWeight.Bold else FontWeight.Medium) },
+                                    label = { Text(dateRangeLabel(range), style = SplitUpType.Caption, fontWeight = if (selectedDateRange == range) FontWeight.Bold else FontWeight.Medium) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = MaterialTheme.colorScheme.primary,
                                         selectedLabelColor = MaterialTheme.colorScheme.onPrimary
@@ -513,11 +556,11 @@ fun DashboardScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text("Spending & Balances (${dashboardData.selectedDateRange})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                            Text(stringResource(R.string.dashboard_card_spending_balances, dateRangeLabel(dashboardData.selectedDateRange)), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                             IconButton(onClick = { isBalanceHidden = !isBalanceHidden }, modifier = Modifier.size(28.dp)) {
                                                 Icon(
                                                     imageVector = if (isBalanceHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                                    contentDescription = "Toggle Balance Privacy",
+                                                    contentDescription = stringResource(R.string.dashboard_cd_toggle_privacy),
                                                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                                     modifier = Modifier.size(16.dp)
                                                 )
@@ -531,7 +574,7 @@ fun DashboardScreen(
                                             Column(
                                                 modifier = Modifier.clickable { onNavigateToPersonalExpenses(null) }
                                             ) {
-                                                Text("Total Spent", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
+                                                Text(stringResource(R.string.dashboard_total_spent), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
                                                 Spacer(modifier = Modifier.height(2.dp))
                                                 if (isBalanceHidden) {
                                                     Text("••••••", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -547,7 +590,7 @@ fun DashboardScreen(
                                             Column(
                                                 modifier = Modifier.clickable { onNavigateToPersonalExpenses("INCOME") }
                                             ) {
-                                                Text("Net Cash Flow", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
+                                                Text(stringResource(R.string.dashboard_net_cash_flow), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
                                                 Spacer(modifier = Modifier.height(2.dp))
                                                 if (isBalanceHidden) {
                                                     Text("••••••", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -573,14 +616,14 @@ fun DashboardScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Column {
-                                                Text("Net Group Balances", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
+                                                Text(stringResource(R.string.dashboard_net_group_balances), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
                                                 Spacer(modifier = Modifier.height(2.dp))
                                                 if (isBalanceHidden) {
                                                     Text("••••••", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                                 } else {
                                                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                                        Text(text = "Owed: +$currencySymbol${String.format(Locale.US, "%.2f", dashboardData.netGroupOwed)}", style = SplitUpType.RowTitle, color = EmeraldSuccess)
-                                                        Text(text = "Owe $currencySymbol${String.format(Locale.US, "%.2f", dashboardData.netGroupOwes)}", style = SplitUpType.RowTitle, color = CrimsonDanger)
+                                                        Text(text = stringResource(R.string.dashboard_owed_amount, currencySymbol, com.finance.splitup.data.LocaleFormats.fixed2(dashboardData.netGroupOwed)), style = SplitUpType.RowTitle, color = EmeraldSuccess)
+                                                        Text(text = stringResource(R.string.dashboard_owe_amount, currencySymbol, com.finance.splitup.data.LocaleFormats.fixed2(dashboardData.netGroupOwes)), style = SplitUpType.RowTitle, color = CrimsonDanger)
                                                     }
                                                 }
                                             }
@@ -593,14 +636,14 @@ fun DashboardScreen(
                                             .fillMaxWidth()
                                             .clickable { onNavigateToPersonalExpenses("INCOME") }
                                     ) {
-                                        Text("Income & Cash Flow (${dashboardData.selectedDateRange})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                        Text(stringResource(R.string.dashboard_card_income_flow, dateRangeLabel(dashboardData.selectedDateRange)), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                         Spacer(modifier = Modifier.height(12.dp))
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Column {
-                                                Text("Total Income", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
+                                                Text(stringResource(R.string.dashboard_total_income), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
                                                 Spacer(modifier = Modifier.height(2.dp))
                                                 AnimatedAmountText(
                                                     targetAmount = dashboardData.totalIncome,
@@ -610,7 +653,7 @@ fun DashboardScreen(
                                                 )
                                             }
                                             Column(horizontalAlignment = Alignment.End) {
-                                                Text("Net Cash Flow", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
+                                                Text(stringResource(R.string.dashboard_net_cash_flow), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
                                                 Spacer(modifier = Modifier.height(2.dp))
                                                 AnimatedAmountText(
                                                     targetAmount = if (dashboardData.netCashFlow >= 0) dashboardData.netCashFlow else -dashboardData.netCashFlow,
@@ -631,14 +674,14 @@ fun DashboardScreen(
                                             .fillMaxWidth()
                                             .clickable { onNavigateToGroups() }
                                     ) {
-                                        Text("Financial Health & Groups", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                        Text(stringResource(R.string.dashboard_card_financial_health), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                         Spacer(modifier = Modifier.height(12.dp))
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Column {
-                                                Text("Period Budget Spent", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
+                                                Text(stringResource(R.string.dashboard_period_budget_spent), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
                                                 Spacer(modifier = Modifier.height(2.dp))
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     AnimatedAmountText(
@@ -648,11 +691,11 @@ fun DashboardScreen(
                                                         fontWeight = FontWeight.ExtraBold,
                                                         color = MaterialTheme.colorScheme.onPrimaryContainer
                                                     )
-                                                    Text(" / $currencySymbol${String.format(Locale.US, "%.2f", totalLimit)}", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                                    Text(" / $currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(totalLimit)}", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                                 }
                                             }
                                             Column(horizontalAlignment = Alignment.End) {
-                                                Text("Active Groups", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
+                                                Text(stringResource(R.string.dashboard_active_groups_label), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
                                                 Spacer(modifier = Modifier.height(2.dp))
                                                 Text("${groups.size} Groups", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                             }
@@ -666,14 +709,14 @@ fun DashboardScreen(
                                             .fillMaxWidth()
                                             .clickable { onNavigateToPersonalExpenses("INVESTMENT") }
                                     ) {
-                                        Text("Investments & Assets (${dashboardData.selectedDateRange})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                        Text(stringResource(R.string.dashboard_card_investments, dateRangeLabel(dashboardData.selectedDateRange)), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                         Spacer(modifier = Modifier.height(12.dp))
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Column {
-                                                Text("Total Investments", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
+                                                Text(stringResource(R.string.dashboard_total_investments), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
                                                 Spacer(modifier = Modifier.height(2.dp))
                                                 AnimatedAmountText(
                                                     targetAmount = dashboardData.totalInvestments,
@@ -683,7 +726,7 @@ fun DashboardScreen(
                                                 )
                                             }
                                             Column(horizontalAlignment = Alignment.End) {
-                                                Text("Asset Allocation", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
+                                                Text(stringResource(R.string.dashboard_asset_allocation), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
                                                 Spacer(modifier = Modifier.height(2.dp))
                                                 Text(text = "📈 Portfolio Growth", style = SplitUpType.RowTitle, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                             }
@@ -846,7 +889,7 @@ fun DashboardScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Recent Personal Expenses",
+                        text = stringResource(R.string.dashboard_recent_expenses),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp,
@@ -856,7 +899,7 @@ fun DashboardScreen(
                         onClick = { onNavigateToPersonalExpenses(null) },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                     ) {
-                        Text("View All", maxLines = 1, softWrap = false)
+                        Text(stringResource(R.string.dashboard_view_all), maxLines = 1, softWrap = false)
                     }
                 }
                 Spacer(modifier = Modifier.height(4.dp))
@@ -870,7 +913,11 @@ fun DashboardScreen(
                             modifier = Modifier.animateItem(),
                             selected = selectedDashboardCategory == cat,
                             onClick = { selectedDashboardCategory = cat },
-                            label = { Text(cat) }
+                            label = {
+                                Text(
+                                    if (cat == "All") stringResource(R.string.dashboard_all) else cat
+                                )
+                            }
                         )
                     }
                 }
@@ -878,15 +925,23 @@ fun DashboardScreen(
 
             if (groupedExpenseEntries.isEmpty() || groupedExpenseEntries.all { it.second.isEmpty() }) {
                 item {
-                    val emptyTitle = if (selectedDashboardCategory == "All") "No Personal Expenses Yet" else "No $selectedDashboardCategory Expenses"
-                    val emptyDesc = if (selectedDashboardCategory == "All") "Track your daily spending easily by logging your first expense or scanning a receipt!" else "You haven't logged any expenses in '$selectedDashboardCategory' yet."
+                    val emptyTitle = if (selectedDashboardCategory == "All") {
+                        stringResource(R.string.dashboard_empty_title_all)
+                    } else {
+                        stringResource(R.string.dashboard_empty_title_category, selectedDashboardCategory)
+                    }
+                    val emptyDesc = if (selectedDashboardCategory == "All") {
+                        stringResource(R.string.dashboard_empty_desc_all)
+                    } else {
+                        stringResource(R.string.dashboard_empty_desc_category, selectedDashboardCategory)
+                    }
                     com.finance.splitup.ui.components.EmptyStateComponent(
                         icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                         title = emptyTitle,
                         description = emptyDesc,
-                        primaryActionText = "Add Expense",
+                        primaryActionText = stringResource(R.string.dashboard_btn_add_expense),
                         onPrimaryAction = { onNavigateToAddExpense(false) },
-                        secondaryActionText = "Scan Receipt",
+                        secondaryActionText = stringResource(R.string.dashboard_btn_scan_receipt),
                         onSecondaryAction = onNavigateToScanner
                     )
                 }
@@ -937,7 +992,7 @@ fun DashboardScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Active Groups",
+                        text = stringResource(R.string.dashboard_active_groups_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp,
@@ -947,7 +1002,7 @@ fun DashboardScreen(
                         onClick = onNavigateToGroups,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                     ) {
-                        Text("View All", maxLines = 1, softWrap = false)
+                        Text(stringResource(R.string.dashboard_view_all), maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -955,7 +1010,7 @@ fun DashboardScreen(
             if (sortedGroups.isEmpty()) {
                 item {
                     Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                        Text("No active groups yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.dashboard_no_groups), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             } else {
@@ -1021,7 +1076,7 @@ fun DashboardScreen(
         AlertDialog(
             onDismissRequest = { showGroupPickerForExpense = false },
             containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("Select Group for Expense", fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.dashboard_select_group), fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.heightIn(max = 240.dp)) {
@@ -1043,7 +1098,7 @@ fun DashboardScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(group.name, fontWeight = FontWeight.SemiBold)
-                                    Icon(Icons.Rounded.ChevronRight, contentDescription = "View group details")
+                                    Icon(Icons.Rounded.ChevronRight, contentDescription = stringResource(R.string.dashboard_cd_view_group))
                                 }
                             }
                         }
@@ -1056,7 +1111,7 @@ fun DashboardScreen(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Rounded.GroupAdd, contentDescription = "Create new group")
+                        Icon(Icons.Rounded.GroupAdd, contentDescription = stringResource(R.string.dashboard_cd_create_group))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("+ Add a New Group", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     }
@@ -1065,7 +1120,7 @@ fun DashboardScreen(
             confirmButton = {},
             dismissButton = {
                 TextButton(onClick = { showGroupPickerForExpense = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.dashboard_cancel))
                 }
             }
         )
@@ -1120,7 +1175,7 @@ fun NotificationTraySheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text("Notifications & Alerts", style = SplitUpType.ScreenSubtitleStrong)
+                    Text(stringResource(R.string.dashboard_notifications_title), style = SplitUpType.ScreenSubtitleStrong)
                 }
                 if (activeNotifications.isNotEmpty() || pendingApprovalRequests.isNotEmpty()) {
                     TextButton(
@@ -1134,7 +1189,7 @@ fun NotificationTraySheet(
                         },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                     ) {
-                        Text("Clear All", color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
+                        Text(stringResource(R.string.dashboard_clear_all), color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -1147,18 +1202,18 @@ fun NotificationTraySheet(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Icon(Icons.Rounded.CheckCircle, contentDescription = "All caught up", tint = EmeraldSuccess, modifier = Modifier.size(56.dp))
+                    Icon(Icons.Rounded.CheckCircle, contentDescription = stringResource(R.string.dashboard_cd_all_caught_up), tint = EmeraldSuccess, modifier = Modifier.size(56.dp))
                     Spacer(modifier = Modifier.height(12.dp))
-                    Text("All caught up! No active notifications.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.dashboard_all_caught_up), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (dismissedNotifications.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(16.dp))
                         OutlinedButton(
                             onClick = { viewModel.clearDismissedNotifications() },
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Reset cleared alerts", modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.dashboard_cd_reset_cleared), modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Reset Cleared Alerts", style = SplitUpType.BodySmallAlt)
+                            Text(stringResource(R.string.dashboard_reset_cleared), style = SplitUpType.BodySmallAlt)
                         }
                     }
                 }
@@ -1169,7 +1224,7 @@ fun NotificationTraySheet(
                 ) {
                     if (pendingApprovalRequests.isNotEmpty()) {
                         item {
-                            Text("Pending Group Approval Requests ✋", style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.primary)
+                            Text(stringResource(R.string.dashboard_pending_approvals), style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.primary)
                         }
                         items(pendingApprovalRequests, key = { "req_${it.id}" }) { req ->
                             Card(
@@ -1189,7 +1244,7 @@ fun NotificationTraySheet(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("Approval Needed • ${req.groupName}", style = SplitUpType.ItemTitle, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                                        Text(stringResource(R.string.dashboard_approval_needed, req.groupName), style = SplitUpType.ItemTitle, color = MaterialTheme.colorScheme.onTertiaryContainer)
                                         Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primary) {
                                             Text(req.requestType.replace("_", " "), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = SplitUpType.MicroLabel, color = MaterialTheme.colorScheme.onPrimary)
                                         }
@@ -1205,9 +1260,9 @@ fun NotificationTraySheet(
                                             shape = RoundedCornerShape(10.dp),
                                             colors = ButtonDefaults.buttonColors(containerColor = EmeraldSuccess, contentColor = androidx.compose.ui.graphics.Color.White)
                                         ) {
-                                            Icon(Icons.Rounded.Check, contentDescription = "Approve request", modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.dashboard_cd_approve), modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Approve", fontWeight = FontWeight.Bold)
+                                            Text(stringResource(R.string.dashboard_approve), fontWeight = FontWeight.Bold)
                                         }
                                         OutlinedButton(
                                             onClick = { viewModel.rejectGroupRequest(req) },
@@ -1215,9 +1270,9 @@ fun NotificationTraySheet(
                                             shape = RoundedCornerShape(10.dp),
                                             colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonDanger)
                                         ) {
-                                            Icon(Icons.Rounded.Close, contentDescription = "Decline request", modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.dashboard_cd_decline), modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Decline", fontWeight = FontWeight.Bold)
+                                            Text(stringResource(R.string.dashboard_decline), fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
@@ -1229,7 +1284,7 @@ fun NotificationTraySheet(
                         if (pendingApprovalRequests.isNotEmpty()) {
                             item {
                                 Spacer(modifier = Modifier.height(8.dp))
-                                Text("Active Alerts", style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.onBackground)
+                                Text(stringResource(R.string.dashboard_active_alerts), style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.onBackground)
                             }
                         }
                         items(activeNotifications, key = { it.first }) { (key, note) ->
@@ -1265,7 +1320,7 @@ fun NotificationTraySheet(
                                     }
                                     Text(note, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                                     IconButton(onClick = { viewModel.dismissNotifications(listOf(key)) }, modifier = Modifier.size(32.dp)) {
-                                        Icon(Icons.Rounded.Close, contentDescription = "Dismiss Notification", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.dashboard_cd_dismiss), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                                     }
                                 }
                             }
@@ -1319,7 +1374,7 @@ fun SpeedDialFabMenu(
                 ) {
                     SpeedDialActionItem(
                         icon = Icons.Rounded.AccountBalance,
-                        label = "Log Income",
+                        label = stringResource(R.string.dashboard_quick_log_income),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onToggle()
@@ -1328,7 +1383,7 @@ fun SpeedDialFabMenu(
                     )
                     SpeedDialActionItem(
                         icon = Icons.Rounded.GroupAdd,
-                        label = "Create New Group",
+                        label = stringResource(R.string.dashboard_quick_create_group),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onToggle()
@@ -1337,7 +1392,7 @@ fun SpeedDialFabMenu(
                     )
                     SpeedDialActionItem(
                         icon = Icons.AutoMirrored.Rounded.ReceiptLong,
-                        label = "Scan Receipt",
+                        label = stringResource(R.string.dashboard_quick_scan_receipt),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onToggle()
@@ -1346,7 +1401,7 @@ fun SpeedDialFabMenu(
                     )
                     SpeedDialActionItem(
                         icon = Icons.Rounded.Groups,
-                        label = "Group Expense",
+                        label = stringResource(R.string.dashboard_quick_group_expense),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onToggle()
@@ -1355,7 +1410,7 @@ fun SpeedDialFabMenu(
                     )
                     SpeedDialActionItem(
                         icon = Icons.Rounded.Person,
-                        label = "Personal Expense",
+                        label = stringResource(R.string.dashboard_quick_personal_expense),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onToggle()
@@ -1365,6 +1420,8 @@ fun SpeedDialFabMenu(
                 }
             }
 
+            // Read outside semantics: that lambda is not composable.
+            val quickActionsDescription = stringResource(R.string.dashboard_cd_quick_actions)
             FloatingActionButton(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1375,12 +1432,12 @@ fun SpeedDialFabMenu(
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
-                    .semantics { contentDescription = "Quick Actions Menu" }
+                    .semantics { contentDescription = quickActionsDescription }
                     .tourTarget(TourHighlightArea.BOTTOM_RIGHT_FAB)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Add,
-                    contentDescription = "Add Expense",
+                    contentDescription = stringResource(R.string.dashboard_cd_add_expense),
                     modifier = Modifier.graphicsLayer {
                         rotationZ = rotation
                         scaleX = pressScale
@@ -1494,7 +1551,7 @@ fun ExpenseItemCard(expense: Expense, viewModel: FinanceViewModel, onDelete: () 
                         // A converted row names the day of the rate it used.
                         if (expense.fxRateDate > 0L) {
                             Text(
-                                text = "Exchange rate from ${com.finance.splitup.data.FxRate.displayLabel(expense.fxRateDate)}",
+                                text = stringResource(R.string.dashboard_rate_from, com.finance.splitup.data.FxRate.displayLabel(expense.fxRateDate)),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -1511,10 +1568,10 @@ fun ExpenseItemCard(expense: Expense, viewModel: FinanceViewModel, onDelete: () 
                         Text(text = if (isIncome) "+$expCurrencySymbol$shownAmount" else "-$expCurrencySymbol$shownAmount", style = SplitUpType.ItemTitle, color = amountColor)
                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = onEdit, modifier = Modifier.size(28.dp)) {
-                                Icon(Icons.Rounded.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.dashboard_cd_edit), tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(16.dp))
                             }
                             IconButton(onClick = { showDeleteConfirmDialog = true }, modifier = Modifier.size(28.dp)) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.dashboard_cd_delete), tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -1532,7 +1589,8 @@ fun ExpenseItemCard(expense: Expense, viewModel: FinanceViewModel, onDelete: () 
                             tint = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = if (isExpanded) "Hide receipt items" else "View receipt items (${expense.lineItems.size})",
+                            text = if (isExpanded) stringResource(R.string.dashboard_hide_receipt_items)
+                                  else stringResource(R.string.dashboard_view_receipt_items, expense.lineItems.size),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -1558,8 +1616,8 @@ fun ExpenseItemCard(expense: Expense, viewModel: FinanceViewModel, onDelete: () 
         AlertDialog(
             onDismissRequest = { showDeleteConfirmDialog = false },
             containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("Delete Expense", fontWeight = FontWeight.SemiBold) },
-            text = { Text("Are you sure you want to delete '${expense.title}'?") },
+            title = { Text(stringResource(R.string.dashboard_delete_title), fontWeight = FontWeight.SemiBold) },
+            text = { Text(stringResource(R.string.dashboard_delete_message, expense.title)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -1567,12 +1625,12 @@ fun ExpenseItemCard(expense: Expense, viewModel: FinanceViewModel, onDelete: () 
                         onDelete()
                     }
                 ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.dashboard_delete), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirmDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.dashboard_cancel))
                 }
             }
         )

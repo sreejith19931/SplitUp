@@ -23,6 +23,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.finance.splitup.R
 import com.finance.splitup.data.Currencies
 import com.finance.splitup.data.ExpenseCategories
 import com.finance.splitup.ui.theme.*
@@ -63,7 +65,7 @@ fun AddGroupExpenseScreen(
     val existingExpense = remember(group, expenseId) { group?.expenses?.find { it.id == expenseId } }
 
     var title by remember { mutableStateOf(existingExpense?.title ?: "") }
-    var amount by remember { mutableStateOf(existingExpense?.amount?.let { String.format(Locale.US, "%.2f", it) } ?: "") }
+    var amount by remember { mutableStateOf(existingExpense?.amount?.let { com.finance.splitup.data.LocaleFormats.fixed2(it) } ?: "") }
     var selectedCategory by remember { mutableStateOf(existingExpense?.category ?: ExpenseCategories.FOOD) }
     var selectedCurrency by remember { mutableStateOf(existingExpense?.currency ?: group?.expenses?.firstOrNull()?.currency ?: viewModel.defaultCurrency) }
     var expandedCurrencyDropdown by remember { mutableStateOf(false) }
@@ -111,7 +113,7 @@ fun AddGroupExpenseScreen(
     val customAmounts = remember(group, existingExpense) {
         mutableStateMapOf<String, String>().apply {
             group?.allMembers?.forEach { member ->
-                this[member] = existingExpense?.memberSplits?.get(member)?.let { String.format(Locale.US, "%.2f", it) } ?: ""
+                this[member] = existingExpense?.memberSplits?.get(member)?.let { com.finance.splitup.data.LocaleFormats.fixed2(it) } ?: ""
             }
         }
     }
@@ -178,10 +180,19 @@ fun AddGroupExpenseScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (existingExpense != null) "Edit Shared Expense" else "Add Shared Expense", style = SplitUpType.ScreenSubtitle) },
+                title = {
+                    Text(
+                        if (existingExpense != null) stringResource(R.string.add_group_expense_title_edit)
+                        else stringResource(R.string.add_group_expense_title_add),
+                        style = SplitUpType.ScreenSubtitle
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.add_group_expense_back)
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -208,28 +219,44 @@ fun AddGroupExpenseScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
+                    // Read before the click handler: a string read inside a
+                    // lambda would not follow a language change.
+                    val saveErrorTitle = stringResource(R.string.add_group_expense_error_title)
+                    val saveErrorAmount = stringResource(R.string.add_group_expense_error_amount)
+                    val saveErrorMember = stringResource(R.string.add_group_expense_error_member)
+                    val saveErrorSingle = stringResource(R.string.add_group_expense_error_single_participant)
+                    val saveErrorSplitFormat = stringResource(R.string.add_group_expense_error_split_mismatch)
+                    val saveLabel = if (existingExpense != null) {
+                        stringResource(R.string.add_group_expense_save_edit)
+                    } else {
+                        stringResource(R.string.add_group_expense_save_add)
+                    }
                     Button(
                         enabled = isFormValid,
                         onClick = {
                             if (title.isBlank()) {
-                                errorMessage = "Please enter a title."
+                                errorMessage = saveErrorTitle
                             } else if (rawAmount <= 0.0) {
-                                errorMessage = "Please enter a valid amount greater than 0."
+                                errorMessage = saveErrorAmount
                             } else if (splitMode == "EQUAL" && activeSplit.isEmpty()) {
-                                errorMessage = "Select at least one member to split among."
+                                errorMessage = saveErrorMember
                             } else if (splitMode == "EQUAL" && activeSplit.size == 1 && group != null) {
                                 // #29: never save a "shared" expense that lands on
                                 // one person without saying so first.
                                 if (!showSingleParticipantWarning) {
                                     showSingleParticipantWarning = true
-                                    errorMessage = "Only one person is ticked, so this expense will not be shared. Tick another member, or tap Save again to keep it."
+                                    errorMessage = saveErrorSingle
                                 } else {
                                     isSubmitting = true
                                     saveExpense(activeSplit, "EQUAL", emptyMap())
                                 }
                             } else if (splitMode == "CUSTOM") {
                                 if (abs(diffCent) > 0.02) {
-                                    errorMessage = "Split total ($currencySymbol${String.format(Locale.US, "%.2f", customSum)}) must match total ($currencySymbol${String.format(Locale.US, "%.2f", rawAmount)})."
+                                    errorMessage = String.format(
+                                        saveErrorSplitFormat,
+                                        "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(customSum)}",
+                                        "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(rawAmount)}"
+                                    )
                                 } else {
                                     isSubmitting = true
                                     val initialSplitsMap = group?.allMembers?.filter { splitAmong[it] == true }?.associateWith { customAmounts[it]?.parseAmount() ?: 0.0 }?.toMutableMap() ?: mutableMapOf()
@@ -264,7 +291,7 @@ fun AddGroupExpenseScreen(
                     ) {
                         Icon(Icons.Rounded.Check, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (existingExpense != null) "Save Changes" else "Save Shared Expense", style = SplitUpType.CardTitle)
+                        Text(saveLabel, style = SplitUpType.CardTitle)
                     }
                 }
             }
@@ -301,7 +328,7 @@ fun AddGroupExpenseScreen(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
-                                contentDescription = "Scan Receipt",
+                                contentDescription = stringResource(R.string.add_group_expense_scan_receipt),
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -309,7 +336,7 @@ fun AddGroupExpenseScreen(
                     Spacer(modifier = Modifier.width(16.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(text = "Scan Receipt", style = SplitUpType.RowTitle, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                            Text(text = stringResource(R.string.add_group_expense_scan_receipt), style = SplitUpType.RowTitle, color = MaterialTheme.colorScheme.onTertiaryContainer)
                             Spacer(modifier = Modifier.width(6.dp))
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
@@ -335,7 +362,7 @@ fun AddGroupExpenseScreen(
                         selectedCategory = detectCategoryFromTitle(it)
                     }
                 },
-                label = { Text("Expense Title (e.g. Dinner, Hotel)") },
+                label = { Text(stringResource(R.string.add_group_expense_title_label)) },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
                 singleLine = true,
@@ -378,7 +405,7 @@ fun AddGroupExpenseScreen(
                     onValueChange = {},
                     readOnly = true,
                     singleLine = true,
-                    label = { Text("Category") },
+                    label = { Text(stringResource(R.string.add_group_expense_category)) },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedCategoryDropdown) },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -415,7 +442,7 @@ fun AddGroupExpenseScreen(
                         errorMessage = null
                         showSingleParticipantWarning = false
                     },
-                    label = { Text("Amount ($currencySymbol)") },
+                    label = { Text(stringResource(R.string.add_group_expense_amount_label, currencySymbol)) },
                     modifier = Modifier
                         .weight(1f)
                         .focusRequester(amountFocusRequester)
@@ -446,7 +473,7 @@ fun AddGroupExpenseScreen(
                         onValueChange = {},
                         readOnly = true,
                         singleLine = true,
-                        label = { Text("Currency") },
+                        label = { Text(stringResource(R.string.add_group_expense_currency)) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedCurrencyDropdown) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -484,7 +511,7 @@ fun AddGroupExpenseScreen(
                     selectedDateText = com.finance.splitup.data.DateUtils.formatDisplayDate(expenseDate),
                     onDateSelected = { expenseDate = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = "Expense Date"
+                    label = stringResource(R.string.add_group_expense_date_label)
                 )
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -493,10 +520,15 @@ fun AddGroupExpenseScreen(
                 ) {
                     listOf("Today", "Yesterday").forEach { quickDate ->
                         val isSelected = expenseDate == quickDate || com.finance.splitup.data.DateUtils.formatDisplayDate(expenseDate).startsWith(quickDate, ignoreCase = true)
+                        val quickDateLabel = if (quickDate == "Today") {
+                            stringResource(R.string.add_group_expense_today)
+                        } else {
+                            stringResource(R.string.add_group_expense_yesterday)
+                        }
                         FilterChip(
                             selected = isSelected,
                             onClick = { expenseDate = quickDate },
-                            label = { Text(quickDate, style = SplitUpType.Caption) },
+                            label = { Text(quickDateLabel, style = SplitUpType.Caption) },
                             shape = RoundedCornerShape(10.dp)
                         )
                     }
@@ -524,7 +556,7 @@ fun AddGroupExpenseScreen(
                         onValueChange = {},
                         readOnly = true,
                         singleLine = true,
-                        label = { Text("Paid By") },
+                        label = { Text(stringResource(R.string.add_group_expense_paid_by)) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = payerMenuOpen) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -557,7 +589,7 @@ fun AddGroupExpenseScreen(
 
             // Split Mode Toggle
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Split Method", style = SplitUpType.SectionTitle)
+                Text(stringResource(R.string.add_group_expense_split_method), style = SplitUpType.SectionTitle)
                 // The two segments share one line: the labels never wrap, and
                 // the text scale is capped so both still fit at 2.0x text.
                 val density = LocalDensity.current
@@ -572,7 +604,7 @@ fun AddGroupExpenseScreen(
                             icon = { SegmentedButtonDefaults.Icon(active = splitMode == "EQUAL") }
                         ) {
                             Text(
-                                "Split Equally",
+                                stringResource(R.string.add_group_expense_split_equally),
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis
@@ -585,7 +617,7 @@ fun AddGroupExpenseScreen(
                             icon = { SegmentedButtonDefaults.Icon(active = splitMode == "CUSTOM") }
                         ) {
                             Text(
-                                "Exact amounts",
+                                stringResource(R.string.add_group_expense_exact_amounts),
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis
@@ -596,7 +628,7 @@ fun AddGroupExpenseScreen(
             }
 
             if (splitMode == "EQUAL") {
-                Text("Split Among Members", style = SplitUpType.SectionTitle)
+                Text(stringResource(R.string.add_group_expense_split_among), style = SplitUpType.SectionTitle)
                 val participantCount = group?.allMembers?.count { splitAmong[it] == true } ?: 0
                 if (group != null && participantCount == 1) {
                     // #29: say out loud that a one-person "split" is not shared.
@@ -606,7 +638,7 @@ fun AddGroupExpenseScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Only one person is ticked, so this expense will not be shared. Tick another member to split it.",
+                            text = stringResource(R.string.add_group_expense_single_participant_warning),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.padding(12.dp)
@@ -647,7 +679,7 @@ fun AddGroupExpenseScreen(
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Enter Exact Split Amounts", style = SplitUpType.SectionTitle)
+                    Text(stringResource(R.string.add_group_expense_enter_exact), style = SplitUpType.SectionTitle)
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -668,7 +700,7 @@ fun AddGroupExpenseScreen(
                                             } else {
                                                 share
                                             }
-                                            customAmounts[member] = String.format(Locale.US, "%.2f", amountToAssign)
+                                            customAmounts[member] = com.finance.splitup.data.LocaleFormats.fixed2(amountToAssign)
                                         } else {
                                             customAmounts[member] = "0.00"
                                         }
@@ -677,7 +709,7 @@ fun AddGroupExpenseScreen(
                             },
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text("Split Equally", style = SplitUpType.Caption)
+                            Text(stringResource(R.string.add_group_expense_split_equally), style = SplitUpType.Caption)
                         }
 
                         OutlinedButton(
@@ -687,12 +719,12 @@ fun AddGroupExpenseScreen(
                                     val otherSum = splitAmong.keys.filter { splitAmong[it] == true && it != paidBy }.sumOf { customAmounts[it]?.parseAmount() ?: 0.0 }
                                     val remainingForPayer = maxOf(0.0, total - otherSum)
                                     splitAmong[paidBy] = true
-                                    customAmounts[paidBy] = String.format(Locale.US, "%.2f", remainingForPayer)
+                                    customAmounts[paidBy] = com.finance.splitup.data.LocaleFormats.fixed2(remainingForPayer)
                                 }
                             },
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text("Assign Rest to Payer", style = SplitUpType.Caption)
+                            Text(stringResource(R.string.add_group_expense_assign_rest), style = SplitUpType.Caption)
                         }
 
                         OutlinedButton(
@@ -703,7 +735,7 @@ fun AddGroupExpenseScreen(
                             },
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text("Clear All", style = SplitUpType.Caption)
+                            Text(stringResource(R.string.add_group_expense_clear_all), style = SplitUpType.Caption)
                         }
                     }
                 }
@@ -745,14 +777,14 @@ fun AddGroupExpenseScreen(
                                         customAmounts[member] = newVal.filter { c -> c.isDigit() || c == '.' }
                                         errorMessage = null
                                     },
-                                    label = { Text("Amount ($currencySymbol)") },
+                                    label = { Text(stringResource(R.string.add_group_expense_amount_label, currencySymbol)) },
                                     modifier = Modifier.widthIn(min = 100.dp, max = 130.dp),
                                     shape = RoundedCornerShape(12.dp),
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                                 )
                             } else {
-                                Text("Excluded", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(R.string.add_group_expense_excluded), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -779,13 +811,18 @@ fun AddGroupExpenseScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (isFullyAllocated) "Custom Split Matched ✓" else "Custom Split Incomplete",
+                                text = if (isFullyAllocated) stringResource(R.string.add_group_expense_split_matched)
+                                else stringResource(R.string.add_group_expense_split_incomplete),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = if (isFullyAllocated) EmeraldSuccess else CrimsonDanger
                             )
                             Text(
-                                text = "Allocated: $currencySymbol${String.format(Locale.US, "%.2f", customSum)} / $currencySymbol${String.format(Locale.US, "%.2f", totalAmt)}",
+                                text = stringResource(
+                                    R.string.add_group_expense_allocated,
+                                    "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(customSum)}",
+                                    "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(totalAmt)}"
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -799,7 +836,17 @@ fun AddGroupExpenseScreen(
                         )
                         if (!isFullyAllocated) {
                             Text(
-                                text = if (diff > 0) "Remaining: $currencySymbol${String.format(Locale.US, "%.2f", diff)}" else "Overallocated by $currencySymbol${String.format(Locale.US, "%.2f", abs(diff))}",
+                                text = if (diff > 0) {
+                                    stringResource(
+                                        R.string.add_group_expense_remaining,
+                                        "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(diff)}"
+                                    )
+                                } else {
+                                    stringResource(
+                                        R.string.add_group_expense_overallocated,
+                                        "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(abs(diff))}"
+                                    )
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = CrimsonDanger
                             )
@@ -824,13 +871,17 @@ fun AddGroupExpenseScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Receipt Line Items (${editableLineItems.size})", style = SplitUpType.RowTitle)
+                            Text(
+                                stringResource(R.string.add_group_expense_line_items, editableLineItems.size),
+                                style = SplitUpType.RowTitle
+                            )
+                            val newItemName = stringResource(R.string.add_group_expense_new_item)
                             TextButton(
                                 onClick = {
                                     val newId = java.util.UUID.randomUUID().toString()
                                     val newItem = com.finance.splitup.data.ReceiptLineItem(
                                         id = newId,
-                                        name = "New Item",
+                                        name = newItemName,
                                         price = 0.0
                                     )
                                     editableLineItems = editableLineItems + newItem
@@ -839,7 +890,7 @@ fun AddGroupExpenseScreen(
                             ) {
                                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Add Item", style = SplitUpType.Caption)
+                                Text(stringResource(R.string.add_group_expense_add_item), style = SplitUpType.Caption)
                             }
                         }
 
@@ -854,7 +905,7 @@ fun AddGroupExpenseScreen(
                                     onValueChange = { newName ->
                                         editableLineItems = editableLineItems.map { if (it.id == item.id) it.copy(name = newName) else it }
                                     },
-                                    label = { Text("Item Name") },
+                                    label = { Text(stringResource(R.string.add_group_expense_item_name)) },
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(10.dp),
                                     singleLine = true
@@ -867,7 +918,7 @@ fun AddGroupExpenseScreen(
                                         val newPrice = filtered.parseAmount()
                                         editableLineItems = editableLineItems.map { if (it.id == item.id) it.copy(price = newPrice) else it }
                                     },
-                                    label = { Text("Price ($currencySymbol)") },
+                                    label = { Text(stringResource(R.string.add_group_expense_price_label, currencySymbol)) },
                                     modifier = Modifier.width(110.dp),
                                     shape = RoundedCornerShape(10.dp),
                                     singleLine = true,
@@ -882,7 +933,7 @@ fun AddGroupExpenseScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.DeleteOutline,
-                                        contentDescription = "Delete item",
+                                        contentDescription = stringResource(R.string.add_group_expense_delete_item),
                                         tint = MaterialTheme.colorScheme.error
                                     )
                                 }

@@ -15,10 +15,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.finance.splitup.R
 import com.finance.splitup.data.PaymentNotificationListenerService
 import com.finance.splitup.ui.components.DisclosureType
 import com.finance.splitup.ui.components.ProminentDisclosureDialog
@@ -35,6 +37,24 @@ fun SecuritySettingsScreen(
 ) {
     val context = LocalContext.current
     val activity = context as? android.app.Activity
+
+    // Text read at composition, so the handlers below follow a language change.
+    val signOutDone = stringResource(R.string.security_signout_devices_done)
+    val signOutFailed = stringResource(R.string.security_signout_devices_failed)
+    val biometricVerified = stringResource(R.string.security_biometric_verified)
+    val authFailed = stringResource(R.string.security_auth_failed)
+    val promptTitle = stringResource(R.string.security_prompt_title)
+    val promptSubtitle = stringResource(R.string.security_prompt_subtitle)
+    val cancelLabel = stringResource(R.string.security_cancel)
+    val biometricUnavailable = stringResource(R.string.security_biometric_unavailable)
+    val biometricDisabled = stringResource(R.string.security_biometric_disabled)
+    val pinActivated = stringResource(R.string.security_pin_activated)
+    val pinBiometricActivated = stringResource(R.string.security_pin_biometric_activated)
+    val pinUpdated = stringResource(R.string.security_pin_updated)
+    val pinWeak = stringResource(R.string.security_pin_weak)
+    val pinMismatch = stringResource(R.string.security_pin_mismatch)
+    val pinLength = stringResource(R.string.security_pin_length)
+    val settingsUnavailable = stringResource(R.string.security_settings_unavailable)
 
     var isNotificationListenerActive by remember {
         mutableStateOf(PaymentNotificationListenerService.isNotificationListenerEnabled(context))
@@ -68,21 +88,20 @@ fun SecuritySettingsScreen(
     if (showSignOutDevicesDialog) {
         AlertDialog(
             onDismissRequest = { showSignOutDevicesDialog = false },
-            title = { Text("Sign out other devices?") },
-            text = { Text("Every other phone signed in to this account is signed out the next time it opens. This phone stays signed in.") },
+            title = { Text(stringResource(R.string.security_signout_devices_title)) },
+            text = { Text(stringResource(R.string.security_signout_devices_body)) },
             confirmButton = {
                 TextButton(onClick = {
                     showSignOutDevicesDialog = false
                     viewModel.signOutOtherDevices { ok ->
-                        UiMessage.show(
-                            if (ok) "Other devices will be signed out on their next open."
-                            else "Could not reach the server. Try again when online."
-                        )
+                        UiMessage.show(if (ok) signOutDone else signOutFailed)
                     }
-                }) { Text("Sign them out", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.security_signout_them), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { showSignOutDevicesDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showSignOutDevicesDialog = false }) {
+                    Text(stringResource(R.string.security_cancel))
+                }
             }
         )
     }
@@ -90,10 +109,13 @@ fun SecuritySettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Security & App Protection", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.security_title), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.security_back)
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -124,8 +146,8 @@ fun SecuritySettingsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(Icons.Rounded.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Column {
-                            Text("Biometric & PIN Lock", style = SplitUpType.CardTitle)
-                            Text("Secure app access on launch", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.security_lock_title), style = SplitUpType.CardTitle)
+                            Text(stringResource(R.string.security_lock_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
 
@@ -137,8 +159,8 @@ fun SecuritySettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Biometric Security Lock", style = SplitUpType.ItemTitleMedium)
-                            Text("Require unlock on app launch", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.security_biometric), style = SplitUpType.ItemTitleMedium)
+                            Text(stringResource(R.string.security_biometric_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(
                             checked = viewModel.isBiometricLockEnabled,
@@ -153,7 +175,7 @@ fun SecuritySettingsScreen(
                                             object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
                                                 override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) {
                                                     super.onAuthenticationSucceeded(result)
-                                                    UiMessage.show("Biometric verified! Now set your fallback PIN.")
+                                                    UiMessage.show(biometricVerified)
                                                     pendingBiometricEnable = true
                                                     pinOnlyEnable = false
                                                     newPinInput = ""
@@ -161,14 +183,16 @@ fun SecuritySettingsScreen(
                                                 }
                                                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                                                     super.onAuthenticationError(errorCode, errString)
-                                                    UiMessage.show("Authentication failed: $errString")
+                                                    UiMessage.show(
+                                                        String.format(authFailed, errString.toString())
+                                                    )
                                                 }
                                             }
                                         )
                                         val promptInfo = androidx.biometric.BiometricPrompt.PromptInfo.Builder()
-                                            .setTitle("Biometric Authentication")
-                                            .setSubtitle("Confirm your fingerprint to enable biometric lock")
-                                            .setNegativeButtonText("Cancel")
+                                            .setTitle(promptTitle)
+                                            .setSubtitle(promptSubtitle)
+                                            .setNegativeButtonText(cancelLabel)
                                             .build()
                                         biometricPrompt.authenticate(promptInfo)
                                     } else {
@@ -178,7 +202,7 @@ fun SecuritySettingsScreen(
                                             BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
                                         ) == BiometricManager.BIOMETRIC_SUCCESS
                                         if (canUseBiometrics) {
-                                            UiMessage.show("Biometric check unavailable. Use PIN only.")
+                                            UiMessage.show(biometricUnavailable)
                                         } else {
                                             pendingBiometricEnable = true
                                             pinOnlyEnable = true
@@ -188,7 +212,7 @@ fun SecuritySettingsScreen(
                                     }
                                 } else {
                                     viewModel.toggleBiometricLock(false)
-                                    UiMessage.show("Biometric lock disabled")
+                                    UiMessage.show(biometricDisabled)
                                 }
                             }
                         )
@@ -201,9 +225,9 @@ fun SecuritySettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Use PIN only", style = SplitUpType.ItemTitleMedium)
+                                Text(stringResource(R.string.security_pin_only), style = SplitUpType.ItemTitleMedium)
                                 Text(
-                                    "Lock with a 4-digit PIN, without a fingerprint",
+                                    stringResource(R.string.security_pin_only_sub),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -224,12 +248,17 @@ fun SecuritySettingsScreen(
 
                     if (viewModel.isBiometricLockEnabled) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Lock Timeout Delay", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.security_timeout), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                val timeouts = listOf(0 to "Immediately", 1 to "1 Min", 5 to "5 Mins", 15 to "15 Mins")
+                                val timeouts = listOf(
+                                    0 to stringResource(R.string.security_timeout_immediately),
+                                    1 to stringResource(R.string.security_timeout_1),
+                                    5 to stringResource(R.string.security_timeout_5),
+                                    15 to stringResource(R.string.security_timeout_15)
+                                )
                                 timeouts.forEach { (mins, label) ->
                                     FilterChip(
                                         selected = viewModel.biometricLockTimeoutMins == mins,
@@ -248,8 +277,8 @@ fun SecuritySettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("4-Digit Security PIN", style = SplitUpType.ItemTitleMedium)
-                            Text("Fallback PIN for unlocking", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.security_pin_title), style = SplitUpType.ItemTitleMedium)
+                            Text(stringResource(R.string.security_pin_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         OutlinedButton(
                             onClick = {
@@ -261,7 +290,10 @@ fun SecuritySettingsScreen(
                             },
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text(if (hasStoredPin) "Change PIN" else "Set PIN")
+                            Text(
+                                if (hasStoredPin) stringResource(R.string.security_change_pin)
+                                else stringResource(R.string.security_set_pin)
+                            )
                         }
                     }
                 }
@@ -282,15 +314,15 @@ fun SecuritySettingsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Column {
-                            Text("Payment Auto-Detector", style = SplitUpType.CardTitle)
-                            Text("Detect bank/UPI payment notifications", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.security_detector_title), style = SplitUpType.CardTitle)
+                            Text(stringResource(R.string.security_detector_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
 
                     HorizontalDivider()
 
                     Text(
-                        text = "SplitUp reads bank and wallet notifications on this phone to spot payments. Nothing leaves your device.",
+                        text = stringResource(R.string.security_detector_body),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
                     )
@@ -298,7 +330,7 @@ fun SecuritySettingsScreen(
                         onClick = { showNotificationHelp = true },
                         contentPadding = PaddingValues(0.dp)
                     ) {
-                        Text("How to enable", fontSize = 12.sp)
+                        Text(stringResource(R.string.security_how_to_enable), fontSize = 12.sp)
                     }
 
                     Button(
@@ -311,7 +343,10 @@ fun SecuritySettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        Text(if (isNotificationListenerActive) "Notification Access Enabled (Tap to Manage)" else "Grant Notification Access")
+                        Text(
+                            if (isNotificationListenerActive) stringResource(R.string.security_notification_on)
+                            else stringResource(R.string.security_notification_off)
+                        )
                     }
 
                     HorizontalDivider()
@@ -321,9 +356,9 @@ fun SecuritySettingsScreen(
                     if (!isGuest) {
                     // Gap #7: cut a lost or old phone off from the account.
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Other devices", style = SplitUpType.ItemTitleMedium)
+                        Text(stringResource(R.string.security_other_devices), style = SplitUpType.ItemTitleMedium)
                         Text(
-                            "Signs you out on every other phone the next time it opens. This phone stays signed in.",
+                            stringResource(R.string.security_other_devices_sub),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -332,7 +367,7 @@ fun SecuritySettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp)
                         ) {
-                            Text("Sign out other devices")
+                            Text(stringResource(R.string.security_other_devices_button))
                         }
                     }
                     }
@@ -340,7 +375,7 @@ fun SecuritySettingsScreen(
                     HorizontalDivider()
 
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("When a payment is detected", style = SplitUpType.ItemTitleMedium)
+                        Text(stringResource(R.string.security_when_detected), style = SplitUpType.ItemTitleMedium)
                         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                             SegmentedButton(
                                 selected = detectionMode == PaymentNotificationListenerService.MODE_REVIEW,
@@ -350,7 +385,7 @@ fun SecuritySettingsScreen(
                                 },
                                 shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
                             ) {
-                                Text("Ask me first")
+                                Text(stringResource(R.string.security_mode_review))
                             }
                             SegmentedButton(
                                 selected = detectionMode == PaymentNotificationListenerService.MODE_AUTO,
@@ -360,14 +395,14 @@ fun SecuritySettingsScreen(
                                 },
                                 shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
                             ) {
-                                Text("Auto-save")
+                                Text(stringResource(R.string.security_mode_auto))
                             }
                         }
                         Text(
                             text = if (detectionMode == PaymentNotificationListenerService.MODE_AUTO)
-                                "Detected payments are saved straight to your Personal expenses (with a confirmation notification). You can always edit or delete them later."
+                                stringResource(R.string.security_mode_auto_body)
                             else
-                                "Detected payments queue up in the review list — you decide which ones to add.",
+                                stringResource(R.string.security_mode_review_body),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -380,18 +415,20 @@ fun SecuritySettingsScreen(
     if (showNotificationHelp) {
         AlertDialog(
             onDismissRequest = { showNotificationHelp = false },
-            title = { Text("How to enable notification access", fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.security_help_title), fontWeight = FontWeight.Bold) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Open Phone Settings > Apps > SplitUp. Tap the three dots at the top right and choose 'Allow restricted settings'.")
-                    Text("Then open Settings > Notifications > Notification access and switch SplitUp on. Android 13 and later hide this setting until you allow it.")
+                    Text(stringResource(R.string.security_help_step1))
+                    Text(stringResource(R.string.security_help_step2))
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showNotificationHelp = false }) { Text("Got it") }
+                TextButton(onClick = { showNotificationHelp = false }) {
+                    Text(stringResource(R.string.security_got_it))
+                }
             }
         )
     }
@@ -404,7 +441,7 @@ fun SecuritySettingsScreen(
                 try {
                     context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                 } catch (_: Exception) {
-                    UiMessage.show("Unable to open Notification Access settings")
+                    UiMessage.show(settingsUnavailable)
                 }
             },
             onDismiss = { showNotificationDisclosure = false }
@@ -420,18 +457,25 @@ fun SecuritySettingsScreen(
                 confirmPinInput = ""
                 pinError = null
             },
-            title = { Text(if (pinOnlyEnable) "Set Security PIN" else if (pendingBiometricEnable) "Set Fallback PIN to Enable Biometrics" else "Set 4-Digit Security PIN", fontWeight = FontWeight.Bold) },
+            title = {
+                Text(
+                    if (pinOnlyEnable) stringResource(R.string.security_dialog_set_pin_only)
+                    else if (pendingBiometricEnable) stringResource(R.string.security_dialog_set_fallback)
+                    else stringResource(R.string.security_dialog_set_standard),
+                    fontWeight = FontWeight.Bold
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        if (pinOnlyEnable) "This PIN protects the app on launch. Enter and confirm a 4-digit numeric PIN to activate the lock:"
-                        else if (pendingBiometricEnable) "Please enter and confirm a 4-digit numeric PIN as a fallback unlock method before biometric lock is activated:"
-                        else "Please enter and confirm a 4-digit numeric PIN for fallback unlocking:"
+                        if (pinOnlyEnable) stringResource(R.string.security_pin_body_only)
+                        else if (pendingBiometricEnable) stringResource(R.string.security_pin_body_fallback)
+                        else stringResource(R.string.security_pin_body_standard)
                     )
                     OutlinedTextField(
                         value = newPinInput,
                         onValueChange = { if (it.length <= 4 && it.all { char -> char.isDigit() }) newPinInput = it },
-                        label = { Text("4-Digit PIN") },
+                        label = { Text(stringResource(R.string.security_pin_field)) },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         singleLine = true,
@@ -441,7 +485,7 @@ fun SecuritySettingsScreen(
                     OutlinedTextField(
                         value = confirmPinInput,
                         onValueChange = { if (it.length <= 4 && it.all { char -> char.isDigit() }) confirmPinInput = it },
-                        label = { Text("Confirm 4-Digit PIN") },
+                        label = { Text(stringResource(R.string.security_pin_confirm_field)) },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         singleLine = true,
@@ -459,7 +503,7 @@ fun SecuritySettingsScreen(
                         if (newPinInput.length == 4 && confirmPinInput.length == 4) {
                             if (com.finance.splitup.data.PinSecurity.isWeakPin(newPinInput)) {
                                 // Gap #6: refuse a PIN that is guessed in seconds.
-                                pinError = "That PIN is too easy to guess. Do not repeat one digit or use four digits in a row."
+                                pinError = pinWeak
                             } else if (newPinInput == confirmPinInput) {
                                 val hashed = com.finance.splitup.data.PinSecurity.hash(newPinInput)
                                     ?: com.finance.splitup.data.PinSecurity.legacyHash(newPinInput)
@@ -473,25 +517,24 @@ fun SecuritySettingsScreen(
                                     val pinOnly = pinOnlyEnable
                                     pinOnlyEnable = false
                                     UiMessage.show(
-                                        if (pinOnly) "Security PIN activated. The app locks on launch."
-                                        else "Biometric lock & fallback PIN activated successfully!"
+                                        if (pinOnly) pinActivated else pinBiometricActivated
                                     )
                                 } else {
-                                    UiMessage.show("Security PIN updated & hashed successfully!")
+                                    UiMessage.show(pinUpdated)
                                 }
                                 showPinDialog = false
                                 newPinInput = ""
                                 confirmPinInput = ""
                                 pinError = null
                             } else {
-                                pinError = "PINs do not match. Please try again."
+                                pinError = pinMismatch
                             }
                         } else {
-                            pinError = "PIN must be exactly 4 digits."
+                            pinError = pinLength
                         }
                     }
                 ) {
-                    Text("Save PIN")
+                    Text(stringResource(R.string.security_save_pin))
                 }
             },
             dismissButton = {
@@ -504,7 +547,7 @@ fun SecuritySettingsScreen(
                         pinError = null
                     }
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.security_cancel))
                 }
             }
         )

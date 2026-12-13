@@ -25,7 +25,9 @@ import com.finance.splitup.ui.components.EmptyStateComponent
 import com.finance.splitup.ui.components.tourTarget
 import com.finance.splitup.ui.components.TourHighlightArea
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import com.finance.splitup.R
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
@@ -101,59 +103,96 @@ fun PersonalExpensesScreen(
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val groups by viewModel.groups.collectAsState()
 
+    // The stored range keys stay English (the date filter reads them); the chip
+    // and the header show the device language.
+    val allRangeLabel = stringResource(R.string.expenses_range_all)
+    val thisMonthRangeLabel = stringResource(R.string.expenses_range_this_month)
+    val last30RangeLabel = stringResource(R.string.expenses_range_last_30)
+    val thisYearRangeLabel = stringResource(R.string.expenses_range_this_year)
+    fun rangeLabel(range: String): String = when (range) {
+        "This Month" -> thisMonthRangeLabel
+        "Last 30 Days" -> last30RangeLabel
+        "This Year" -> thisYearRangeLabel
+        else -> allRangeLabel
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Personal Expenses", style = SplitUpType.ScreenSubtitle) },
+                title = { Text(stringResource(R.string.expenses_title), style = SplitUpType.ScreenSubtitle) },
                 actions = {
+                    // Text read at composition, so a language change updates it.
+                    val pdfReadyTitle = stringResource(R.string.expenses_pdf_ready_title)
+                    val pdfReadyBody = stringResource(R.string.expenses_pdf_ready_body)
+                    val pdfSubject = stringResource(R.string.expenses_pdf_subject)
+                    val pdfChooser = stringResource(R.string.expenses_pdf_chooser)
+                    val pdfFailed = stringResource(R.string.expenses_pdf_failed)
+                    val exportErrorFormat = stringResource(R.string.expenses_export_error)
+                    val csvSubject = stringResource(R.string.expenses_csv_subject)
+                    val csvChooser = stringResource(R.string.expenses_csv_chooser)
+                    val csvErrorFormat = stringResource(R.string.expenses_csv_error)
+                    val invCsvSubject = stringResource(R.string.expenses_inv_csv_subject)
+                    val invCsvChooser = stringResource(R.string.expenses_inv_csv_chooser)
                     // Budgets Button on Top Right
                     IconButton(onClick = { showBudgetsDialog = true }) {
-                        Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = "Manage Budgets", tint = MaterialTheme.colorScheme.primary)
+                        Icon(
+                            Icons.Rounded.AccountBalanceWallet,
+                            contentDescription = stringResource(R.string.expenses_cd_manage_budgets),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
                     }
                     IconButton(onClick = onNavigateToGlobalSearch) {
-                        Icon(Icons.Rounded.Search, contentDescription = "Global Search", tint = MaterialTheme.colorScheme.onSurface)
+                        Icon(
+                            Icons.Rounded.Search,
+                            contentDescription = stringResource(R.string.expenses_cd_search),
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                     Box {
                         IconButton(onClick = { showMenu = true }) {
-                            Icon(Icons.Rounded.MoreVert, contentDescription = "More Options", tint = MaterialTheme.colorScheme.onSurface)
+                            Icon(
+                                Icons.Rounded.MoreVert,
+                                contentDescription = stringResource(R.string.expenses_cd_more),
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
                         }
                         DropdownMenu(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Export Full PDF Statement") },
+                                text = { Text(stringResource(R.string.expenses_menu_export_pdf)) },
                                 onClick = {
                                     showMenu = false
                                     try {
                                         val pdfFile = com.finance.splitup.data.PdfGenerator.generateFullAppSummaryPdf(context, expenses, groups, investments)
                                         if (pdfFile != null) {
                                             viewModel.postSystemNotification(
-                                                "Statement PDF Generated 📄",
-                                                "Your summary PDF report is ready to share.",
+                                                pdfReadyTitle,
+                                                pdfReadyBody,
                                                 FinanceViewModel.CHANNEL_EXPORTS_INSIGHTS
                                             )
                                             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", pdfFile)
                                             val intent = Intent(Intent.ACTION_SEND).apply {
                                                 type = "application/pdf"
-                                                putExtra(Intent.EXTRA_SUBJECT, "Financial Statement PDF")
+                                                putExtra(Intent.EXTRA_SUBJECT, pdfSubject)
                                                 putExtra(Intent.EXTRA_STREAM, uri)
                                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                             }
-                                            context.startActivity(Intent.createChooser(intent, "Export Financial Statement PDF"))
+                                            context.startActivity(Intent.createChooser(intent, pdfChooser))
                                         } else {
-                                            UiMessage.show("Failed to generate report")
+                                            UiMessage.show(pdfFailed)
                                         }
                                     } catch (e: Exception) {
-                                        UiMessage.show("Export error: ${e.localizedMessage}")
+                                        UiMessage.show(String.format(exportErrorFormat, e.localizedMessage ?: ""))
                                     }
                                 },
                                 leadingIcon = { Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
                             )
                             DropdownMenuItem(
-                                text = { Text("Export Expenses CSV") },
+                                text = { Text(stringResource(R.string.expenses_menu_export_csv)) },
                                 onClick = {
                                     showMenu = false
                                     try {
@@ -161,19 +200,19 @@ fun PersonalExpensesScreen(
                                         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", csvFile)
                                         val intent = Intent(Intent.ACTION_SEND).apply {
                                             type = "text/csv"
-                                            putExtra(Intent.EXTRA_SUBJECT, "Personal Expenses CSV")
+                                            putExtra(Intent.EXTRA_SUBJECT, csvSubject)
                                             putExtra(Intent.EXTRA_STREAM, uri)
                                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                         }
-                                        context.startActivity(Intent.createChooser(intent, "Export Personal Expenses CSV"))
+                                        context.startActivity(Intent.createChooser(intent, csvChooser))
                                     } catch (e: Exception) {
-                                        UiMessage.show("CSV export error: ${e.localizedMessage}")
+                                        UiMessage.show(String.format(csvErrorFormat, e.localizedMessage ?: ""))
                                     }
                                 },
                                 leadingIcon = { Icon(Icons.Rounded.TableChart, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
                             )
                             DropdownMenuItem(
-                                text = { Text("Export Investments CSV") },
+                                text = { Text(stringResource(R.string.expenses_menu_export_inv_csv)) },
                                 onClick = {
                                     showMenu = false
                                     try {
@@ -181,13 +220,13 @@ fun PersonalExpensesScreen(
                                         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", csvFile)
                                         val intent = Intent(Intent.ACTION_SEND).apply {
                                             type = "text/csv"
-                                            putExtra(Intent.EXTRA_SUBJECT, "Investments Portfolio CSV")
+                                            putExtra(Intent.EXTRA_SUBJECT, invCsvSubject)
                                             putExtra(Intent.EXTRA_STREAM, uri)
                                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                         }
-                                        context.startActivity(Intent.createChooser(intent, "Export Investments Portfolio CSV"))
+                                        context.startActivity(Intent.createChooser(intent, invCsvChooser))
                                     } catch (e: Exception) {
-                                        UiMessage.show("CSV export error: ${e.localizedMessage}")
+                                        UiMessage.show(String.format(csvErrorFormat, e.localizedMessage ?: ""))
                                     }
                                 },
                                 leadingIcon = { Icon(Icons.Rounded.TrendingUp, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
@@ -205,7 +244,11 @@ fun PersonalExpensesScreen(
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 shape = RoundedCornerShape(16.dp)
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = if (selectedPersonalTab == 1) "Add Income" else "Add Personal Expense")
+                Icon(
+                    Icons.Rounded.Add,
+                    contentDescription = if (selectedPersonalTab == 1) stringResource(R.string.expenses_cd_add_income)
+                    else stringResource(R.string.expenses_cd_add_expense)
+                )
             }
         }
     ) { innerPadding ->
@@ -239,7 +282,12 @@ fun PersonalExpensesScreen(
                                         .fillMaxWidth()
                                         .padding(14.dp)
                                 ) {
-                                    Text(if (selectedDateRange == "All") "Total Personal Spent" else "Total Personal Spent · $selectedDateRange", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                                    Text(
+                                        if (selectedDateRange == "All") stringResource(R.string.expenses_total_spent)
+                                        else stringResource(R.string.expenses_total_spent_range, rangeLabel(selectedDateRange)),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                    )
                                     AnimatedAmountText(
                                         targetAmount = totalPersonalSpent,
                                         currencySymbol = currencySymbol,
@@ -247,7 +295,16 @@ fun PersonalExpensesScreen(
                                         color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
-                                    val subtitleText = if (selectedCategoryFilter != null) "Filtered by $selectedCategoryFilter" else if (selectedDateRange != "All") "Range: $selectedDateRange" else "Logged individual expenses & recurring bills"
+                                    val subtitleText = if (selectedCategoryFilter != null) {
+                                        stringResource(
+                                            R.string.expenses_filtered_by,
+                                            ExpenseCategories.getDisplayName(selectedCategoryFilter!!)
+                                        )
+                                    } else if (selectedDateRange != "All") {
+                                        stringResource(R.string.expenses_range, rangeLabel(selectedDateRange))
+                                    } else {
+                                        stringResource(R.string.expenses_logged_subtitle)
+                                    }
                                     Text(subtitleText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
                                 }
                             }
@@ -263,7 +320,7 @@ fun PersonalExpensesScreen(
                                         .fillMaxWidth()
                                         .padding(14.dp)
                                 ) {
-                                    Text("Total Incomes", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f))
+                                    Text(stringResource(R.string.expenses_total_incomes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f))
                                     val totalIncome = incomes.sumOf { Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency) }
                                     AnimatedAmountText(
                                         targetAmount = totalIncome,
@@ -272,7 +329,7 @@ fun PersonalExpensesScreen(
                                         color = MaterialTheme.colorScheme.onSecondaryContainer
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
-                                    Text("Active income sources & inflows", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f))
+                                    Text(stringResource(R.string.expenses_incomes_subtitle), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f))
                                 }
                             }
                         }
@@ -297,7 +354,16 @@ fun PersonalExpensesScreen(
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
-                                val subtitleText = if (selectedCategoryFilter != null) "Filtered by $selectedCategoryFilter" else if (selectedDateRange != "All") "Range: $selectedDateRange" else "Logged individual expenses & recurring bills"
+                                val subtitleText = if (selectedCategoryFilter != null) {
+                                    stringResource(
+                                        R.string.expenses_filtered_by,
+                                        ExpenseCategories.getDisplayName(selectedCategoryFilter!!)
+                                    )
+                                } else if (selectedDateRange != "All") {
+                                    stringResource(R.string.expenses_range, rangeLabel(selectedDateRange))
+                                } else {
+                                    stringResource(R.string.expenses_logged_subtitle)
+                                }
                                 Text(subtitleText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
                             }
                         }
@@ -324,7 +390,7 @@ fun PersonalExpensesScreen(
                             inactiveContentColor = MaterialTheme.colorScheme.onSurface
                         )
                     ) {
-                        Text(text = "Expenses", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = SplitUpType.ChipLabelMedium)
+                        Text(text = stringResource(R.string.expenses_tab_expenses), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = SplitUpType.ChipLabelMedium)
                     }
                     SegmentedButton(
                         selected = selectedPersonalTab == 1,
@@ -338,7 +404,7 @@ fun PersonalExpensesScreen(
                             inactiveContentColor = MaterialTheme.colorScheme.onSurface
                         )
                     ) {
-                        Text(text = "Incomes", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = SplitUpType.ChipLabelMedium)
+                        Text(text = stringResource(R.string.expenses_tab_incomes), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = SplitUpType.ChipLabelMedium)
                     }
                     SegmentedButton(
                         selected = selectedPersonalTab == 2,
@@ -352,7 +418,7 @@ fun PersonalExpensesScreen(
                             inactiveContentColor = MaterialTheme.colorScheme.onSurface
                         )
                     ) {
-                        Text(text = "Investments", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = SplitUpType.ChipLabelMedium)
+                        Text(text = stringResource(R.string.expenses_tab_investments), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = SplitUpType.ChipLabelMedium)
                     }
                 }
             }
@@ -375,9 +441,9 @@ fun PersonalExpensesScreen(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Total Recorded Income (one-time + recurring)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.expenses_total_recorded_income), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(
-                                "+$currencySymbol${String.format(Locale.US, "%.2f", totalIncomeAmt)}",
+                                "+$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(totalIncomeAmt)}",
                                 fontWeight = FontWeight.Bold,
                                 color = EmeraldSuccess,
                                 fontSize = 24.sp
@@ -393,7 +459,7 @@ fun PersonalExpensesScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "One-Time Incomes (${incomes.size})",
+                            text = stringResource(R.string.expenses_one_time_incomes, incomes.size),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             fontSize = 18.sp,
@@ -405,7 +471,7 @@ fun PersonalExpensesScreen(
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Add Income", maxLines = 1, softWrap = false)
+                            Text(stringResource(R.string.expenses_action_add_income), maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -414,9 +480,9 @@ fun PersonalExpensesScreen(
                     item {
                         EmptyStateComponent(
                             icon = Icons.AutoMirrored.Rounded.CallReceived,
-                            title = "No income recorded yet",
-                            description = "Log salary, freelance, or side income to see your complete financial picture.",
-                            primaryActionText = "Add Income",
+                            title = stringResource(R.string.expenses_empty_income_title),
+                            description = stringResource(R.string.expenses_empty_income_desc),
+                            primaryActionText = stringResource(R.string.expenses_action_add_income),
                             onPrimaryAction = { onNavigateToAddExpense(null, true) }
                         )
                     }
@@ -424,7 +490,7 @@ fun PersonalExpensesScreen(
                     // QA #13: recurring income is already counted in the total and listed below.
                     item {
                         Text(
-                            "No one-time incomes — recurring income is listed below.",
+                            stringResource(R.string.expenses_no_one_time_incomes),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
@@ -464,9 +530,13 @@ fun PersonalExpensesScreen(
                                     }
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(text = "+${Currencies.getSymbol(income.currency)}${String.format(Locale.US, "%.2f", income.amount)}", style = SplitUpType.CardTitle, color = EmeraldSuccess)
+                                    Text(text = "+${Currencies.getSymbol(income.currency)}${com.finance.splitup.data.LocaleFormats.fixed2(income.amount)}", style = SplitUpType.CardTitle, color = EmeraldSuccess)
                                     IconButton(onClick = { viewModel.deleteIncome(income.id) }) {
-                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete Income", tint = MaterialTheme.colorScheme.error)
+                                        Icon(
+                                            Icons.Rounded.DeleteOutline,
+                                            contentDescription = stringResource(R.string.expenses_cd_delete_income),
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
                                     }
                                 }
                             }
@@ -482,7 +552,7 @@ fun PersonalExpensesScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Recurring Incomes",
+                            text = stringResource(R.string.expenses_recurring_incomes),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             fontSize = 18.sp,
@@ -494,7 +564,7 @@ fun PersonalExpensesScreen(
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Add Recurring Income", maxLines = 1, softWrap = false)
+                            Text(stringResource(R.string.expenses_action_add_recurring_income), maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -503,8 +573,8 @@ fun PersonalExpensesScreen(
                     item {
                         EmptyStateComponent(
                             icon = Icons.Rounded.Repeat,
-                            title = "No recurring incomes configured",
-                            description = "Enable 'Recurring' when adding income and SplitUp will track it every month automatically."
+                            title = stringResource(R.string.expenses_empty_recurring_title),
+                            description = stringResource(R.string.expenses_empty_recurring_desc)
                         )
                     }
                 } else {
@@ -537,13 +607,27 @@ fun PersonalExpensesScreen(
                                     }
                                     Column {
                                         Text(recInc.title, style = SplitUpType.RowTitle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                        Text("${recInc.frequency} • Next: ${recInc.nextDueDate}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                        Text(
+                                            stringResource(
+                                                R.string.expenses_frequency_next,
+                                                recInc.frequency,
+                                                com.finance.splitup.data.DateUtils.formatDisplayDate(recInc.nextDueDate, recInc.updatedAt)
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(text = "+${Currencies.getSymbol(recInc.currency)}${String.format(Locale.US, "%.2f", recInc.amount)}", style = SplitUpType.CardTitle, color = EmeraldSuccess)
+                                    Text(text = "+${Currencies.getSymbol(recInc.currency)}${com.finance.splitup.data.LocaleFormats.fixed2(recInc.amount)}", style = SplitUpType.CardTitle, color = EmeraldSuccess)
                                     IconButton(onClick = { viewModel.deleteRecurringExpense(recInc.id) }) {
-                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete Recurring Income", tint = MaterialTheme.colorScheme.error)
+                                        Icon(
+                                            Icons.Rounded.DeleteOutline,
+                                            contentDescription = stringResource(R.string.expenses_cd_delete_recurring_income),
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
                                     }
                                 }
                             }
@@ -568,9 +652,9 @@ fun PersonalExpensesScreen(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Total Investments & Assets", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.expenses_total_investments), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(
-                                "📈 $currencySymbol${String.format(Locale.US, "%.2f", totalInvestmentAmt)}",
+                                "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(totalInvestmentAmt)}",
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontSize = 24.sp
@@ -586,7 +670,7 @@ fun PersonalExpensesScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Portfolio Investments (${investments.size})",
+                            text = stringResource(R.string.expenses_portfolio_investments, investments.size),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             fontSize = 18.sp,
@@ -598,7 +682,7 @@ fun PersonalExpensesScreen(
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Add Investment", maxLines = 1, softWrap = false)
+                            Text(stringResource(R.string.expenses_action_add_investment), maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -607,9 +691,9 @@ fun PersonalExpensesScreen(
                     item {
                         EmptyStateComponent(
                             icon = Icons.Rounded.TrendingUp,
-                            title = "No investments logged yet",
-                            description = "Track stocks, crypto, mutual funds, or real estate to watch your portfolio grow.",
-                            primaryActionText = "Add Investment",
+                            title = stringResource(R.string.expenses_empty_investments_title),
+                            description = stringResource(R.string.expenses_empty_investments_desc),
+                            primaryActionText = stringResource(R.string.expenses_action_add_investment),
                             onPrimaryAction = { onNavigateToEditInvestment(null) }
                         )
                     }
@@ -654,9 +738,13 @@ fun PersonalExpensesScreen(
                                     }
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(text = "${Currencies.getSymbol(inv.currency)}${String.format(Locale.US, "%.2f", inv.amount)}", style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.primary)
+                                    Text(text = "${Currencies.getSymbol(inv.currency)}${com.finance.splitup.data.LocaleFormats.fixed2(inv.amount)}", style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.primary)
                                     IconButton(onClick = { viewModel.deleteInvestment(inv.id) }) {
-                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete Investment", tint = MaterialTheme.colorScheme.error)
+                                        Icon(
+                                            Icons.Rounded.DeleteOutline,
+                                            contentDescription = stringResource(R.string.expenses_cd_delete_investment),
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
                                     }
                                 }
                             }
@@ -674,12 +762,13 @@ fun PersonalExpensesScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.tourTarget(TourHighlightArea.TOP_SEARCH_FILTERS)
                     ) {
+                        // The stored keys stay English; the chips show the device language.
                         val ranges = listOf("All", "This Month", "Last 30 Days", "This Year")
                         items(ranges, key = { it }) { range ->
                             FilterChip(
                                 selected = selectedDateRange == range,
                                 onClick = { selectedDateRange = range },
-                                label = { Text(range, style = SplitUpType.Caption) },
+                                label = { Text(rangeLabel(range), style = SplitUpType.Caption) },
                                 shape = RoundedCornerShape(10.dp)
                             )
                         }
@@ -694,7 +783,7 @@ fun PersonalExpensesScreen(
                             FilterChip(
                                 selected = selectedCategoryFilter == null,
                                 onClick = { selectedCategoryFilter = null },
-                                label = { Text("All") },
+                                label = { Text(stringResource(R.string.expenses_range_all)) },
                                 shape = RoundedCornerShape(10.dp)
                             )
                         }
@@ -747,27 +836,46 @@ fun PersonalExpensesScreen(
                                     }
                                 }
                                 Column {
-                                    Text("Recurring Bills & Subscriptions", style = SplitUpType.RowTitle)
-                                    Text("${recurringSubs.size} active commitments • $currencySymbol${String.format(Locale.US, "%.2f", totalSubsAmt)}/mo", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(stringResource(R.string.expenses_recurring_bills_title), style = SplitUpType.RowTitle)
+                                    Text(
+                                        stringResource(
+                                            R.string.expenses_recurring_bills_subtitle,
+                                            recurringSubs.size,
+                                            currencySymbol,
+                                            com.finance.splitup.data.LocaleFormats.fixed2(totalSubsAmt)
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
-                            Icon(Icons.Rounded.ChevronRight, contentDescription = "Open Subscriptions Hub", tint = MaterialTheme.colorScheme.primary)
+                            Icon(
+                                Icons.Rounded.ChevronRight,
+                                contentDescription = stringResource(R.string.expenses_cd_open_subscriptions),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
                 }
 
                 item {
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("One-Time Expenses", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text(stringResource(R.string.expenses_one_time_expenses), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 }
 
                 if (filteredExpenses.isEmpty()) {
                     item {
                         EmptyStateComponent(
                             icon = Icons.AutoMirrored.Rounded.ReceiptLong,
-                            title = if (selectedCategoryFilter != null) "Nothing in $selectedCategoryFilter" else "No personal expenses yet",
-                            description = if (selectedCategoryFilter != null) "Try another category or log a new expense under it." else "Log your first expense to start tracking your spending.",
-                            primaryActionText = "Add Expense",
+                            title = if (selectedCategoryFilter != null) {
+                                stringResource(
+                                    R.string.expenses_empty_filtered_title,
+                                    ExpenseCategories.getDisplayName(selectedCategoryFilter!!)
+                                )
+                            } else stringResource(R.string.expenses_empty_expenses_title),
+                            description = if (selectedCategoryFilter != null) stringResource(R.string.expenses_empty_filtered_desc)
+                            else stringResource(R.string.expenses_empty_expenses_desc),
+                            primaryActionText = stringResource(R.string.expenses_action_add_expense),
                             onPrimaryAction = { onNavigateToAddExpense(null, false) }
                         )
                     }
@@ -798,7 +906,11 @@ fun PersonalExpensesScreen(
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                     Text(
-                                        text = "Total: $currencySymbol${String.format(Locale.US, "%.2f", dayTotal)}",
+                                        text = stringResource(
+                                            R.string.expenses_day_total,
+                                            currencySymbol,
+                                            com.finance.splitup.data.LocaleFormats.fixed2(dayTotal)
+                                        ),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -807,6 +919,8 @@ fun PersonalExpensesScreen(
                             }
                         }
                         items(dateExpenses, key = { it.id }) { expense ->
+                            val deletedFormat = stringResource(R.string.expenses_deleted_toast)
+                            val undoLabel = stringResource(R.string.expenses_undo)
                             ExpenseItemCard(
                                 modifier = Modifier.animateItem(),
                                 expense = expense,
@@ -815,8 +929,8 @@ fun PersonalExpensesScreen(
                                     viewModel.deleteExpense(expense.id)
                                     scope.launch {
                                         val result = snackbarHostState.showSnackbar(
-                                            message = "Deleted '${expense.title}'",
-                                            actionLabel = "Undo",
+                                            message = String.format(deletedFormat, expense.title),
+                                            actionLabel = undoLabel,
                                             duration = SnackbarDuration.Short
                                         )
                                         if (result == SnackbarResult.ActionPerformed) {
@@ -837,7 +951,7 @@ fun PersonalExpensesScreen(
     if (showBudgetsDialog) {
         AlertDialog(
             onDismissRequest = { showBudgetsDialog = false },
-            title = { Text("Manage Budgets", fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.expenses_budgets_title), fontWeight = FontWeight.Bold) },
             text = {
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 450.dp),
@@ -846,16 +960,17 @@ fun PersonalExpensesScreen(
                     item {
                         var totalMonthlyInput by remember(budgets) { mutableStateOf(formatInputNumber(budgets.values.sum())) }
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Monthly Budget Allocation", style = SplitUpType.RowTitle)
+                            Text(stringResource(R.string.expenses_budget_allocation), style = SplitUpType.RowTitle)
                             OutlinedTextField(
                                 value = totalMonthlyInput,
                                 onValueChange = { totalMonthlyInput = it },
-                                label = { Text("Total Monthly Budget ($currencySymbol)") },
+                                label = { Text(stringResource(R.string.expenses_total_monthly_budget, currencySymbol)) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                             )
+                            val distributedMessage = stringResource(R.string.expenses_budgets_distributed)
                             Button(
                                 onClick = {
                                     val total = totalMonthlyInput.parseAmount()
@@ -872,21 +987,21 @@ fun PersonalExpensesScreen(
                                             viewModel.updateBudget(cat, amountToAssign)
                                         }
                                         scope.launch {
-                                            snackbarHostState.showSnackbar("Budgets auto-distributed successfully!")
+                                            snackbarHostState.showSnackbar(distributedMessage)
                                         }
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(10.dp)
                             ) {
-                                Text("Auto-Distribute Evenly")
+                                Text(stringResource(R.string.expenses_auto_distribute))
                             }
                         }
                     }
 
                     item {
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text("Category Monthly Limits", style = SplitUpType.RowTitle)
+                        Text(stringResource(R.string.expenses_category_limits), style = SplitUpType.RowTitle)
                     }
 
                     items(ExpenseCategories.expenseCategories, key = { it }) { category ->
@@ -920,7 +1035,7 @@ fun PersonalExpensesScreen(
             },
             confirmButton = {
                 Button(onClick = { showBudgetsDialog = false }) {
-                    Text("Done")
+                    Text(stringResource(R.string.expenses_done))
                 }
             }
         )

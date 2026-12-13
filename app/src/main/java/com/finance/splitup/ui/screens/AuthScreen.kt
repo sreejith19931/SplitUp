@@ -44,6 +44,8 @@ import com.finance.splitup.viewmodel.AuthViewModel
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import com.finance.splitup.R
 import com.finance.splitup.data.UiMessage
 import com.finance.splitup.ui.theme.SplitUpType
 
@@ -87,29 +89,37 @@ fun AuthScreen(
     val coroutineScope = rememberCoroutineScope()
     val webClientId = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.default_web_client_id)
 
+    // Read once here: a click handler cannot call stringResource.
+    val errorNames = stringResource(R.string.auth_error_names)
+    val errorEmail = stringResource(R.string.auth_error_email)
+    val errorPasswordEmpty = stringResource(R.string.auth_error_password_empty)
+    val errorPasswordMismatch = stringResource(R.string.auth_error_password_mismatch)
+    val errorNoGoogle = stringResource(R.string.auth_error_no_google_account)
+    val errorGoogleNotSetup = stringResource(R.string.auth_error_google_not_setup)
+
     fun submitForm() {
         keyboardController?.hide()
         if (isSignUp) {
             if (firstName.isBlank() || lastName.isBlank()) {
-                authViewModel.setCustomError("Please enter your First Name and Last Name")
+                authViewModel.setCustomError(errorNames)
                 return
             }
             if (!authViewModel.isValidEmail(email)) {
-                authViewModel.setCustomError("Please enter a valid email address")
+                authViewModel.setCustomError(errorEmail)
                 return
             }
             if (password.isBlank() || confirmPassword.isBlank()) {
-                authViewModel.setCustomError("Please enter and confirm your password")
+                authViewModel.setCustomError(errorPasswordEmpty)
                 return
             }
             if (password != confirmPassword) {
-                authViewModel.setCustomError("Passwords do not match")
+                authViewModel.setCustomError(errorPasswordMismatch)
                 return
             }
             authViewModel.signUpWithEmail(email, password, "$firstName $lastName".trim())
         } else {
             if (!authViewModel.isValidEmail(email)) {
-                authViewModel.setCustomError("Please enter a valid email address")
+                authViewModel.setCustomError(errorEmail)
                 return
             }
             authViewModel.signInWithEmail(email, password)
@@ -140,7 +150,12 @@ fun AuthScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (isSignUp) "Create account" else "Welcome to SplitUp", fontWeight = FontWeight.Bold) },
+                title = {
+                    Text(
+                        if (isSignUp) stringResource(R.string.auth_create_account) else stringResource(R.string.auth_welcome),
+                        fontWeight = FontWeight.Bold
+                    )
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
         }
@@ -181,7 +196,7 @@ fun AuthScreen(
                         )
                     }
                 ) {
-                    Text("Sign in")
+                    Text(stringResource(R.string.auth_sign_in))
                 }
                 SegmentedButton(
                     selected = isSignUp,
@@ -199,7 +214,7 @@ fun AuthScreen(
                         )
                     }
                 ) {
-                    Text("Create account")
+                    Text(stringResource(R.string.auth_create_account))
                 }
             }
 
@@ -223,7 +238,7 @@ fun AuthScreen(
                                 value = firstName,
                                 onValueChange = { firstName = it },
                                 enabled = !isLoading,
-                                label = { Text("First Name") },
+                                label = { Text(stringResource(R.string.auth_first_name)) },
                                 leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next),
@@ -235,7 +250,7 @@ fun AuthScreen(
                                 value = lastName,
                                 onValueChange = { lastName = it },
                                 enabled = !isLoading,
-                                label = { Text("Last Name") },
+                                label = { Text(stringResource(R.string.auth_last_name)) },
                                 leadingIcon = { Icon(Icons.Rounded.PersonOutline, contentDescription = null) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next),
@@ -251,7 +266,7 @@ fun AuthScreen(
                         value = email,
                         onValueChange = { email = it },
                         enabled = !isLoading,
-                        label = { Text("Email Address") },
+                        label = { Text(stringResource(R.string.auth_email)) },
                         leadingIcon = { Icon(Icons.Rounded.Email, contentDescription = null) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
@@ -265,14 +280,18 @@ fun AuthScreen(
                         value = password,
                         onValueChange = { password = it },
                         enabled = !isLoading,
-                        label = { Text("Password") },
+                        label = { Text(stringResource(R.string.auth_password)) },
                         leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
                         visualTransformation = if (passwordVisible) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
                             IconButton(onClick = { passwordVisible = !passwordVisible }) {
                                 Icon(
                                     imageVector = if (passwordVisible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                                    contentDescription = if (passwordVisible) "Hide password" else "Show password"
+                                    contentDescription = if (passwordVisible) {
+                                        stringResource(R.string.auth_hide_password)
+                                    } else {
+                                        stringResource(R.string.auth_show_password)
+                                    }
                                 )
                             }
                         },
@@ -302,7 +321,7 @@ fun AuthScreen(
                                     )
                                 }
                             ) {
-                                Text("Forgot Password?", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                Text(stringResource(R.string.auth_forgot_password), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
@@ -315,10 +334,10 @@ fun AuthScreen(
                         val hasSpecial = password.any { !it.isLetterOrDigit() }
 
                         val requirements = listOf(
-                            "8+ characters" to lengthOk,
-                            "Uppercase letter" to hasUpper,
-                            "Number" to hasDigit,
-                            "Special character" to hasSpecial
+                            stringResource(R.string.auth_requirement_length) to lengthOk,
+                            stringResource(R.string.auth_requirement_uppercase) to hasUpper,
+                            stringResource(R.string.auth_requirement_number) to hasDigit,
+                            stringResource(R.string.auth_requirement_special) to hasSpecial
                         )
 
                         OptIn(ExperimentalLayoutApi::class)
@@ -351,14 +370,18 @@ fun AuthScreen(
                             value = confirmPassword,
                             onValueChange = { confirmPassword = it },
                             enabled = !isLoading,
-                            label = { Text("Confirm Password") },
+                            label = { Text(stringResource(R.string.auth_confirm_password)) },
                             leadingIcon = { Icon(Icons.Rounded.LockReset, contentDescription = null) },
                             visualTransformation = if (passwordVisible) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
                             trailingIcon = {
                                 IconButton(onClick = { passwordVisible = !passwordVisible }) {
                                     Icon(
                                         imageVector = if (passwordVisible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                                        contentDescription = if (passwordVisible) "Hide password" else "Show password"
+                                        contentDescription = if (passwordVisible) {
+                                            stringResource(R.string.auth_hide_password)
+                                        } else {
+                                            stringResource(R.string.auth_show_password)
+                                        }
                                     )
                                 }
                             },
@@ -390,7 +413,10 @@ fun AuthScreen(
                 if (isLoading) {
                     CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.onPrimary)
                 } else {
-                    Text(if (isSignUp) "Create account" else "Sign in", style = SplitUpType.CardTitle)
+                    Text(
+                        if (isSignUp) stringResource(R.string.auth_create_account) else stringResource(R.string.auth_sign_in),
+                        style = SplitUpType.CardTitle
+                    )
                 }
             }
 
@@ -421,10 +447,10 @@ fun AuthScreen(
                             }
                         } catch (e: NoCredentialException) {
                             AppLog.w("AuthScreen", "Google sign-in: no credential available", e)
-                            authViewModel.setCustomError("No Google account found on this phone. Use email instead.")
+                            authViewModel.setCustomError(errorNoGoogle)
                         } catch (e: Exception) {
                             AppLog.e("AuthScreen", "Google sign-in failed", e)
-                            authViewModel.setCustomError("Google sign-in is not set up for this build. Use email instead.")
+                            authViewModel.setCustomError(errorGoogleNotSetup)
                         }
                     }
                 },
@@ -441,7 +467,7 @@ fun AuthScreen(
             ) {
                 GoogleLogo(modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(10.dp))
-                Text("Sign in with Google", style = SplitUpType.RowTitleMedium)
+                Text(stringResource(R.string.auth_sign_in_with_google), style = SplitUpType.RowTitleMedium)
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -457,11 +483,11 @@ fun AuthScreen(
             ) {
                 Icon(Icons.Rounded.Explore, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Try SplitUp as Guest", style = SplitUpType.RowTitleMedium)
+                Text(stringResource(R.string.auth_guest), style = SplitUpType.RowTitleMedium)
             }
 
             Text(
-                text = "No account. Data stays on this phone only.",
+                text = stringResource(R.string.auth_guest_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -478,7 +504,11 @@ fun AuthScreen(
                 enabled = !isLoading,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(text = if (isSignUp) "Already have an account? Sign in" else "New to SplitUp? Create account", style = SplitUpType.RowTitle, color = MaterialTheme.colorScheme.primary)
+                Text(
+                    text = if (isSignUp) stringResource(R.string.auth_switch_to_sign_in) else stringResource(R.string.auth_switch_to_sign_up),
+                    style = SplitUpType.RowTitle,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
 
 
@@ -512,8 +542,8 @@ fun EmailVerificationScreen(
         AlertDialog(
             onDismissRequest = { showSignOutDialog = false },
             icon = { Icon(Icons.AutoMirrored.Rounded.ExitToApp, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("Sign Out", fontWeight = FontWeight.Bold) },
-            text = { Text("Are you sure you want to sign out of SplitUp?") },
+            title = { Text(stringResource(R.string.auth_sign_out), fontWeight = FontWeight.Bold) },
+            text = { Text(stringResource(R.string.auth_sign_out_confirm)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -522,12 +552,12 @@ fun EmailVerificationScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) {
-                    Text("Sign Out")
+                    Text(stringResource(R.string.auth_sign_out))
                 }
             },
             dismissButton = {
                 OutlinedButton(onClick = { showSignOutDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.auth_cancel))
                 }
             }
         )
@@ -560,7 +590,7 @@ fun EmailVerificationScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             Text(
-                text = "Verify Your Email",
+                text = stringResource(R.string.auth_verify_title),
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground
@@ -569,7 +599,7 @@ fun EmailVerificationScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "We've sent a verification email to:\n$userEmail\nPlease verify your email address to proceed.",
+                text = stringResource(R.string.auth_verify_body, userEmail),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -584,7 +614,7 @@ fun EmailVerificationScreen(
                     .heightIn(min = 50.dp),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Text("I've Verified, Continue", style = SplitUpType.CardTitle)
+                Text(stringResource(R.string.auth_verify_continue), style = SplitUpType.CardTitle)
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -600,7 +630,7 @@ fun EmailVerificationScreen(
                 if (isResending) {
                     CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.primary)
                 } else {
-                    Text("Resend Verification Email")
+                    Text(stringResource(R.string.auth_verify_resend))
                 }
             }
 
@@ -617,7 +647,7 @@ fun EmailVerificationScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             TextButton(onClick = { showSignOutDialog = true }) {
-                Text("Sign Out / Use Different Account")
+                Text(stringResource(R.string.auth_sign_out_use_different))
             }
         }
     }

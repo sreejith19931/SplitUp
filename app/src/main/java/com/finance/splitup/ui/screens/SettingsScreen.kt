@@ -348,7 +348,7 @@ fun SettingsScreen(
                                     ) {
                                         ratesList.forEach { (curr, rate) ->
                                             Box(modifier = Modifier.widthIn(min = 76.dp)) {
-                                                Text(text = "${Currencies.getFlag(curr)} $curr: ${String.format(Locale.US, "%.2f", rate)}", style = SplitUpType.BodySmallAlt, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(text = "${Currencies.getFlag(curr)} $curr: ${com.finance.splitup.data.LocaleFormats.fixed2(rate)}", style = SplitUpType.BodySmallAlt, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                         }
                                     }

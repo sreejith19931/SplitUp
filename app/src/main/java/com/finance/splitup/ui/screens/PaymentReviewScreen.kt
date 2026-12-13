@@ -11,15 +11,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.finance.splitup.R
 import com.finance.splitup.data.Currencies
+import com.finance.splitup.data.LocaleFormats
 import com.finance.splitup.data.PendingPayment
 import com.finance.splitup.ui.theme.SplitUpType
 import com.finance.splitup.viewmodel.FinanceViewModel
-import java.text.SimpleDateFormat
+import java.text.DateFormat
 import java.util.Date
-import java.util.Locale
 
 /** Lists payments the notification detector found, waiting for review.
  *  Reached by tapping a payment-detection notification (including the
@@ -38,15 +40,17 @@ fun PaymentReviewScreen(
     // ViewModel instance is stale — reload when the screen opens.
     LaunchedEffect(Unit) { viewModel.refreshPendingPayments() }
 
-    val dateFormatter = remember { SimpleDateFormat("MMM dd, HH:mm", Locale.getDefault()) }
+    // The date follows the device language; the time uses the platform's own
+    // short form, so no screen builds its own pattern.
+    val timeFormatter = remember { DateFormat.getTimeInstance(DateFormat.SHORT) }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Detected Payments", style = SplitUpType.ScreenSubtitle) },
+                title = { Text(stringResource(R.string.payment_review_title), style = SplitUpType.ScreenSubtitle) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.payment_review_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -64,9 +68,9 @@ fun PaymentReviewScreen(
             ) {
                 Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
                 Spacer(modifier = Modifier.height(12.dp))
-                Text("Nothing to review", style = SplitUpType.CardTitle)
+                Text(stringResource(R.string.payment_review_empty_title), style = SplitUpType.CardTitle)
                 Text(
-                    "Payments detected from your bank or wallet notifications will appear here.",
+                    stringResource(R.string.payment_review_empty_body),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -83,15 +87,24 @@ fun PaymentReviewScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                "${pendingPayments.size} payment(s) detected from your notifications. Review each one:",
+                stringResource(R.string.payment_review_count, pendingPayments.size),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             pendingPayments.forEach { payment ->
                 val symbol = Currencies.getSymbol(payment.currency)
-                val amountText = "%s%.2f".format(symbol, payment.amount)
-                val typeLabel = if (payment.isIncome) "Income" else "Expense"
+                val amountText = symbol + LocaleFormats.fixed2(payment.amount)
+                val typeLabel = if (payment.isIncome) {
+                    stringResource(R.string.payment_review_type_income)
+                } else {
+                    stringResource(R.string.payment_review_type_expense)
+                }
+                val detectedDate = LocaleFormats.mediumDate(
+                    java.time.Instant.ofEpochMilli(payment.detectedAt)
+                        .atZone(java.time.ZoneId.systemDefault())
+                        .toLocalDate()
+                )
 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -111,13 +124,13 @@ fun PaymentReviewScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    payment.title.ifBlank { "Detected Transaction" },
+                                    payment.title.ifBlank { stringResource(R.string.payment_review_unknown_title) },
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1
                                 )
                                 Text(
-                                    "$typeLabel · ${payment.category} · ${dateFormatter.format(Date(payment.detectedAt))}",
+                                    "$typeLabel · ${payment.category} · $detectedDate, ${timeFormatter.format(Date(payment.detectedAt))}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -141,7 +154,7 @@ fun PaymentReviewScreen(
                             ) {
                                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Review & Add", style = SplitUpType.ChipLabel, maxLines = 1, softWrap = false)
+                                Text(stringResource(R.string.payment_review_add), style = SplitUpType.ChipLabel, maxLines = 1, softWrap = false)
                             }
                             OutlinedButton(
                                 onClick = { viewModel.removePendingPayment(payment.id) },
@@ -150,7 +163,7 @@ fun PaymentReviewScreen(
                             ) {
                                 Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Dismiss", style = SplitUpType.ChipLabel, maxLines = 1, softWrap = false)
+                                Text(stringResource(R.string.payment_review_dismiss), style = SplitUpType.ChipLabel, maxLines = 1, softWrap = false)
                             }
                         }
                     }

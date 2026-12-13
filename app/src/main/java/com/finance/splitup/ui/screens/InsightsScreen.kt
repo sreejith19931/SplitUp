@@ -14,9 +14,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import com.finance.splitup.R
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.finance.splitup.data.Currencies
@@ -76,10 +78,13 @@ fun InsightsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Spending & Asset Insights", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.insights_title), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.insights_cd_back)
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -107,13 +112,13 @@ fun InsightsScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("Financial Summary", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                        Text(stringResource(R.string.insights_financial_summary), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column {
-                                Text("Total Spending", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                                Text(stringResource(R.string.insights_total_spending), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
                                 AnimatedAmountText(
                                     targetAmount = totalSpent,
                                     currencySymbol = currencySymbol,
@@ -122,7 +127,7 @@ fun InsightsScreen(
                                 )
                             }
                             Column {
-                                Text("Total Income", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                                Text(stringResource(R.string.insights_total_income), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
                                 AnimatedAmountText(
                                     targetAmount = totalIncome,
                                     currencySymbol = currencySymbol,
@@ -131,7 +136,7 @@ fun InsightsScreen(
                                 )
                             }
                             Column(horizontalAlignment = Alignment.End) {
-                                Text("Investments", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                                Text(stringResource(R.string.insights_investments), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
                                 AnimatedAmountText(
                                     targetAmount = totalPortfolio,
                                     currencySymbol = currencySymbol,
@@ -147,7 +152,7 @@ fun InsightsScreen(
             if (investmentBreakdown.isNotEmpty()) {
                 item {
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text("Portfolio Asset Allocation", style = SplitUpType.SectionTitle)
+                    Text(stringResource(R.string.insights_portfolio_allocation), style = SplitUpType.SectionTitle)
                 }
 
                 items(investmentBreakdown) { (category, amount) ->
@@ -178,7 +183,16 @@ fun InsightsScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text(category, style = SplitUpType.ItemTitle)
-                                        Text("$currencySymbol${String.format(Locale.US, "%.2f", amount)} (${String.format(Locale.US, "%.1f", percentage * 100)}%)", style = SplitUpType.BadgeLabel, color = MaterialTheme.colorScheme.primary)
+                                        Text(
+                                            stringResource(
+                                                R.string.insights_amount_percent,
+                                                currencySymbol,
+                                                com.finance.splitup.data.LocaleFormats.fixed2(amount),
+                                                com.finance.splitup.data.LocaleFormats.fixed1((percentage * 100).toDouble())
+                                            ),
+                                            style = SplitUpType.BadgeLabel,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
                                     }
                                     Spacer(modifier = Modifier.height(4.dp))
                                     LinearProgressIndicator(
@@ -196,25 +210,34 @@ fun InsightsScreen(
 
             item {
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("Expense Category Breakdown", style = SplitUpType.SectionTitle)
+                Text(stringResource(R.string.insights_category_breakdown), style = SplitUpType.SectionTitle)
             }
 
             if (categoryBreakdown.isEmpty()) {
                 item {
                     EmptyStateComponent(
                         icon = Icons.Rounded.PieChart,
-                        title = "No spending to analyze yet",
-                        description = "Log a few expenses and your category insights, trends and charts will appear here."
+                        title = stringResource(R.string.insights_empty_title),
+                        description = stringResource(R.string.insights_empty_desc)
                     )
                 }
             } else {
                 items(categoryBreakdown) { (category, amount) ->
                     val percentage = if (totalSpent > 0.0) (amount / totalSpent).toFloat() else 0f
+                    // TalkBack hears the same amount the row shows, in the device form.
+                    val categoryDescription = stringResource(
+                        R.string.insights_cd_category,
+                        com.finance.splitup.data.ExpenseCategories.getDisplayName(category),
+                        currencySymbol,
+                        com.finance.splitup.data.LocaleFormats.fixed2(amount)
+                    )
                     Surface(
                         modifier = Modifier
                             .animateItem()
                             .fillMaxWidth()
-                            .semantics { contentDescription = "Category $category: $currencySymbol$amount" },
+                            .semantics {
+                                contentDescription = categoryDescription
+                            },
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
@@ -245,7 +268,7 @@ fun InsightsScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text(category, style = SplitUpType.ItemTitle)
-                                        Text("$currencySymbol${String.format(Locale.US, "%.2f", amount)}", style = SplitUpType.ItemTitle)
+                                        Text("$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(amount)}", style = SplitUpType.ItemTitle)
                                     }
                                     Spacer(modifier = Modifier.height(4.dp))
                                     LinearProgressIndicator(

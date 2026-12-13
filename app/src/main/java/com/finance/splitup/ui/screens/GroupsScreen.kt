@@ -26,19 +26,20 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.animation.core.*
+import com.finance.splitup.R
 import com.finance.splitup.data.Currencies
 import com.finance.splitup.data.ExpenseCategories
 import com.finance.splitup.data.Group
 import com.finance.splitup.ui.theme.*
 import com.finance.splitup.viewmodel.FinanceViewModel
 import kotlinx.coroutines.launch
-import java.util.Locale
 import com.finance.splitup.data.UiMessage
 import com.finance.splitup.ui.theme.SplitUpType
 
@@ -85,21 +86,21 @@ fun GroupsScreen(
                 Scaffold(
                     topBar = {
                         TopAppBar(
-                            title = { Text("Groups", style = SplitUpType.ScreenSubtitle) },
+                            title = { Text(stringResource(R.string.groups_title), style = SplitUpType.ScreenSubtitle) },
                             actions = {
                                 IconButton(onClick = onNavigateToGlobalSearch) {
-                                    Icon(Icons.Rounded.Search, contentDescription = "Global Search", tint = MaterialTheme.colorScheme.onSurface)
+                                    Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.groups_search_cd), tint = MaterialTheme.colorScheme.onSurface)
                                 }
                                 Box {
                                     IconButton(onClick = { showMenu = true }) {
-                                        Icon(Icons.Rounded.MoreVert, contentDescription = "More Options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.groups_more_cd), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     DropdownMenu(
                                         expanded = showMenu,
                                         onDismissRequest = { showMenu = false }
                                     ) {
                                         DropdownMenuItem(
-                                            text = { Text("Find Friends") },
+                                            text = { Text(stringResource(R.string.groups_find_friends)) },
                                             onClick = {
                                                 showMenu = false
                                                 onNavigateToFindFriends()
@@ -107,7 +108,7 @@ fun GroupsScreen(
                                             leadingIcon = { Icon(Icons.Rounded.People, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
                                         )
                                         DropdownMenuItem(
-                                            text = { Text("Join Group by ID") },
+                                            text = { Text(stringResource(R.string.groups_join_by_id)) },
                                             onClick = {
                                                 showMenu = false
                                                 showJoinDialog = true
@@ -126,7 +127,7 @@ fun GroupsScreen(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = "New Group")
+                            Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.groups_new_group_cd))
                         }
                     }
                 ) { innerPadding ->
@@ -245,7 +246,7 @@ fun GroupsScreen(
                                             }
                                             Spacer(modifier = Modifier.width(16.dp))
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text("Total Net Balance", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                                                Text(stringResource(R.string.groups_total_net_balance), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
                                                 // The blue card keeps its own foreground colour: red on blue
                                                 // is unreadable, and a zero balance must not read "+€0.00".
                                                 AnimatedAmountText(
@@ -259,7 +260,7 @@ fun GroupsScreen(
                                                     fontSize = 24.sp,
                                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                                 )
-                                                Text("Across all active shared groups", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
+                                                Text(stringResource(R.string.groups_across_active), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
                                             }
                                         }
                                     }
@@ -267,7 +268,7 @@ fun GroupsScreen(
 
                                 if (pendingInvitationGroups.isNotEmpty()) {
                                     item {
-                                        Text("Pending Group Invitations 📩", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
+                                        Text(stringResource(R.string.groups_pending_invitations), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
                                     }
                                     items(pendingInvitationGroups, key = { "pending_${it.id}" }) { group ->
                                         Card(
@@ -288,11 +289,12 @@ fun GroupsScreen(
                                                 ) {
                                                     Column(modifier = Modifier.weight(1f)) {
                                                         Text(group.name, style = SplitUpType.RowTitle, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                                                        Text("Invited by ${group.createdBy}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f))
+                                                        Text(stringResource(R.string.groups_invited_by, group.createdBy), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f))
                                                     }
                                                     val activeCount = group.members.size
                                                     Text(
-                                                        if (activeCount == 1) "1 active member" else "$activeCount active members",
+                                                        if (activeCount == 1) stringResource(R.string.groups_active_member_one)
+                                                        else stringResource(R.string.groups_active_members, activeCount),
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = MaterialTheme.colorScheme.onTertiaryContainer
                                                     )
@@ -306,14 +308,14 @@ fun GroupsScreen(
                                                         modifier = Modifier.weight(1f),
                                                         shape = RoundedCornerShape(10.dp)
                                                     ) {
-                                                        Text("Accept", fontWeight = FontWeight.Bold)
+                                                        Text(stringResource(R.string.groups_accept), fontWeight = FontWeight.Bold)
                                                     }
                                                     OutlinedButton(
                                                         onClick = { viewModel.declineGroupInvitation(group.id) },
                                                         modifier = Modifier.weight(1f),
                                                         shape = RoundedCornerShape(10.dp)
                                                     ) {
-                                                        Text("Decline", fontWeight = FontWeight.Bold)
+                                                        Text(stringResource(R.string.groups_decline), fontWeight = FontWeight.Bold)
                                                     }
                                                 }
                                             }
@@ -322,7 +324,13 @@ fun GroupsScreen(
                                 }
 
                                 item {
-                                    Text(if (selectedGroupTypeFilter == "Archived") "Archived Groups" else "Your Active Groups", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                    Text(
+                                        if (selectedGroupTypeFilter == "Archived") stringResource(R.string.groups_archived_groups)
+                                        else stringResource(R.string.groups_your_active_groups),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 18.sp
+                                    )
                                 }
 
                                 if (filteredGroups.isEmpty()) {
@@ -334,9 +342,9 @@ fun GroupsScreen(
                                         item {
                                             com.finance.splitup.ui.components.EmptyStateComponent(
                                                 icon = Icons.Rounded.Groups,
-                                                title = "No Groups Found",
-                                                description = "Create a group or join via invite link to split expenses with friends and family!",
-                                                primaryActionText = "Create Group",
+                                                title = stringResource(R.string.groups_empty_title),
+                                                description = stringResource(R.string.groups_empty_desc),
+                                                primaryActionText = stringResource(R.string.groups_create_group),
                                                 onPrimaryAction = onNavigateToCreateGroup
                                             )
                                         }
@@ -387,13 +395,24 @@ fun GroupsScreen(
                     )
                 } else {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("Select a group to view details", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.groups_select_group), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         }
     )
 }
+}
+
+/** The stored type stays English; only the chip shows the device language. */
+@Composable
+private fun groupTypeLabel(type: String): String = when (type) {
+    "Trip" -> stringResource(R.string.groups_type_trip)
+    "Roommates" -> stringResource(R.string.groups_type_roommates)
+    "Dinner" -> stringResource(R.string.groups_type_dinner)
+    "Other" -> stringResource(R.string.groups_type_other)
+    "Archived" -> stringResource(R.string.groups_type_archived)
+    else -> type
 }
 
 /**
@@ -418,7 +437,7 @@ private fun GroupTypeFilterRow(
                 FilterChip(
                     selected = selectedType == null,
                     onClick = { onSelectType(null) },
-                    label = { Text("All") },
+                    label = { Text(stringResource(R.string.groups_all)) },
                     shape = RoundedCornerShape(10.dp)
                 )
             }
@@ -429,7 +448,7 @@ private fun GroupTypeFilterRow(
                     onClick = { onSelectType(if (selectedType == type) null else type) },
                     label = {
                         Text(
-                            text = type,
+                            text = groupTypeLabel(type),
                             maxLines = 1,
                             softWrap = false,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -480,10 +499,16 @@ fun GroupCard(
     val currencySymbol = Currencies.getSymbol(viewModel.defaultCurrency)
 
     val statusText = when {
-        userBalance > 0.01 -> "You are owed $currencySymbol${String.format(Locale.US, "%.2f", userBalance)}"
-        userBalance < -0.01 -> "You owe $currencySymbol${String.format(Locale.US, "%.2f", -userBalance)}"
-        settlements.isNotEmpty() -> "Peer transfers pending"
-        else -> "Settled up"
+        userBalance > 0.01 -> stringResource(
+            R.string.groups_status_owed,
+            "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(userBalance)}"
+        )
+        userBalance < -0.01 -> stringResource(
+            R.string.groups_status_owe,
+            "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(-userBalance)}"
+        )
+        settlements.isNotEmpty() -> stringResource(R.string.groups_status_peer)
+        else -> stringResource(R.string.groups_status_settled)
     }
 
     Card(
@@ -530,13 +555,13 @@ fun GroupCard(
                             shape = RoundedCornerShape(6.dp),
                             color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
                         ) {
-                            Text(text = "Archived", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = SplitUpType.MicroLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(text = stringResource(R.string.groups_archived_badge), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = SplitUpType.MicroLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(Icons.Rounded.Person, contentDescription = "Members", modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(text = "${group.members.size} • Total: $currencySymbol${String.format(Locale.US, "%.2f", totalBalance)}", style = MaterialTheme.typography.bodySmall, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Icons.Rounded.Person, contentDescription = stringResource(R.string.groups_members_cd), modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(text = stringResource(R.string.groups_members_total, group.members.size, "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(totalBalance)}"), style = MaterialTheme.typography.bodySmall, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -578,7 +603,7 @@ fun GroupCard(
                     }
                 }
             }
-            Icon(Icons.Rounded.ChevronRight, contentDescription = "View", tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(20.dp))
+            Icon(Icons.Rounded.ChevronRight, contentDescription = stringResource(R.string.groups_view_cd), tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -594,14 +619,14 @@ fun JoinGroupDialog(
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(24.dp),
         tonalElevation = 6.dp,
-        title = { Text("Join Group by ID", fontWeight = FontWeight.Bold) },
+        title = { Text(stringResource(R.string.groups_join_title), fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Enter or paste the Group ID shared by your friend:")
+                Text(stringResource(R.string.groups_join_instruction))
                 OutlinedTextField(
                     value = groupIdInput,
                     onValueChange = { groupIdInput = it },
-                    label = { Text("Group ID") },
+                    label = { Text(stringResource(R.string.groups_group_id_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
@@ -616,12 +641,12 @@ fun JoinGroupDialog(
                     }
                 }
             ) {
-                Text("Join Group")
+                Text(stringResource(R.string.groups_join_button))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.groups_cancel))
             }
         }
     )

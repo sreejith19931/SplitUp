@@ -157,7 +157,7 @@ class FinanceViewModel @JvmOverloads constructor(
                 if (isPending) {
                     com.finance.splitup.data.UiMessage.showLong("Settlement payment request sent to ${p.payee} for approval!")
                 } else {
-                    com.finance.splitup.data.UiMessage.show("Payment of ${Currencies.getSymbol(p.currency)}${String.format(java.util.Locale.US, "%.2f", p.amount)} from ${p.payer} to ${p.payee} recorded!")
+                    com.finance.splitup.data.UiMessage.show("Payment of ${Currencies.getSymbol(p.currency)}${com.finance.splitup.data.LocaleFormats.fixed2(p.amount)} from ${p.payer} to ${p.payee} recorded!")
                 }
             }
         )
@@ -759,7 +759,7 @@ class FinanceViewModel @JvmOverloads constructor(
         if (eurAmount >= INCOME_ALERT_EUR_THRESHOLD) {
             postSystemNotification(
                 "High Income Recorded",
-                "You logged income '${income.title}' of ${Currencies.getSymbol(currency)}${String.format(java.util.Locale.US, "%.2f", amount)}.",
+                "You logged income '${income.title}' of ${Currencies.getSymbol(currency)}${com.finance.splitup.data.LocaleFormats.fixed2(amount)}.",
                 CHANNEL_FINANCIAL_ALERTS
             )
         }
@@ -808,7 +808,7 @@ class FinanceViewModel @JvmOverloads constructor(
         if (eurAmount >= INVESTMENT_ALERT_EUR_THRESHOLD) {
             postSystemNotification(
                 "Investment Recorded",
-                "You logged investment '${investment.title}' of ${Currencies.getSymbol(currency)}${String.format(java.util.Locale.US, "%.2f", amount)}.",
+                "You logged investment '${investment.title}' of ${Currencies.getSymbol(currency)}${com.finance.splitup.data.LocaleFormats.fixed2(amount)}.",
                 CHANNEL_FINANCIAL_ALERTS
             )
         }
@@ -1118,7 +1118,7 @@ class FinanceViewModel @JvmOverloads constructor(
                                         for (newExp in newExpenses) {
                                             if (notifiedExpenseIds.add(newExp.id)) {
                                                 val symbol = Currencies.getSymbol(newExp.currency)
-                                                val amountStr = String.format(java.util.Locale.US, "%.2f", newExp.amount)
+                                                val amountStr = com.finance.splitup.data.LocaleFormats.fixed2(newExp.amount)
                                                 postSystemNotification(
                                                     "New Group Expense Logged",
                                                     "${newExp.paidBy} added '${newExp.title}' ($symbol$amountStr) in '${group.name}'",
@@ -1488,11 +1488,11 @@ class FinanceViewModel @JvmOverloads constructor(
                 val convertedAmount = Currencies.convert(amount, currency, defaultCurrency)
                 val projected = currentSpending + convertedAmount
                 if (projected > limit) {
-                    val msg = "Warning: Adding '$title' (${Currencies.getSymbol(currency)}${String.format(java.util.Locale.US, "%.2f", amount)}) exceeds your monthly $category budget limit (${Currencies.getSymbol(defaultCurrency)}${String.format(java.util.Locale.US, "%.0f", limit)})!"
+                    val msg = "Warning: Adding '$title' (${Currencies.getSymbol(currency)}${com.finance.splitup.data.LocaleFormats.fixed2(amount)}) exceeds your monthly $category budget limit (${Currencies.getSymbol(defaultCurrency)}${com.finance.splitup.data.LocaleFormats.fixed0(limit)})!"
                     budgetWarningMessage = msg
                     postSystemNotification("SplitUp Budget Exceeded", msg, CHANNEL_FINANCIAL_ALERTS)
                 } else if (projected >= limit * 0.8) {
-                    val msg = "Alert: $category spending is at ${(projected / limit * 100).toInt()}% of monthly limit (${Currencies.getSymbol(defaultCurrency)}${String.format(java.util.Locale.US, "%.0f", limit)})."
+                    val msg = "Alert: $category spending is at ${(projected / limit * 100).toInt()}% of monthly limit (${Currencies.getSymbol(defaultCurrency)}${com.finance.splitup.data.LocaleFormats.fixed0(limit)})."
                     budgetWarningMessage = msg
                     postSystemNotification("SplitUp Budget Alert", msg, CHANNEL_FINANCIAL_ALERTS)
                 }
@@ -1504,13 +1504,13 @@ class FinanceViewModel @JvmOverloads constructor(
             if (category.equals(ExpenseCategories.INCOME, ignoreCase = true)) {
                 postSystemNotification(
                     "High Income Recorded",
-                    "You logged income '$title' of ${Currencies.getSymbol(currency)}${String.format(java.util.Locale.US, "%.2f", amount)}.",
+                    "You logged income '$title' of ${Currencies.getSymbol(currency)}${com.finance.splitup.data.LocaleFormats.fixed2(amount)}.",
                     CHANNEL_FINANCIAL_ALERTS
                 )
             } else {
                 postSystemNotification(
                     "High-Value Expense Logged",
-                    "You logged '$title' of ${Currencies.getSymbol(currency)}${String.format(java.util.Locale.US, "%.2f", amount)} under '$category'.",
+                    "You logged '$title' of ${Currencies.getSymbol(currency)}${com.finance.splitup.data.LocaleFormats.fixed2(amount)} under '$category'.",
                     CHANNEL_FINANCIAL_ALERTS
                 )
             }
@@ -2890,7 +2890,7 @@ class FinanceViewModel @JvmOverloads constructor(
             // Finding #27: name the person who added the expense, not the payer.
             val loggedByName = currentUserName
             val payerNote = if (!actualPayer.equals(loggedByName, ignoreCase = true)) " · paid by $actualPayer" else ""
-            logActivity(groupId, loggedByName, "EXPENSE_ADDED", "Added '$actualTitle' ($symbol${String.format(java.util.Locale.US, "%.2f", amount)})$payerNote", referenceId = expense.id)
+            logActivity(groupId, loggedByName, "EXPENSE_ADDED", "Added '$actualTitle' ($symbol${com.finance.splitup.data.LocaleFormats.fixed2(amount)})$payerNote", referenceId = expense.id)
 
             val selfName = currentUserName
             val isSelfPayer = actualPayer.equals(selfName, ignoreCase = true) || actualPayer.equals("You", ignoreCase = true)
@@ -2898,7 +2898,7 @@ class FinanceViewModel @JvmOverloads constructor(
                 if (category == ExpenseCategories.SETTLEMENT || actualTitle.contains("Settlement", ignoreCase = true)) {
                     postSystemNotification(
                         "Settlement Payment Recorded",
-                        "$actualPayer recorded settlement of $symbol${String.format(java.util.Locale.US, "%.2f", amount)} in '${group.name}'",
+                        "$actualPayer recorded settlement of $symbol${com.finance.splitup.data.LocaleFormats.fixed2(amount)} in '${group.name}'",
                         CHANNEL_GROUP_ACTIVITY
                     )
                 }
@@ -2911,11 +2911,11 @@ class FinanceViewModel @JvmOverloads constructor(
             val limit = getBudgetForCategory(category)
             val projected = currentSpending + amount
             if (limit > 0 && projected > limit) {
-                val msg = "Warning: Adding '$actualTitle' ($symbol${String.format(java.util.Locale.US, "%.2f", amount)}) exceeds $category budget limit ($symbol${String.format(java.util.Locale.US, "%.0f", limit)})!"
+                val msg = "Warning: Adding '$actualTitle' ($symbol${com.finance.splitup.data.LocaleFormats.fixed2(amount)}) exceeds $category budget limit ($symbol${com.finance.splitup.data.LocaleFormats.fixed0(limit)})!"
                 budgetWarningMessage = msg
                 postSystemNotification("SplitUp Budget Exceeded", msg, CHANNEL_FINANCIAL_ALERTS)
             } else if (limit > 0 && projected >= limit * 0.8) {
-                val msg = "Alert: $category spending reached ${(projected / limit * 100).toInt()}% of monthly limit ($symbol${String.format(java.util.Locale.US, "%.0f", limit)})."
+                val msg = "Alert: $category spending reached ${(projected / limit * 100).toInt()}% of monthly limit ($symbol${com.finance.splitup.data.LocaleFormats.fixed0(limit)})."
                 budgetWarningMessage = msg
                 postSystemNotification("SplitUp Budget Alert", msg, CHANNEL_FINANCIAL_ALERTS)
             }
@@ -2927,7 +2927,7 @@ class FinanceViewModel @JvmOverloads constructor(
                 } else {
                     "New Group Expense"
                 }
-                val notifBody = "$actualPayer added '$actualTitle' ($symbol${String.format(java.util.Locale.US, "%.2f", amount)}) in '${group.name}'"
+                val notifBody = "$actualPayer added '$actualTitle' ($symbol${com.finance.splitup.data.LocaleFormats.fixed2(amount)}) in '${group.name}'"
                 com.finance.splitup.data.CloudSyncApprovals.sendGroupActivityNotification(updatedGroup, notifTitle, notifBody)
             } else {
                 _groupsFallback.update { current ->

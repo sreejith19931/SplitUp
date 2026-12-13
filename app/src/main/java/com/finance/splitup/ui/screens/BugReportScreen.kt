@@ -43,12 +43,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.finance.splitup.BuildConfig
+import com.finance.splitup.R
 import com.finance.splitup.data.AppLog
 import com.finance.splitup.data.BugReport
 import com.finance.splitup.data.UiMessage
@@ -80,7 +82,11 @@ fun BugReportScreen(
     }
     // A crash that closed the app leaves a file behind; it is the best log then.
     val crashText = remember { AppLog.readCrashFile(context) }
-    val logLabel = if (crashText != null) "crash file" else "last ${AppLog.MAX_LINES} lines"
+    val logLabel = if (crashText != null) {
+        stringResource(R.string.bug_report_log_label_crash)
+    } else {
+        stringResource(R.string.bug_report_log_label_tail, AppLog.MAX_LINES)
+    }
     val rawLog = remember(crashText) { crashText ?: AppLog.tailText() }
 
     val memberNames = remember(groups) {
@@ -131,10 +137,10 @@ fun BugReportScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Report a bug", style = SplitUpType.ScreenSubtitle) },
+                title = { Text(stringResource(R.string.bug_report_title), style = SplitUpType.ScreenSubtitle) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.bug_report_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -150,7 +156,7 @@ fun BugReportScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                "A good report says what you did, what you expected and what happened. The app adds the version, the device and the log for you.",
+                stringResource(R.string.bug_report_intro),
                 style = MaterialTheme.typography.bodyMedium
             )
 
@@ -160,7 +166,7 @@ fun BugReportScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
             ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Removed before sharing", style = SplitUpType.RowTitle)
+                    Text(stringResource(R.string.bug_report_removed_title), style = SplitUpType.RowTitle)
                     Text(redacted.summary, style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -168,7 +174,7 @@ fun BugReportScreen(
             OutlinedTextField(
                 value = whatHappened,
                 onValueChange = { whatHappened = it },
-                label = { Text("What happened") },
+                label = { Text(stringResource(R.string.bug_report_field_happened)) },
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 3,
                 shape = RoundedCornerShape(12.dp)
@@ -176,7 +182,7 @@ fun BugReportScreen(
             OutlinedTextField(
                 value = whatExpected,
                 onValueChange = { whatExpected = it },
-                label = { Text("What I expected") },
+                label = { Text(stringResource(R.string.bug_report_field_expected)) },
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 3,
                 shape = RoundedCornerShape(12.dp)
@@ -184,18 +190,25 @@ fun BugReportScreen(
             OutlinedTextField(
                 value = steps,
                 onValueChange = { steps = it },
-                label = { Text("Steps to reproduce") },
+                label = { Text(stringResource(R.string.bug_report_field_steps)) },
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 4,
                 shape = RoundedCornerShape(12.dp)
             )
 
-            ReportFact("App version", versionLine)
-            ReportFact("Device", deviceLine)
-            ReportFact("Log", if (crashText != null) "The crash file from the last close" else "The last ${AppLog.MAX_LINES} lines")
+            ReportFact(stringResource(R.string.bug_report_fact_version), versionLine)
+            ReportFact(stringResource(R.string.bug_report_fact_device), deviceLine)
+            ReportFact(
+                stringResource(R.string.bug_report_fact_log),
+                if (crashText != null) {
+                    stringResource(R.string.bug_report_log_crash)
+                } else {
+                    stringResource(R.string.bug_report_log_tail, AppLog.MAX_LINES)
+                }
+            )
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Preview — you can edit it", style = SplitUpType.RowTitle)
+                Text(stringResource(R.string.bug_report_preview_title), style = SplitUpType.RowTitle)
                 OutlinedTextField(
                     value = preview,
                     onValueChange = {
@@ -209,6 +222,12 @@ fun BugReportScreen(
                     shape = RoundedCornerShape(12.dp)
                 )
             }
+
+            // Read before the handlers: stringResource cannot run inside a click.
+            val shareSubject = stringResource(R.string.bug_report_share_subject, versionLine)
+            val shareChooser = stringResource(R.string.bug_report_share_chooser)
+            val shareFailedText = stringResource(R.string.bug_report_share_failed)
+            val noBrowserText = stringResource(R.string.bug_report_no_browser)
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button(
@@ -224,47 +243,47 @@ fun BugReportScreen(
                             )
                             val send = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, "SplitUp $versionLine bug report")
+                                putExtra(Intent.EXTRA_SUBJECT, shareSubject)
                                 putExtra(Intent.EXTRA_TEXT, preview)
                                 putExtra(Intent.EXTRA_STREAM, uri)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            val chooser = Intent.createChooser(send, "Share bug report")
+                            val chooser = Intent.createChooser(send, shareChooser)
                             chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             context.startActivity(chooser)
                         } catch (_: Exception) {
-                            UiMessage.show("Could not open the share sheet")
+                            UiMessage.show(shareFailedText)
                         }
                     },
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(Icons.Rounded.Share, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Share")
+                    Text(stringResource(R.string.bug_report_share))
                 }
                 OutlinedButton(
                     onClick = {
                         try {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BugReport.REPORT_PAGE)))
                         } catch (_: Exception) {
-                            UiMessage.show("No browser found")
+                            UiMessage.show(noBrowserText)
                         }
                     },
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Open the report page")
+                    Text(stringResource(R.string.bug_report_open_page))
                 }
             }
 
             Text(
-                "The app sends nothing. Share opens your phone's share sheet and you pick where the report goes. This works offline.",
+                stringResource(R.string.bug_report_note_nothing_sent),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                "Read the preview before you share. Do not add passwords, card or bank numbers, or other people's contact details.",
+                stringResource(R.string.bug_report_note_private),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

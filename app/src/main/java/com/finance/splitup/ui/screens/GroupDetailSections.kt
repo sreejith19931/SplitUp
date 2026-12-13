@@ -43,6 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.finance.splitup.R
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.google.zxing.BarcodeFormat
@@ -158,6 +160,7 @@ fun MemberSearchAndAddDialog(
     // the text "is a custom member or not registered on SplitUp". Registered
     // contacts take the in-app add path (isPending = false); custom names and
     // unknown emails keep the invite-link path.
+    val invitationSentFormat = stringResource(R.string.group_section_invitation_sent)
     fun addRegisteredOrInvite(name: String, email: String, isRegistered: Boolean) {
         // QA defect #16: a registered user must get a real invitation, not the
         // "not registered" WhatsApp dialog. The invitation is always pending: the
@@ -169,7 +172,7 @@ fun MemberSearchAndAddDialog(
         // pending, but it accepts inside the app and needs no link.
         onAddMember(name, email, true, !isRegistered)
         if (isRegistered) {
-            UiMessage.show("Invitation sent to $name")
+            UiMessage.show(String.format(invitationSentFormat, name))
         }
     }
 
@@ -208,7 +211,7 @@ fun MemberSearchAndAddDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text("Add Group Member", fontWeight = FontWeight.Bold) },
+        title = { Text(stringResource(R.string.group_section_add_member), fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier
@@ -219,12 +222,12 @@ fun MemberSearchAndAddDialog(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    label = { Text("Search by Name or Email...") },
+                    label = { Text(stringResource(R.string.group_section_search_hint)) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     trailingIcon = if (searchQuery.isNotEmpty()) {
                         {
                             IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Rounded.Clear, contentDescription = "Clear")
+                                Icon(Icons.Rounded.Clear, contentDescription = stringResource(R.string.group_section_clear))
                             }
                         }
                     } else null,
@@ -257,8 +260,8 @@ fun MemberSearchAndAddDialog(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("➕ Add '${searchQuery.trim()}'", style = SplitUpType.RowTitle, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                        Text("Tap to add as custom group member", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                                        Text(stringResource(R.string.group_section_add_custom, searchQuery.trim()), style = SplitUpType.RowTitle, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                        Text(stringResource(R.string.group_section_add_custom_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
                                     }
                                     Button(
                                         onClick = {
@@ -269,7 +272,7 @@ fun MemberSearchAndAddDialog(
                                         modifier = Modifier.height(36.dp),
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
-                                        Text("Add", style = SplitUpType.Caption)
+                                        Text(stringResource(R.string.group_section_add), style = SplitUpType.Caption)
                                     }
                                 }
                             }
@@ -277,7 +280,7 @@ fun MemberSearchAndAddDialog(
                     }
                     if (searchQuery.isBlank() && recentFiltered.isNotEmpty()) {
                         item {
-                            Text("Recent Friends ⏱️", style = SplitUpType.ItemTitle, color = MaterialTheme.colorScheme.primary)
+                            Text(stringResource(R.string.group_section_recent_friends), style = SplitUpType.ItemTitle, color = MaterialTheme.colorScheme.primary)
                         }
                         items(recentFiltered, key = { "recent_${it.email}" }) { contact ->
                             Surface(
@@ -298,7 +301,7 @@ fun MemberSearchAndAddDialog(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(contact.name, style = SplitUpType.RowTitle)
-                                        Text("${contact.email} • Recent Friend", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(stringResource(R.string.group_section_recent_friend_row, contact.email), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     Button(
                                         onClick = {
@@ -308,7 +311,7 @@ fun MemberSearchAndAddDialog(
                                         modifier = Modifier.height(36.dp),
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
-                                        Text("Invite", style = SplitUpType.Caption)
+                                        Text(stringResource(R.string.group_section_invite), style = SplitUpType.Caption)
                                     }
                                 }
                             }
@@ -324,10 +327,10 @@ fun MemberSearchAndAddDialog(
                                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Icon(Icons.Rounded.Contacts, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                                            Text("Optional Contacts Access", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                            Text(stringResource(R.string.group_section_contacts_optional), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                                         }
                                         Text(
-                                            "Grant access to contacts to quickly select friends from your device address book.",
+                                            stringResource(R.string.group_section_contacts_hint),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -343,7 +346,7 @@ fun MemberSearchAndAddDialog(
                                                 }
                                             }
                                         ) {
-                                            Text("Grant Contacts Access")
+                                            Text(stringResource(R.string.group_section_contacts_grant))
                                         }
                                     }
                                 }
@@ -351,7 +354,7 @@ fun MemberSearchAndAddDialog(
                         }
                         item {
                             Spacer(modifier = Modifier.height(4.dp))
-                            Text("Device Contacts 📱", style = SplitUpType.ItemTitle, color = MaterialTheme.colorScheme.primary)
+                            Text(stringResource(R.string.group_section_device_contacts), style = SplitUpType.ItemTitle, color = MaterialTheme.colorScheme.primary)
                         }
                     }
 
@@ -376,11 +379,11 @@ fun MemberSearchAndAddDialog(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("✨ Found on SplitUp: ${cloudSearchedContact!!.name}", style = SplitUpType.RowTitle)
+                                        Text(stringResource(R.string.group_section_found_on_splitup, cloudSearchedContact!!.name), style = SplitUpType.RowTitle)
                                         Text(cloudSearchedContact!!.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                     }
                                     if (isCloudUserSelfOrExisting) {
-                                        Text("Already in Group", style = SplitUpType.ChipLabel, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                        Text(stringResource(R.string.group_section_already_in_group), style = SplitUpType.ChipLabel, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                     } else {
                                         Button(
                                             onClick = {
@@ -390,7 +393,7 @@ fun MemberSearchAndAddDialog(
                                             modifier = Modifier.height(36.dp),
                                             shape = RoundedCornerShape(8.dp)
                                         ) {
-                                            Text("Invite", style = SplitUpType.Caption)
+                                            Text(stringResource(R.string.group_section_invite), style = SplitUpType.Caption)
                                         }
                                     }
                                 }
@@ -445,7 +448,7 @@ fun MemberSearchAndAddDialog(
                                                 color = com.finance.splitup.ui.theme.EmeraldSuccess.copy(alpha = 0.2f)
                                             ) {
                                                 Text(
-                                                    "Already in Group",
+                                                    stringResource(R.string.group_section_already_in_group),
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = com.finance.splitup.ui.theme.EmeraldSuccess,
@@ -458,7 +461,7 @@ fun MemberSearchAndAddDialog(
                                                 color = MaterialTheme.colorScheme.primary
                                             ) {
                                                 Text(
-                                                    "On SplitUp ⚡",
+                                                    stringResource(R.string.group_section_on_splitup),
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onPrimary,
@@ -467,7 +470,8 @@ fun MemberSearchAndAddDialog(
                                             }
                                         }
                                     }
-                                    val subText = if (contact.isSplitUpMember) "On SplitUp • Adds to the group" else "${contact.email} • Not on SplitUp (WhatsApp Invite)"
+                                    val subText = if (contact.isSplitUpMember) stringResource(R.string.group_section_sub_on_splitup)
+                                    else stringResource(R.string.group_section_sub_not_on_splitup, contact.email)
                                     Text(subText, style = MaterialTheme.typography.bodySmall, color = if (contact.isSplitUpMember && !isAlreadyMember) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 if (isAlreadyMember) {
@@ -476,7 +480,7 @@ fun MemberSearchAndAddDialog(
                                         color = com.finance.splitup.ui.theme.EmeraldSuccess.copy(alpha = 0.2f)
                                     ) {
                                         Text(
-                                            "Member",
+                                            stringResource(R.string.group_section_member),
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = com.finance.splitup.ui.theme.EmeraldSuccess,
@@ -494,7 +498,7 @@ fun MemberSearchAndAddDialog(
                                         modifier = Modifier.height(36.dp),
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
-                                        Text("Invite", style = SplitUpType.Caption)
+                                        Text(stringResource(R.string.group_section_invite), style = SplitUpType.Caption)
                                     }
                                 }
                             }
@@ -523,8 +527,8 @@ fun MemberSearchAndAddDialog(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Add '${searchQuery.trim()}'", style = SplitUpType.RowTitle, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                        Text(if (isCustomSelfOrExisting) "Already in group / Cannot add yourself" else "Custom Member • Generates WhatsApp Invite", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                                        Text(stringResource(R.string.group_section_add_custom, searchQuery.trim()), style = SplitUpType.RowTitle, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                        Text(if (isCustomSelfOrExisting) stringResource(R.string.group_section_cannot_add) else stringResource(R.string.group_section_custom_member), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
                                     }
                                     if (!isCustomSelfOrExisting) {
                                         Button(
@@ -535,7 +539,7 @@ fun MemberSearchAndAddDialog(
                                             modifier = Modifier.height(36.dp),
                                             shape = RoundedCornerShape(8.dp)
                                         ) {
-                                            Text("Add & Invite", style = SplitUpType.Caption)
+                                            Text(stringResource(R.string.group_section_add_and_invite), style = SplitUpType.Caption)
                                         }
                                     }
                                 }
@@ -548,7 +552,7 @@ fun MemberSearchAndAddDialog(
         confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.group_dialog_cancel))
             }
         }
     )
@@ -562,6 +566,8 @@ fun GroupQrCodeDialog(
     inviteUrl: String? = null
 ) {
     val context = LocalContext.current
+    val clipLabel = stringResource(R.string.group_section_clip_label)
+    val linkCopiedText = stringResource(R.string.group_section_link_copied)
     val inviteUrl = inviteUrl ?: "https://splitupfin.vercel.app/invite?groupId=${group.id}"
     val qrBitmap = remember(inviteUrl) {
         try {
@@ -588,7 +594,7 @@ fun GroupQrCodeDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text("Group Invite QR Code", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.group_section_qr_title), fontWeight = FontWeight.Bold)
             }
         },
         text = {
@@ -598,7 +604,7 @@ fun GroupQrCodeDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Scan with Google Lens or Camera to join '${group.name}' in SplitUp:",
+                    text = stringResource(R.string.group_section_qr_scan, group.name),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -611,12 +617,12 @@ fun GroupQrCodeDialog(
                     if (qrBitmap != null) {
                         androidx.compose.foundation.Image(
                             bitmap = qrBitmap.asImageBitmap(),
-                            contentDescription = "Group QR Code",
+                            contentDescription = stringResource(R.string.group_section_qr_content_desc),
                             modifier = Modifier.fillMaxSize()
                         )
                     } else {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("Failed to generate QR", style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.group_section_qr_failed), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
@@ -627,9 +633,9 @@ fun GroupQrCodeDialog(
                         .fillMaxWidth()
                         .clickable {
                             val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                            val clip = android.content.ClipData.newPlainText("Group Invite", inviteUrl)
+                            val clip = android.content.ClipData.newPlainText(clipLabel, inviteUrl)
                             clipboard.setPrimaryClip(clip)
-                            UiMessage.show("Invite link copied to clipboard!")
+                            UiMessage.show(linkCopiedText)
                         }
                 ) {
                     Column(
@@ -642,7 +648,7 @@ fun GroupQrCodeDialog(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "🔗 Tap to copy invite link",
+                            text = stringResource(R.string.group_section_tap_to_copy),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -652,7 +658,7 @@ fun GroupQrCodeDialog(
         },
         confirmButton = {
             Button(onClick = onDismiss) {
-                Text("Close")
+                Text(stringResource(R.string.group_dialog_close))
             }
         }
     )
@@ -671,12 +677,12 @@ fun ExportPdfPreviewDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text("PDF Statement Preview", style = SplitUpType.SectionTitle)
+                Text(stringResource(R.string.group_section_pdf_title), style = SplitUpType.SectionTitle)
             }
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Live Preview Summary for '${group.name}':", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.group_section_pdf_summary, group.name), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
@@ -684,16 +690,16 @@ fun ExportPdfPreviewDialog(
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Active Members:", fontWeight = FontWeight.Medium)
-                            Text("${group.allMembers.size} members", fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.group_section_pdf_active_members), fontWeight = FontWeight.Medium)
+                            Text(stringResource(R.string.group_section_pdf_members, group.allMembers.size), fontWeight = FontWeight.Bold)
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Pending Settlements:", fontWeight = FontWeight.Medium)
-                            Text("${settlements.size} transfers", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text(stringResource(R.string.group_section_pdf_pending), fontWeight = FontWeight.Medium)
+                            Text(stringResource(R.string.group_section_pdf_transfers, settlements.size), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
-                Text("This will generate a formatted, printable PDF statement containing all expense breakdowns, balances, and optimized debt settlements.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                Text(stringResource(R.string.group_section_pdf_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
             }
         },
         confirmButton = {
@@ -705,12 +711,12 @@ fun ExportPdfPreviewDialog(
             ) {
                 Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Generate & Share PDF")
+                Text(stringResource(R.string.group_section_pdf_generate))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.group_dialog_cancel))
             }
         }
     )
@@ -753,19 +759,27 @@ fun PendingApprovalCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // Read the text before the try: a composable call cannot sit in one.
+            val paymentFormat = stringResource(R.string.group_section_approval_payment)
+            val paymentShort = stringResource(R.string.group_section_approval_payment_short, req.requestedBy)
             val reqText = if (req.requestType == "SETTLEMENT_RECORD") {
                 try {
                     val exp = kotlinx.serialization.json.Json.decodeFromString(com.finance.splitup.data.GroupExpense.serializer(), req.payloadJson)
                     val sym = Currencies.getSymbol(exp.currency)
-                    val amtStr = String.format(Locale.US, "%.2f", exp.amount)
-                    "${req.requestedBy} sent payment of $sym$amtStr (Waiting for your approval)"
+                    val amtStr = com.finance.splitup.data.LocaleFormats.fixed2(exp.amount)
+                    String.format(paymentFormat, req.requestedBy, "$sym$amtStr")
                 } catch (_: Exception) {
-                    "${req.requestedBy} sent a settlement payment"
+                    paymentShort
                 }
             } else {
-                "${req.requestedBy} requested ${req.requestType.lowercase().replace("_", " ")}"
+                stringResource(
+                    R.string.group_section_approval_requested,
+                    req.requestedBy,
+                    req.requestType.lowercase().replace("_", " ")
+                )
             }
-            val reqBadge = if (req.requestType == "SETTLEMENT_RECORD") "SETTLEMENT" else req.requestType.replace("_", " ")
+            val reqBadge = if (req.requestType == "SETTLEMENT_RECORD") stringResource(R.string.group_section_badge_settlement)
+            else req.requestType.replace("_", " ")
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(reqText, style = SplitUpType.ItemTitle, color = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.weight(1f))
@@ -795,7 +809,13 @@ fun PendingApprovalCard(
                 ) {
                     Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(if (req.requestType == "SETTLEMENT_RECORD") "Confirm Receipt" else "Approve", style = SplitUpType.ChipLabel)
+                    Text(
+                        stringResource(
+                            if (req.requestType == "SETTLEMENT_RECORD") R.string.group_section_confirm_receipt
+                            else R.string.group_section_approve
+                        ),
+                        style = SplitUpType.ChipLabel
+                    )
                 }
                 OutlinedButton(
                     onClick = { viewModel.rejectGroupRequest(req) },
@@ -805,7 +825,7 @@ fun PendingApprovalCard(
                 ) {
                     Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Decline", style = SplitUpType.ChipLabel)
+                    Text(stringResource(R.string.group_section_decline), style = SplitUpType.ChipLabel)
                 }
             }
         }

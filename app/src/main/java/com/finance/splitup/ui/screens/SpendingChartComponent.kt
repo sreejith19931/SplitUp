@@ -30,11 +30,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.finance.splitup.R
 import com.finance.splitup.data.Currencies
 import com.finance.splitup.data.Expense
 import com.finance.splitup.data.ExpenseCategories
@@ -76,15 +78,18 @@ fun SpendingDonutChart(
 
     // Every slice is named: TalkBack used to hear only the total, so the
     // breakdown of the chart was invisible to it.
-    val chartDescription = remember(categoryAmounts, totalSpent, currencySymbol) {
-        val parts = spendingCategories.mapNotNull { category ->
+    val chartParts = remember(categoryAmounts, currencySymbol) {
+        spendingCategories.mapNotNull { category ->
             val amount = categoryAmounts[category] ?: 0.0
             if (amount <= 0.0) null
             else "$category ${currencySymbol}${com.finance.splitup.data.LocaleFormats.amount(amount)}"
-        }
-        "Spending donut chart. Total ${currencySymbol}${com.finance.splitup.data.LocaleFormats.amount(totalSpent)}. " +
-            parts.joinToString(". ")
+        }.joinToString(". ")
     }
+    val chartDescription = stringResource(
+        R.string.chart_description,
+        "$currencySymbol${com.finance.splitup.data.LocaleFormats.amount(totalSpent)}",
+        chartParts
+    )
 
     Box(
         modifier = modifier
@@ -130,7 +135,7 @@ fun SpendingDonutChart(
             modifier = Modifier.clickable { onCategorySelected?.invoke(null) }
         ) {
             Text(
-                text = selectedCategory ?: "Total Spent",
+                text = selectedCategory ?: stringResource(R.string.chart_total_spent),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -154,7 +159,7 @@ fun SpendingDonutChart(
                     modifier = Modifier.padding(top = 4.dp)
                 ) {
                     Text(
-                        text = "$percent% of total",
+                        text = stringResource(R.string.chart_percent_of_total, percent),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -172,13 +177,11 @@ fun SpendingVelocityInsightCard(expenses: List<Expense>, defaultCurrency: String
     val totalSpent = remember(spendingExpenses, defaultCurrency) {
         spendingExpenses.sumOf { Currencies.convert(it.amount, it.currency, defaultCurrency) }
     }
-    val insightText = remember(totalSpent) {
-        when {
-            totalSpent < 100.0 -> "Financial Health: Excellent! Very low spending velocity this month."
-            totalSpent < 300.0 -> "Financial Health: Good pacing. Spending matches historical averages."
-            totalSpent < 600.0 -> "Financial Health: Moderate velocity. Keep an eye on dining & shopping."
-            else -> "Financial Health: High spending velocity. Consider reviewing budget limits."
-        }
+    val insightText = when {
+        totalSpent < 100.0 -> stringResource(R.string.chart_insight_excellent)
+        totalSpent < 300.0 -> stringResource(R.string.chart_insight_good)
+        totalSpent < 600.0 -> stringResource(R.string.chart_insight_moderate)
+        else -> stringResource(R.string.chart_insight_high)
     }
 
     Surface(
@@ -256,7 +259,7 @@ fun SpendingChartLegend(
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "$currencySymbol${String.format(Locale.US, "%.0f", amount)}",
+                        text = "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed0(amount)}",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -330,9 +333,13 @@ fun BudgetAndCategoryAnalyticsCard(
                         }
                     }
                     Column {
-                        Text("Budget & Category Analytics", style = SplitUpType.CardTitle)
+                        Text(stringResource(R.string.chart_title), style = SplitUpType.CardTitle)
                         Text(
-                            text = "$currencySymbol${String.format(Locale.US, "%.2f", totalSpent)} spent of $currencySymbol${String.format(Locale.US, "%.2f", totalLimit)} limit",
+                            text = stringResource(
+                                R.string.chart_spent_of_limit,
+                                "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(totalSpent)}",
+                                "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(totalLimit)}"
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -342,7 +349,9 @@ fun BudgetAndCategoryAnalyticsCard(
                 IconButton(onClick = { isExpanded = !isExpanded }) {
                     Icon(
                         imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = if (isExpanded) "Collapse" else "Expand"
+                        contentDescription = stringResource(
+                            if (isExpanded) R.string.chart_collapse else R.string.chart_expand
+                        )
                     )
                 }
             }
@@ -470,12 +479,12 @@ fun BudgetAndCategoryAnalyticsCard(
                                                     shape = RoundedCornerShape(4.dp),
                                                     color = CrimsonDanger.copy(alpha = 0.15f)
                                                 ) {
-                                                    Text(text = "Exceeded", style = SplitUpType.MicroLabel, color = CrimsonDanger, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                                    Text(text = stringResource(R.string.chart_exceeded), style = SplitUpType.MicroLabel, color = CrimsonDanger, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                                                 }
                                             }
                                         }
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Text(text = "$currencySymbol${String.format(Locale.US, "%.2f", spent)} / $currencySymbol${String.format(Locale.US, "%.0f", limit)} ($percentOfTotal%)", style = SplitUpType.ChipLabel, color = if (rawProgress >= 1.0f) CrimsonDanger else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                        Text(text = stringResource(R.string.chart_spent_limit_percent, "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(spent)}", "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed0(limit)}", percentOfTotal), style = SplitUpType.ChipLabel, color = if (rawProgress >= 1.0f) CrimsonDanger else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                     }
 
                                     LinearProgressIndicator(
@@ -502,7 +511,7 @@ fun BudgetAndCategoryAnalyticsCard(
                                             HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
                                             if (categoryExpenses.isEmpty()) {
                                                 Text(
-                                                    text = "No expenses recorded in $category yet.",
+                                                    text = stringResource(R.string.chart_no_expenses_in_category, category),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     modifier = Modifier.padding(vertical = 4.dp)
@@ -524,13 +533,17 @@ fun BudgetAndCategoryAnalyticsCard(
                                                                 color = MaterialTheme.colorScheme.onSurface
                                                             )
                                                             Text(
-                                                                text = "${com.finance.splitup.data.DateUtils.formatDisplayDate(exp.date, exp.updatedAt)} • Paid by ${exp.paidBy}",
+                                                                text = stringResource(
+                                                                    R.string.chart_paid_by,
+                                                                    com.finance.splitup.data.DateUtils.formatDisplayDate(exp.date, exp.updatedAt),
+                                                                    exp.paidBy
+                                                                ),
                                                                 style = MaterialTheme.typography.bodySmall,
                                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                                 fontSize = 11.sp
                                                             )
                                                         }
-                                                        Text(text = "$currencySymbol${String.format(Locale.US, "%.2f", exp.amount)}", style = SplitUpType.BadgeLabel, color = MaterialTheme.colorScheme.primary)
+                                                        Text(text = "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(exp.amount)}", style = SplitUpType.BadgeLabel, color = MaterialTheme.colorScheme.primary)
                                                     }
                                                 }
                                             }

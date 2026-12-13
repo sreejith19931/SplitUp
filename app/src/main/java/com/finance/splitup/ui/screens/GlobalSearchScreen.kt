@@ -18,9 +18,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.finance.splitup.R
 import com.finance.splitup.data.Currencies
 import com.finance.splitup.ui.theme.*
 import com.finance.splitup.viewmodel.FinanceViewModel
@@ -54,6 +56,15 @@ fun GlobalSearchScreen(
         recentSearches = limited
         prefs.edit().putStringSet("recent_searched_queries", limited.toSet()).apply()
     }
+
+    // The filter values are keys the code compares; the chips show the device language.
+    val filterLabels = mapOf(
+        "All" to stringResource(R.string.search_filter_all),
+        "Personal" to stringResource(R.string.search_filter_personal),
+        "Groups" to stringResource(R.string.search_filter_groups),
+        "Group expenses" to stringResource(R.string.search_filter_group_expenses)
+    )
+    val youLabel = stringResource(R.string.search_you)
 
     val focusRequester = remember { FocusRequester() }
 
@@ -118,7 +129,7 @@ fun GlobalSearchScreen(
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
-                        placeholder = { Text("Search personal & group expenses...") },
+                        placeholder = { Text(stringResource(R.string.search_placeholder)) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(focusRequester),
@@ -131,7 +142,7 @@ fun GlobalSearchScreen(
                         trailingIcon = if (query.isNotBlank()) {
                             {
                                 IconButton(onClick = { query = "" }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Clear")
+                                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.search_clear))
                                 }
                             }
                         } else null
@@ -139,7 +150,7 @@ fun GlobalSearchScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.search_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -165,7 +176,7 @@ fun GlobalSearchScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(text = "Recent Searches", style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                                Text(text = stringResource(R.string.search_recent), style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
                                 TextButton(
                                     onClick = {
                                         recentSearches = emptyList()
@@ -173,7 +184,7 @@ fun GlobalSearchScreen(
                                     },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                                 ) {
-                                    Text("Clear", style = SplitUpType.Caption, maxLines = 1, softWrap = false)
+                                    Text(stringResource(R.string.search_clear_recent), style = SplitUpType.Caption, maxLines = 1, softWrap = false)
                                 }
                             }
                             LazyRow(
@@ -194,16 +205,22 @@ fun GlobalSearchScreen(
                         }
 
                         Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                            Text("Type something to search across all personal expenses, groups, and shared bills.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            Text(stringResource(R.string.search_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
 
                         // #47: the blank screen now offers example queries instead of a lone grey line.
-                        Text("Try searching for", style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.primary)
+                        Text(stringResource(R.string.search_try), style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.primary)
+                        // Read before LazyRow: its content scope is not composable.
+                        val exampleQueries = listOf(
+                            stringResource(R.string.search_example_dinner),
+                            stringResource(R.string.search_example_groceries),
+                            stringResource(R.string.search_example_trip)
+                        )
                         LazyRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(listOf("Dinner", "Groceries", "Trip")) { example ->
+                            items(exampleQueries) { example ->
                                 AssistChip(
                                     onClick = { query = example },
                                     label = { Text(example) },
@@ -225,7 +242,7 @@ fun GlobalSearchScreen(
                             FilterChip(
                                 selected = resultFilter == filter,
                                 onClick = { resultFilter = filter },
-                                label = { Text(filter) },
+                                label = { Text(filterLabels[filter] ?: filter) },
                                 shape = RoundedCornerShape(10.dp)
                             )
                         }
@@ -244,15 +261,15 @@ fun GlobalSearchScreen(
                     item {
                         com.finance.splitup.ui.components.EmptyStateComponent(
                             icon = Icons.Rounded.SearchOff,
-                            title = "No Results Found",
-                            description = "No expenses or groups match '$query'. Try searching with a different term."
+                            title = stringResource(R.string.search_no_results),
+                            description = stringResource(R.string.search_no_results_body, query)
                         )
                     }
                 }
 
                 if (showPersonal && matchedPersonalExpenses.isNotEmpty()) {
                     item {
-                        Text("Personal Expenses (${matchedPersonalExpenses.size})", style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.primary)
+                        Text(stringResource(R.string.search_personal_header, matchedPersonalExpenses.size), style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.primary)
                     }
                     items(matchedPersonalExpenses, key = { "per_${it.id}" }) { expense ->
                         Surface(
@@ -283,10 +300,20 @@ fun GlobalSearchScreen(
                                     }
                                     Column {
                                         Text(expense.title, style = SplitUpType.ItemTitleMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                        Text("Personal • ${expense.category} • ${com.finance.splitup.data.DateUtils.formatDisplayDate(expense.date, expense.updatedAt)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                        Text(
+                                            stringResource(
+                                                R.string.search_personal_row,
+                                                expense.category,
+                                                com.finance.splitup.data.DateUtils.formatDisplayDate(expense.date, expense.updatedAt)
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
-                                Text(text = "$currencySymbol${String.format(Locale.US, "%.2f", expense.amount)}", style = SplitUpType.ItemTitle, color = if (expense.amount < 0) CrimsonDanger else MaterialTheme.colorScheme.onSurface)
+                                Text(text = "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(expense.amount)}", style = SplitUpType.ItemTitle, color = if (expense.amount < 0) CrimsonDanger else MaterialTheme.colorScheme.onSurface)
                             }
                         }
                     }
@@ -294,7 +321,7 @@ fun GlobalSearchScreen(
 
                 if (showGroups && matchedGroups.isNotEmpty()) {
                     item {
-                        Text("Groups (${matchedGroups.size})", style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.primary)
+                        Text(stringResource(R.string.search_groups_header, matchedGroups.size), style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.primary)
                     }
                     items(matchedGroups, key = { "grp_${it.id}" }) { group ->
                         Surface(
@@ -324,7 +351,13 @@ fun GlobalSearchScreen(
                                     }
                                     Column {
                                         Text(group.name, style = SplitUpType.ItemTitleMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                        Text("Group • Type: ${group.type} • ${group.members.size} members", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                        Text(
+                                            stringResource(R.string.search_group_row, group.type, group.members.size),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
                                 Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline)
@@ -335,7 +368,7 @@ fun GlobalSearchScreen(
 
                 if (showShared && matchedGroupExpenses.isNotEmpty()) {
                     item {
-                        Text("Group expenses (${matchedGroupExpenses.size})", style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.primary)
+                        Text(stringResource(R.string.search_group_expenses_header, matchedGroupExpenses.size), style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.primary)
                     }
                     items(matchedGroupExpenses, key = { "gexp_${it.second.id}" }) { (group, ge) ->
                         Surface(
@@ -372,9 +405,12 @@ fun GlobalSearchScreen(
                                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            "${group.name} • Paid by " +
-                                                    (if (isSelfDisplayName(ge.paidBy, viewModel.currentUserName, viewModel.currentUserEmail)) "You" else ge.paidBy) +
-                                                    " • ${com.finance.splitup.data.DateUtils.formatDisplayDate(ge.date)}",
+                                            stringResource(
+                                                R.string.search_group_expense_row,
+                                                group.name,
+                                                if (isSelfDisplayName(ge.paidBy, viewModel.currentUserName, viewModel.currentUserEmail)) youLabel else ge.paidBy,
+                                                com.finance.splitup.data.DateUtils.formatDisplayDate(ge.date)
+                                            ),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 2,
@@ -384,7 +420,7 @@ fun GlobalSearchScreen(
                                 }
                                 val gSym = Currencies.getSymbol(ge.currency)
                                 Text(
-                                    text = "$gSym${String.format(Locale.US, "%.2f", ge.amount)}",
+                                    text = "$gSym${com.finance.splitup.data.LocaleFormats.fixed2(ge.amount)}",
                                     style = SplitUpType.ItemTitle,
                                     color = if (ge.amount < 0) CrimsonDanger else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.align(Alignment.Top),

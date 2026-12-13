@@ -566,8 +566,8 @@ fun GroupDetailContent(
                             ) {
                                 Text(
                                     text = when {
-                                        userBal > 0.01 -> stringResource(com.finance.splitup.R.string.group_overall_owed, "$currencySymbol${String.format(Locale.US, "%.2f", userBal)}")
-                                        userBal < -0.01 -> stringResource(com.finance.splitup.R.string.group_overall_owe, "$currencySymbol${String.format(Locale.US, "%.2f", -userBal)}")
+                                        userBal > 0.01 -> stringResource(com.finance.splitup.R.string.group_overall_owed, "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(userBal)}")
+                                        userBal < -0.01 -> stringResource(com.finance.splitup.R.string.group_overall_owe, "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(-userBal)}")
                                         else -> stringResource(com.finance.splitup.R.string.group_all_square)
                                     },
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -646,8 +646,8 @@ fun GroupDetailContent(
                                     }
                                 ) {
                                     Text(text = when {
-                                            bal > 0.01 -> "+$currencySymbol${String.format(Locale.US, "%.2f", bal)}"
-                                            bal < -0.01 -> "-$currencySymbol${String.format(Locale.US, "%.2f", -bal)}"
+                                            bal > 0.01 -> "+$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(bal)}"
+                                            bal < -0.01 -> "-$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(-bal)}"
                                             else -> "${currencySymbol}0.00"
                                         }, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = SplitUpType.ChipLabel, color = when {
                                             bal > 0.01 -> EmeraldSuccess
@@ -916,7 +916,7 @@ fun GroupDetailContent(
                                                 shape = RoundedCornerShape(8.dp),
                                                 color = if (isMyDebt) CrimsonDanger.copy(alpha = 0.12f) else if (isOwedToMe) EmeraldSuccess.copy(alpha = 0.12f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                                             ) {
-                                                Text(text = "$currencySymbol${String.format(Locale.US, "%.2f", settlement.amount)}", modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = SplitUpType.ChipLabel, color = if (isMyDebt) CrimsonDanger else if (isOwedToMe) EmeraldSuccess else MaterialTheme.colorScheme.primary)
+                                                Text(text = "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(settlement.amount)}", modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = SplitUpType.ChipLabel, color = if (isMyDebt) CrimsonDanger else if (isOwedToMe) EmeraldSuccess else MaterialTheme.colorScheme.primary)
                                             }
                                         }
                                         MemberAvatar(name = settlement.to, size = 38.dp)
@@ -1208,7 +1208,7 @@ fun GroupDetailContent(
                                             }
                                         }
                                         Column(horizontalAlignment = Alignment.End) {
-                                            Text(text = "$currencySym${String.format(Locale.US, "%.2f", expense.amount)}", style = SplitUpType.CardTitle, color = when {
+                                            Text(text = "$currencySym${com.finance.splitup.data.LocaleFormats.fixed2(expense.amount)}", style = SplitUpType.CardTitle, color = when {
                                                     expense.category == ExpenseCategories.INCOME -> EmeraldSuccess
                                                     isSettlement -> MaterialTheme.colorScheme.primary
                                                     else -> CrimsonDanger
@@ -1219,8 +1219,8 @@ fun GroupDetailContent(
                                                     color = if (isPayer) EmeraldSuccess.copy(alpha = 0.12f) else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
                                                 ) {
                                                     Text(
-                                                        text = if (isPayer) stringResource(com.finance.splitup.R.string.group_you_paid, "$currencySym${String.format(Locale.US, "%.2f", expense.amount)}")
-                                                        else stringResource(com.finance.splitup.R.string.group_your_share, "$currencySym${String.format(Locale.US, "%.2f", myShare)}"),
+                                                        text = if (isPayer) stringResource(com.finance.splitup.R.string.group_you_paid, "$currencySym${com.finance.splitup.data.LocaleFormats.fixed2(expense.amount)}")
+                                                        else stringResource(com.finance.splitup.R.string.group_your_share, "$currencySym${com.finance.splitup.data.LocaleFormats.fixed2(myShare)}"),
                                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                                         fontWeight = FontWeight.Bold,
                                                         fontSize = 11.sp,
@@ -1311,7 +1311,7 @@ fun GroupDetailContent(
                                                         }
                                                     }
                                                     Text(
-                                                        text = "$currencySym${String.format(Locale.US, "%.2f", share)}",
+                                                        text = "$currencySym${com.finance.splitup.data.LocaleFormats.fixed2(share)}",
                                                         style = MaterialTheme.typography.bodyMedium,
                                                         fontWeight = FontWeight.SemiBold
                                                     )
@@ -1538,7 +1538,7 @@ fun GroupDetailContent(
                 Text(
                     stringResource(
                         com.finance.splitup.R.string.group_portal_body,
-                        "${Currencies.getSymbol(pendingPortal.currency)}${String.format(java.util.Locale.US, "%.2f", pendingPortal.amount)}",
+                        "${Currencies.getSymbol(pendingPortal.currency)}${com.finance.splitup.data.LocaleFormats.fixed2(pendingPortal.amount)}",
                         if (isSelfDisplayName(pendingPortal.payer, selfName, selfEmail)) stringResource(com.finance.splitup.R.string.group_you) else pendingPortal.payer,
                         if (isSelfDisplayName(pendingPortal.payee, selfName, selfEmail)) stringResource(com.finance.splitup.R.string.group_you) else pendingPortal.payee,
                         pendingPortal.groupName,

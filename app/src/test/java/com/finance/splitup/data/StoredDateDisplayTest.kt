@@ -31,7 +31,7 @@ class StoredDateDisplayTest {
     fun aStoredFixedDateIsShownInTheDeviceForm() {
         Locale.setDefault(Locale.GERMANY)
         assertEquals(
-            "13. Dez. 2026",
+            "13.12.2026",
             DateUtils.formatDisplayDate("Dec 13, 2026", todayOverride = LocalDate.of(2026, 1, 1))
         )
         Locale.setDefault(Locale.US)
@@ -53,7 +53,7 @@ class StoredDateDisplayTest {
         val noon = java.time.ZonedDateTime.of(2026, 12, 13, 12, 0, 0, 0, java.time.ZoneId.systemDefault())
             .toInstant().toEpochMilli()
         Locale.setDefault(Locale.GERMANY)
-        assertEquals("13. Dez. 2026", FxRate.displayLabel(noon))
+        assertEquals("13.12.2026", FxRate.displayLabel(noon))
         Locale.setDefault(Locale.US)
         assertEquals("Dec 13, 2026", FxRate.displayLabel(noon))
         // A report keeps the one fixed form.

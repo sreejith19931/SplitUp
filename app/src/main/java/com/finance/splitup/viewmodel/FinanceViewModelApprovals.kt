@@ -321,7 +321,7 @@ fun FinanceViewModel.approveGroupRequest(request: com.finance.splitup.data.db.Gr
                             }
                         }
                         val symbol = Currencies.getSymbol(settlementExpense.currency)
-                        val amtFormatted = String.format(java.util.Locale.US, "%.2f", settlementExpense.amount)
+                        val amtFormatted = com.finance.splitup.data.LocaleFormats.fixed2(settlementExpense.amount)
                         logActivity(group.id, request.ownerName, "EXPENSE_ADDED", "Approved settlement of $symbol$amtFormatted from ${request.requestedBy}", referenceId = settlementExpense.id)
                     }
                 } catch (e: Exception) {
@@ -655,7 +655,7 @@ fun FinanceViewModel.sendSampleApprovalRequest(groupId: String? = null, requestT
         com.finance.splitup.data.CloudSyncApprovals.syncApprovalRequestToCloud(req)
         postSystemNotification(
             "Approval Needed • ${targetGroup.name}",
-            "Alice requested to edit expense '${sampleExpense.title}' to €${String.format(java.util.Locale.US, "%.2f", editedExpense.amount)}",
+            "Alice requested to edit expense '${sampleExpense.title}' to €${com.finance.splitup.data.LocaleFormats.fixed2(editedExpense.amount)}",
             CHANNEL_GROUP_ACTIVITY,
             groupId = targetGroup.id,
             requestId = req.id

@@ -18,12 +18,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import com.finance.splitup.R
 import com.finance.splitup.data.CloudSyncManager
 import com.finance.splitup.data.CsvExportImporter
 import com.finance.splitup.data.PdfGenerator
@@ -56,6 +58,30 @@ fun DataManagementScreen(
     val isGuest = currentUser == null || authState is com.finance.splitup.viewmodel.AuthState.LocalDemo
     val firebaseEmail = currentUser?.email
     val userEmail = if (firebaseEmail.isNullOrBlank()) "user@splitupfin.vercel.app" else firebaseEmail
+
+    // Text read at composition, so a click handler or a local function can use
+    // it and still follow a language change on the next recomposition.
+    val shareBackupTitle = stringResource(R.string.data_share_backup_title)
+    val backupExportFailed = stringResource(R.string.data_backup_export_failed)
+    val restoreFailed = stringResource(R.string.data_restore_failed)
+    val syncFailed = stringResource(R.string.data_sync_failed)
+    val syncOk = stringResource(R.string.data_sync_ok)
+    val syncPartial = stringResource(R.string.data_sync_partial)
+    val syncCompleted = stringResource(R.string.data_sync_completed)
+    val backupEmpty = stringResource(R.string.data_backup_empty)
+    val pdfNotifTitle = stringResource(R.string.data_pdf_notification_title)
+    val pdfNotifBody = stringResource(R.string.data_pdf_notification_body)
+    val pdfFailed = stringResource(R.string.data_pdf_failed)
+    val pdfFailedDetail = stringResource(R.string.data_pdf_failed_detail)
+    val csvExported = stringResource(R.string.data_csv_exported)
+    val csvExportFailed = stringResource(R.string.data_csv_export_failed)
+    val csvUnreadable = stringResource(R.string.data_csv_unreadable)
+    val csvNoRows = stringResource(R.string.data_csv_no_rows)
+    val csvInvestments = stringResource(R.string.data_csv_imported_investments)
+    val csvExpenses = stringResource(R.string.data_csv_imported_expenses)
+    val csvImportFailed = stringResource(R.string.data_csv_import_failed)
+    val allCleared = stringResource(R.string.data_all_cleared)
+    val accountDeleted = stringResource(R.string.data_account_deleted)
 
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
     var showClearDataDialog by remember { mutableStateOf(false) }
@@ -111,9 +137,9 @@ fun DataManagementScreen(
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(intent, "Share Database Backup"))
+            context.startActivity(Intent.createChooser(intent, shareBackupTitle))
         } catch (e: Exception) {
-            UiMessage.show("Backup export failed: ${e.localizedMessage}")
+            UiMessage.show(String.format(backupExportFailed, e.localizedMessage ?: ""))
         }
     }
 
@@ -138,14 +164,14 @@ fun DataManagementScreen(
                             // from the tap. A broken or partial file now says so.
                             viewModel.importBackupJson(jsonStr) { ok, message ->
                                 isRestoringJson = false
-                                UiMessage.show(if (ok) "$message ✅" else message)
+                                UiMessage.show(message)
                             }
                         }
                     } else {
-                        UiMessage.show("That backup file is empty.")
+                        UiMessage.show(backupEmpty)
                     }
                 } catch (e: Exception) {
-                    UiMessage.show("Restore failed: ${e.localizedMessage}")
+                    UiMessage.show(String.format(restoreFailed, e.localizedMessage ?: ""))
                 } finally {
                     isRestoringJson = false
                 }
@@ -156,10 +182,13 @@ fun DataManagementScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Data & Backups", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.data_title), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.data_back)
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -196,7 +225,7 @@ fun DataManagementScreen(
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Rounded.CloudSync, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Text(text = "Cloud Sync Status", style = SplitUpType.RowTitle, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Text(text = stringResource(R.string.data_sync_status), style = SplitUpType.RowTitle, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                         if (!isGuest) {
                         OutlinedButton(
@@ -212,12 +241,9 @@ fun DataManagementScreen(
                                         // "synced" and the sign-out warning said otherwise.
                                         hasUnsyncedChanges = viewModel.hasUnsyncedChanges()
                                         pushFailureCount = com.finance.splitup.data.PushFailures.count(context)
-                                        UiMessage.show(
-                                            if (hasUnsyncedChanges) "Sync finished, but unsynced changes remain"
-                                            else "Cloud sync completed successfully!"
-                                        )
+                                        UiMessage.show(if (hasUnsyncedChanges) syncPartial else syncOk)
                                     } catch (e: Exception) {
-                                        UiMessage.show("Sync failed: ${e.localizedMessage}")
+                                        UiMessage.show(String.format(syncFailed, e.localizedMessage ?: ""))
                                     } finally {
                                         isSyncingNow = false
                                     }
@@ -230,20 +256,20 @@ fun DataManagementScreen(
                             if (isSyncingNow) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Syncing", style = SplitUpType.Caption, maxLines = 1)
+                                Text(stringResource(R.string.data_syncing), style = SplitUpType.Caption, maxLines = 1)
                             } else {
                                 Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Sync Now", style = SplitUpType.Caption, maxLines = 1)
+                                Text(stringResource(R.string.data_sync_now), style = SplitUpType.Caption, maxLines = 1)
                             }
                         }
                         }
                     }
                     Text(
                         text = when {
-                            isGuest -> "Saved on this phone. Sign in to sync."
-                            hasUnsyncedChanges -> "⚠️ Unsynced changes pending"
-                            else -> "✨ All changes synced to cloud"
+                            isGuest -> stringResource(R.string.data_saved_local)
+                            hasUnsyncedChanges -> stringResource(R.string.data_unsynced)
+                            else -> stringResource(R.string.data_all_synced)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = when {
@@ -257,7 +283,7 @@ fun DataManagementScreen(
                     // it, because the row is still queued.
                     if (!isGuest && pushFailureCount > 0) {
                         Text(
-                            text = "$pushFailureCount record(s) not yet uploaded. Tap Sync Now to retry.",
+                            text = stringResource(R.string.data_push_failures, pushFailureCount),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                             fontSize = 12.sp
@@ -275,9 +301,15 @@ fun DataManagementScreen(
                     if (!isGuest) {
                     Text(
                         text = when {
-                            lastSync <= 0L -> "Never synced on this phone"
-                            isStale -> formatLastSyncStale(lastSync)
-                            else -> formatLastSync(lastSync)
+                            lastSync <= 0L -> stringResource(R.string.data_never_synced)
+                            isStale -> stringResource(
+                                R.string.data_last_sync_stale,
+                                formatLastSyncTime(lastSync)
+                            )
+                            else -> stringResource(
+                                R.string.data_last_sync,
+                                formatLastSyncTime(lastSync)
+                            )
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (isStale) MaterialTheme.colorScheme.error
@@ -302,8 +334,8 @@ fun DataManagementScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(Icons.Rounded.Download, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Column {
-                            Text("Data Reports & Backup", style = SplitUpType.CardTitle)
-                            Text("Export PDF, CSV, or JSON database backups", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.data_reports_title), style = SplitUpType.CardTitle)
+                            Text(stringResource(R.string.data_reports_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
 
@@ -316,8 +348,8 @@ fun DataManagementScreen(
                                 val pdfFile = PdfGenerator.generateFullAppSummaryPdf(context, expenses, groups)
                                 if (pdfFile != null) {
                                     viewModel.postSystemNotification(
-                                        "App Summary PDF Exported 📄",
-                                        "Your full summary report is ready.",
+                                        pdfNotifTitle,
+                                        pdfNotifBody,
                                         FinanceViewModel.CHANNEL_EXPORTS_INSIGHTS
                                     )
                                     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", pdfFile)
@@ -327,10 +359,10 @@ fun DataManagementScreen(
                                     }
                                     context.startActivity(intent)
                                 } else {
-                                    UiMessage.show("Failed to generate PDF report")
+                                    UiMessage.show(pdfFailed)
                                 }
                             } catch (e: Exception) {
-                                UiMessage.show("PDF export failed: ${e.localizedMessage}")
+                                UiMessage.show(String.format(pdfFailedDetail, e.localizedMessage ?: ""))
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -338,7 +370,7 @@ fun DataManagementScreen(
                     ) {
                         Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Export PDF Summary Report")
+                        Text(stringResource(R.string.data_export_pdf))
                     }
 
                     // CSV Export Button
@@ -352,9 +384,9 @@ fun DataManagementScreen(
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
                                 context.startActivity(intent)
-                                UiMessage.show("CSV exported successfully!")
+                                UiMessage.show(csvExported)
                             } catch (e: Exception) {
-                                UiMessage.show("CSV Export failed: ${e.localizedMessage}")
+                                UiMessage.show(String.format(csvExportFailed, e.localizedMessage ?: ""))
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -362,7 +394,7 @@ fun DataManagementScreen(
                     ) {
                         Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Export CSV Transactions")
+                        Text(stringResource(R.string.data_export_csv))
                     }
 
                     // CSV Import Button — mirrors the personal-expenses export:
@@ -374,27 +406,27 @@ fun DataManagementScreen(
                             try {
                                 val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                                 if (text.isNullOrBlank()) {
-                                    UiMessage.show("Could not read the selected file")
+                                    UiMessage.show(csvUnreadable)
                                 } else {
                                     // Gap #20: an investments export round-trips too.
                                     val parsedInvestments = CsvExportImporter.parseInvestmentsFromCsv(text)
                                     if (parsedInvestments.isNotEmpty()) {
                                         viewModel.importInvestmentsFromCsv(parsedInvestments) { imported ->
-                                            UiMessage.show("Imported $imported investment(s) from CSV ✅")
+                                            UiMessage.show(String.format(csvInvestments, imported))
                                         }
                                     } else {
                                         val parsed = CsvExportImporter.parseExpensesFromCsv(text)
                                         if (parsed.isEmpty()) {
-                                            UiMessage.show("No expense or investment rows found in that file")
+                                            UiMessage.show(csvNoRows)
                                         } else {
                                             viewModel.importExpensesFromCsv(parsed) { imported ->
-                                                UiMessage.show("Imported $imported expense(s) from CSV ✅")
+                                                UiMessage.show(String.format(csvExpenses, imported))
                                             }
                                         }
                                     }
                                 }
                             } catch (e: Exception) {
-                                UiMessage.show("CSV import failed: ${e.localizedMessage}")
+                                UiMessage.show(String.format(csvImportFailed, e.localizedMessage ?: ""))
                             }
                         }
                     }
@@ -405,14 +437,14 @@ fun DataManagementScreen(
                     ) {
                         Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Import CSV Transactions")
+                        Text(stringResource(R.string.data_import_csv))
                     }
 
                     // Gap #37: a restore takes a moment; show that it runs.
                     if (isRestoringJson) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         Text(
-                            "Restoring backup…",
+                            stringResource(R.string.data_restoring),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -432,9 +464,9 @@ fun DataManagementScreen(
                         Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
-                            Text("Backup file", style = SplitUpType.BodySmallAlt)
+                            Text(stringResource(R.string.data_backup_title), style = SplitUpType.BodySmallAlt)
                             Text(
-                                "Save all data to one file",
+                                stringResource(R.string.data_backup_sub),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -449,9 +481,9 @@ fun DataManagementScreen(
                         Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
-                            Text("Restore from file", style = SplitUpType.BodySmallAlt)
+                            Text(stringResource(R.string.data_restore_title), style = SplitUpType.BodySmallAlt)
                             Text(
-                                "Load data from a backup file",
+                                stringResource(R.string.data_restore_sub),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -476,8 +508,8 @@ fun DataManagementScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(Icons.Rounded.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                         Column {
-                            Text("Danger Zone", style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.error)
-                            Text("Permanently erase records or reset app data", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.data_danger_title), style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.error)
+                            Text(stringResource(R.string.data_danger_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
 
@@ -496,7 +528,7 @@ fun DataManagementScreen(
                     ) {
                         Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Clear All App Data", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.data_clear_all), fontWeight = FontWeight.Bold)
                     }
 
                     Button(
@@ -543,7 +575,7 @@ fun DataManagementScreen(
                     ) {
                         Icon(Icons.Rounded.PersonRemove, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Delete Account", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.data_delete_account), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -554,19 +586,19 @@ fun DataManagementScreen(
     if (showClearDataDialog) {
         AlertDialog(
             onDismissRequest = { showClearDataDialog = false },
-            title = { Text("Clear All Data?", fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.data_clear_title), fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("This will permanently delete all your personal expenses, groups, and settlements. This action cannot be undone.")
+                    Text(stringResource(R.string.data_clear_body))
                     Text(
-                        "Tip: use Backup file first if you want a copy.",
+                        stringResource(R.string.data_clear_tip),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (isCheckingUnsynced) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     } else if (hasUnsyncedChanges) {
-                        Text("⚠️ Warning: You have unsynced offline changes. Clearing data will permanently discard these changes.", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.data_clear_unsynced), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
                     }
                 }
             },
@@ -579,24 +611,24 @@ fun DataManagementScreen(
                                     val database = com.finance.splitup.data.db.AppDatabase.getDatabase(context)
                                     val repository = com.finance.splitup.data.repository.OfflineFirstFinanceRepository(database.financeDao())
                                     CloudSyncManager.performCloudSync(repository, context)
-                                    UiMessage.show("Sync completed successfully!")
+                                    UiMessage.show(syncCompleted)
                                 } catch (e: Exception) {
-                                    UiMessage.show("Sync failed: ${e.localizedMessage}")
+                                    UiMessage.show(String.format(syncFailed, e.localizedMessage ?: ""))
                                 }
                             }
                             viewModel.clearAllData()
-                            UiMessage.show("All app data cleared.")
+                            UiMessage.show(allCleared)
                             showClearDataDialog = false
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)
                 ) {
-                    Text("Delete all data", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.data_delete_all), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showClearDataDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.data_cancel))
                 }
             }
         )
@@ -605,16 +637,16 @@ fun DataManagementScreen(
     if (showUnsettledDebtBlockDialog) {
         AlertDialog(
             onDismissRequest = { showUnsettledDebtBlockDialog = false },
-            title = { Text("Account Deletion Blocked", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error) },
+            title = { Text(stringResource(R.string.data_debt_title), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("⚠️ You cannot delete your account because you owe money in the following group(s):", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                    Text("• ${debtGroupNames.joinToString("\n• ")}")
+                    Text(stringResource(R.string.data_debt_body), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.data_bullet_list, debtGroupNames.joinToString("\n• ")))
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text("Please settle your balances with other members in these groups before attempting to delete your account.")
+                    Text(stringResource(R.string.data_debt_hint))
                 }
             },
             confirmButton = {
@@ -622,7 +654,7 @@ fun DataManagementScreen(
                     onClick = { showUnsettledDebtBlockDialog = false },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) {
-                    Text("Understood", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.data_understood), fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -631,16 +663,16 @@ fun DataManagementScreen(
     if (showUnsettledWarningDialog) {
         AlertDialog(
             onDismissRequest = { showUnsettledWarningDialog = false },
-            title = { Text("Unsettled Groups Exist", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error) },
+            title = { Text(stringResource(R.string.data_unsettled_title), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("⚠️ You have active unsettled balances in the following groups:", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                    Text("• ${unsettledGroupNames.joinToString("\n• ")}")
+                    Text(stringResource(R.string.data_unsettled_body), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.data_bullet_list, unsettledGroupNames.joinToString("\n• ")))
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text("Deleting your account will leave these debts unsettled with other members. Do you still want to proceed?")
+                    Text(stringResource(R.string.data_unsettled_hint))
                 }
             },
             confirmButton = {
@@ -651,12 +683,12 @@ fun DataManagementScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)
                 ) {
-                    Text("Proceed to Delete", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.data_proceed_delete), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showUnsettledWarningDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.data_cancel))
                 }
             }
         )
@@ -665,25 +697,25 @@ fun DataManagementScreen(
     if (showDeleteAccountDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteAccountDialog = false },
-            title = { Text("Delete Account Permanently?", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error) },
+            title = { Text(stringResource(R.string.data_delete_title), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("⚠️ WARNING: This action cannot be undone!", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                    Text("Deleting your account ($userEmail) will permanently remove:")
-                    Text("• All cloud backups and synced expenses")
-                    Text("• All groups, budgets, incomes, and recurring expenses")
-                    Text("• Your profile and authentication credentials")
+                    Text(stringResource(R.string.data_delete_warning), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.data_delete_body, userEmail))
+                    Text(stringResource(R.string.data_delete_cloud))
+                    Text(stringResource(R.string.data_delete_groups))
+                    Text(stringResource(R.string.data_delete_profile))
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text("All data will be completely wiped from the cloud and device.")
+                    Text(stringResource(R.string.data_delete_wipe))
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text("Type your account password to confirm it is you. Nothing is deleted before the password is correct.")
+                    Text(stringResource(R.string.data_delete_password_hint))
                     OutlinedTextField(
                         value = deleteAccountPassword,
                         onValueChange = { deleteAccountPassword = it },
-                        label = { Text("Account password") },
+                        label = { Text(stringResource(R.string.data_account_password)) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -709,7 +741,7 @@ fun DataManagementScreen(
                                     scope.launch {
                                         viewModel.clearAllData()
                                     }
-                                    UiMessage.showLong("Account and all data deleted successfully.")
+                                    UiMessage.showLong(accountDeleted)
                                     showDeleteAccountDialog = false
                                 },
                                 onError = { errorMsg ->
@@ -720,12 +752,12 @@ fun DataManagementScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) {
-                    Text("Delete Everything", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.data_delete_everything), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteAccountDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.data_cancel))
                 }
             }
         )
@@ -734,17 +766,17 @@ fun DataManagementScreen(
     if (showBackupPasswordDialog) {
         AlertDialog(
             onDismissRequest = { showBackupPasswordDialog = false },
-            title = { Text("Protect the backup file", fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.data_backup_protect_title), fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "A backup file without a password holds your names, email addresses and every amount in plain text. Anyone who gets the file can read all of it."
+                        stringResource(R.string.data_backup_plain)
                     )
-                    Text("A password of at least ${com.finance.splitup.data.BackupCrypto.MIN_PASSWORD_LENGTH} characters locks the file. Keep it safe: a locked backup cannot be opened without it.")
+                    Text(stringResource(R.string.data_backup_min_length, com.finance.splitup.data.BackupCrypto.MIN_PASSWORD_LENGTH))
                     OutlinedTextField(
                         value = backupPassword,
                         onValueChange = { backupPassword = it },
-                        label = { Text("Password") },
+                        label = { Text(stringResource(R.string.data_password)) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -753,7 +785,7 @@ fun DataManagementScreen(
                     OutlinedTextField(
                         value = backupPasswordConfirm,
                         onValueChange = { backupPasswordConfirm = it },
-                        label = { Text("Repeat password") },
+                        label = { Text(stringResource(R.string.data_repeat_password)) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -770,7 +802,7 @@ fun DataManagementScreen(
                     enabled = backupPassword.length >= com.finance.splitup.data.BackupCrypto.MIN_PASSWORD_LENGTH &&
                         backupPassword == backupPasswordConfirm
                 ) {
-                    Text("Export locked", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.data_export_locked), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -780,7 +812,7 @@ fun DataManagementScreen(
                         shareBackup(null)
                     }
                 ) {
-                    Text("Export without password")
+                    Text(stringResource(R.string.data_export_plain))
                 }
             }
         )
@@ -792,14 +824,14 @@ fun DataManagementScreen(
                 showRestorePasswordDialog = false
                 protectedBackupText = null
             },
-            title = { Text("Password needed", fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.data_password_needed), fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("This backup file is locked. Enter the password that was used to make it.")
+                    Text(stringResource(R.string.data_restore_locked))
                     OutlinedTextField(
                         value = restorePassword,
                         onValueChange = { restorePassword = it },
-                        label = { Text("Password") },
+                        label = { Text(stringResource(R.string.data_password)) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -815,14 +847,14 @@ fun DataManagementScreen(
                         isRestoringJson = true
                         viewModel.importBackupJson(text, restorePassword) { ok, message ->
                             isRestoringJson = false
-                            UiMessage.show(if (ok) "$message ✅" else message)
+                            UiMessage.show(message)
                         }
                         protectedBackupText = null
                         restorePassword = ""
                     },
                     enabled = restorePassword.isNotEmpty()
                 ) {
-                    Text("Restore", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.data_restore), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -833,7 +865,7 @@ fun DataManagementScreen(
                         restorePassword = ""
                     }
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.data_cancel))
                 }
             }
         )
@@ -853,19 +885,20 @@ fun DataManagementScreen(
                 modifier = Modifier.size(240.dp)
             ) {
                 com.finance.splitup.ui.components.SplitUpLoadingAnimation(
-                    message = "Restoring Database..."
+                    message = stringResource(R.string.data_restoring_db)
                 )
             }
         }
     }
 }
 
-// Non-composable formatters: reading Locale.getDefault() inside a composable
-// body is a lint error (NonObservableLocale); the read must live outside
-// recomposition, so the formatting happens in plain functions.
-private fun formatLastSync(lastSync: Long): String =
-    "Last sync: " + java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault())
+// The date comes from the one app formatter; the clock time is a time, not a
+// date, so the platform short time form follows the device language too.
+private fun formatLastSyncTime(lastSync: Long): String {
+    val date = java.time.Instant.ofEpochMilli(lastSync)
+        .atZone(java.time.ZoneId.systemDefault())
+        .toLocalDate()
+    val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
         .format(java.util.Date(lastSync))
-
-private fun formatLastSyncStale(lastSync: Long): String =
-    formatLastSync(lastSync) + " · more than a day old. Tap Sync Now."
+    return "${com.finance.splitup.data.LocaleFormats.mediumDate(date)}, $time"
+}

@@ -400,7 +400,7 @@ fun AddExpenseScreen(
                             // show the plain code here to avoid "(EUR (€))".
                             text = stringResource(
                                 R.string.expense_travel_mode,
-                                "$targetSymbol${String.format(java.util.Locale.US, "%.2f", converted)}",
+                                "$targetSymbol${com.finance.splitup.data.LocaleFormats.fixed2(converted)}",
                                 defaultCurr.substringBefore(" ")
                             ),
                             style = MaterialTheme.typography.bodySmall,
@@ -629,8 +629,8 @@ fun AddExpenseScreen(
                                 Text(
                                     text = stringResource(
                                         R.string.expense_budget_projected,
-                                        "$currencySymbol${String.format(java.util.Locale.US, "%.2f", projectedSpent)}",
-                                        "$currencySymbol${String.format(java.util.Locale.US, "%.2f", categoryLimit)}"
+                                        "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(projectedSpent)}",
+                                        "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(categoryLimit)}"
                                     ),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant

@@ -76,7 +76,7 @@ fun EditGroupDetailsDialog(
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary
                 )
-                Text("Edit Group", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.group_dialog_edit_group), fontWeight = FontWeight.SemiBold)
             }
         },
         text = {
@@ -90,13 +90,13 @@ fun EditGroupDetailsDialog(
                 OutlinedTextField(
                     value = editGroupName,
                     onValueChange = { editGroupName = it },
-                    label = { Text("Group Name") },
+                    label = { Text(stringResource(R.string.group_dialog_group_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
                 )
 
-                Text("Group Type", style = SplitUpType.ItemTitleMedium)
+                Text(stringResource(R.string.group_dialog_group_type), style = SplitUpType.ItemTitleMedium)
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -219,10 +219,11 @@ fun EditGroupDetailsDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Require Owner Approval", style = SplitUpType.BadgeLabel)
+                            Text(stringResource(R.string.group_dialog_require_approval), style = SplitUpType.BadgeLabel)
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                if (isCreator) "Require owner approval when non-owners edit/delete expenses or remove members" else "Only group creator (${group.createdBy.ifBlank { "Creator" }}) can change this setting",
+                                if (isCreator) stringResource(R.string.group_dialog_require_approval_hint)
+                                else stringResource(R.string.group_dialog_require_approval_locked, group.createdBy.ifBlank { "Creator" }),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -249,12 +250,12 @@ fun EditGroupDetailsDialog(
                     onDismiss()
                 }
             }) {
-                Text("Save")
+                Text(stringResource(R.string.group_dialog_save))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.group_dialog_cancel))
             }
         }
     )
@@ -287,7 +288,7 @@ fun EditGroupExpenseDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit Shared Expense", fontWeight = FontWeight.SemiBold) },
+        title = { Text(stringResource(R.string.group_dialog_edit_expense), fontWeight = FontWeight.SemiBold) },
         text = {
             Column(
                 modifier = Modifier
@@ -298,7 +299,7 @@ fun EditGroupExpenseDialog(
                 OutlinedTextField(
                     value = editTitle,
                     onValueChange = { editTitle = it },
-                    label = { Text("Title") },
+                    label = { Text(stringResource(R.string.group_dialog_title)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
@@ -306,7 +307,7 @@ fun EditGroupExpenseDialog(
                 OutlinedTextField(
                     value = editAmount,
                     onValueChange = { editAmount = it },
-                    label = { Text("Amount") },
+                    label = { Text(stringResource(R.string.group_dialog_amount)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
@@ -365,12 +366,12 @@ fun EditGroupExpenseDialog(
                     onDismiss()
                 }
             }) {
-                Text("Save")
+                Text(stringResource(R.string.group_dialog_save))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.group_dialog_cancel))
             }
         }
     )
@@ -402,10 +403,10 @@ fun DeleteGroupConfirmDialog(
             }
         },
         title = {
-            Text("Delete Group '${group.name}'?", fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.group_dialog_delete_title, group.name), fontWeight = FontWeight.Bold)
         },
         text = {
-            Text("Are you sure you want to delete '${group.name}'? All shared expenses and member balances will be removed. This cannot be undone.")
+            Text(stringResource(R.string.group_dialog_delete_body, group.name))
         },
         confirmButton = {
             Button(
@@ -416,12 +417,12 @@ fun DeleteGroupConfirmDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)
             ) {
-                Text("Delete group")
+                Text(stringResource(R.string.group_dialog_delete_confirm))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.group_dialog_cancel))
             }
         }
     )
@@ -518,14 +519,18 @@ fun SettlementPaymentDialog(
                         }
                     }
                     Text(
-                        text = "Payment: ${payerDisplayName(customPayer, viewModel)} → ${payeeDisplayName(customPayee, viewModel)}",
+                        text = stringResource(
+                            R.string.group_dialog_payment_title,
+                            payerDisplayName(customPayer, viewModel),
+                            payeeDisplayName(customPayee, viewModel)
+                        ),
                         style = SplitUpType.SectionTitle,
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center
                     )
                 // Payer Selection
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Payer (Who pays):", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.group_dialog_payer), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -550,7 +555,7 @@ fun SettlementPaymentDialog(
 
                 // Payee Selection
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Payee (Who gets paid):", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.group_dialog_payee), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -576,11 +581,11 @@ fun SettlementPaymentDialog(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("Payment Amount", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.group_dialog_payment_amount), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         OutlinedTextField(
                             value = cashAmountInput,
                             onValueChange = { cashAmountInput = it },
-                            label = { Text("Amount ($currencySymbol)") },
+                            label = { Text(stringResource(R.string.group_dialog_amount_with_symbol, currencySymbol)) },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
                             singleLine = true,
@@ -592,9 +597,15 @@ fun SettlementPaymentDialog(
                 val groupCurr = group.expenses.firstOrNull()?.currency ?: viewModel.defaultCurrency
                 val upiCurr = if (groupCurr.contains("INR") || groupCurr.contains("₹")) "INR" else "EUR"
 
+                val errSamePersonText = stringResource(R.string.group_dialog_err_same_person)
+                val pendingSentFormat = stringResource(R.string.group_dialog_pending_sent)
+                val recordedFormat = stringResource(R.string.group_dialog_recorded)
+                val errAmountFirstText = stringResource(R.string.group_dialog_err_amount_first)
+                val paypalHandleErrorFormat = stringResource(R.string.group_dialog_err_paypal_handle)
+
                 fun handleExecuteSettlement(paidAmt: Double, curr: String) {
                     if (samePerson(customPayer, customPayee)) {
-                        UiMessage.show("Choose two different people: payer and payee must differ.")
+                        UiMessage.show(errSamePersonText)
                         return
                     }
                     if (paidAmt <= 0.0) return
@@ -606,9 +617,17 @@ fun SettlementPaymentDialog(
                         currency = curr,
                         onResult = { isPending ->
                             if (isPending) {
-                                UiMessage.showLong("Settlement payment request sent to $customPayee for approval! ✉️")
+                                UiMessage.showLong(String.format(pendingSentFormat, customPayee))
                             } else {
-                                UiMessage.show("Payment of $currencySymbol${String.format(Locale.US, "%.2f", paidAmt)} from $customPayer to $customPayee recorded!")
+                                UiMessage.show(
+                                    String.format(
+                                        recordedFormat,
+                                        currencySymbol,
+                                        com.finance.splitup.data.LocaleFormats.fixed2(paidAmt),
+                                        customPayer,
+                                        customPayee
+                                    )
+                                )
                             }
                             onResult(isPending)
                             onDismiss()
@@ -629,7 +648,7 @@ fun SettlementPaymentDialog(
                     ) {
                         Icon(Icons.Rounded.Payment, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Confirm Payment", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.group_dialog_confirm_payment), fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -661,9 +680,12 @@ fun SettlementPaymentDialog(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Direct App Payment to ${payeeDisplayName(customPayee, viewModel)}", style = SplitUpType.RowTitleMedium)
                     Text(
-                        "Paying in another app does not count as paid. Come back and tap Confirm.",
+                        stringResource(R.string.group_dialog_direct_payment, payeeDisplayName(customPayee, viewModel)),
+                        style = SplitUpType.RowTitleMedium
+                    )
+                    Text(
+                        stringResource(R.string.group_dialog_portal_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -671,8 +693,8 @@ fun SettlementPaymentDialog(
                     OutlinedTextField(
                         value = paypalHandleInput,
                         onValueChange = { paypalHandleInput = it },
-                        label = { Text("PayPal username (${payeeDisplayName(customPayee, viewModel)})") },
-                        placeholder = { Text("e.g. @john — the only field you can correct") },
+                        label = { Text(stringResource(R.string.group_dialog_paypal_username, payeeDisplayName(customPayee, viewModel))) },
+                        placeholder = { Text(stringResource(R.string.group_dialog_paypal_placeholder)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp)
@@ -682,7 +704,7 @@ fun SettlementPaymentDialog(
                         onClick = {
                             val paidAmt = cashAmountInput.parseAmount()
                             if (paidAmt <= 0.0) {
-                                UiMessage.show("Enter the payment amount first.")
+                                UiMessage.show(errAmountFirstText)
                                 return@OutlinedButton
                             }
                             val cleanHandle = paypalHandleInput.trim()
@@ -691,7 +713,7 @@ fun SettlementPaymentDialog(
                                 .removePrefix("@")
                                 .trim()
                             if (cleanHandle.isBlank()) {
-                                UiMessage.showLong("Enter $customPayee's PayPal username to open their payment page.")
+                                UiMessage.showLong(String.format(paypalHandleErrorFormat, customPayee))
                                 return@OutlinedButton
                             }
                             val launched = PaymentDeepLinkHelper.launchPaypalPayment(
@@ -724,7 +746,7 @@ fun SettlementPaymentDialog(
                     ) {
                         Icon(Icons.Rounded.Payment, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Pay with PayPal", style = SplitUpType.ItemTitle)
+                        Text(stringResource(R.string.group_dialog_pay_paypal), style = SplitUpType.ItemTitle)
                     }
 
                     OutlinedButton(
@@ -760,7 +782,7 @@ fun SettlementPaymentDialog(
                     ) {
                         Icon(Icons.Rounded.Payment, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Pay with Venmo", style = SplitUpType.ItemTitle)
+                        Text(stringResource(R.string.group_dialog_pay_venmo), style = SplitUpType.ItemTitle)
                     }
 
                     OutlinedButton(
@@ -793,7 +815,7 @@ fun SettlementPaymentDialog(
                     ) {
                         Icon(Icons.Rounded.Payment, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Pay with Revolut", style = SplitUpType.ItemTitle)
+                        Text(stringResource(R.string.group_dialog_pay_revolut), style = SplitUpType.ItemTitle)
                     }
 
                     OutlinedButton(
@@ -829,7 +851,7 @@ fun SettlementPaymentDialog(
                     ) {
                         Icon(Icons.Rounded.Smartphone, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Pay via UPI / Banking App", style = SplitUpType.ItemTitle)
+                        Text(stringResource(R.string.group_dialog_pay_upi), style = SplitUpType.ItemTitle)
                     }
                 }
 
@@ -846,7 +868,7 @@ fun SettlementPaymentDialog(
                     horizontalArrangement = Arrangement.End
                 ) {
                     TextButton(onClick = onDismiss) {
-                        Text("Close")
+                        Text(stringResource(R.string.group_dialog_close))
                     }
                 }
             }
@@ -890,22 +912,34 @@ fun SettlementCelebrationDialog(
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(if (isSettlementPendingApproval) "Settlement Request Sent!" else "Settlement Recorded!", style = SplitUpType.ScreenSubtitleStrong)
+                Text(
+                    stringResource(
+                        if (isSettlementPendingApproval) R.string.group_dialog_sent_title
+                        else R.string.group_dialog_recorded_title
+                    ),
+                    style = SplitUpType.ScreenSubtitleStrong
+                )
             }
         },
         text = {
             Text(
-                if (isSettlementPendingApproval)
-                    "Payment request sent to receiver for approval. Group balances will update automatically once confirmed!"
-                else
-                    "Debt successfully settled and recorded to group expenses. Outstanding balances have been updated.",
+                stringResource(
+                    if (isSettlementPendingApproval) R.string.group_dialog_sent_body
+                    else R.string.group_dialog_recorded_body
+                ),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
         },
         confirmButton = {
             Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                Text(if (isSettlementPendingApproval) "Got It!" else "Awesome!", fontWeight = FontWeight.Bold)
+                Text(
+                    stringResource(
+                        if (isSettlementPendingApproval) R.string.group_dialog_got_it
+                        else R.string.group_dialog_awesome
+                    ),
+                    fontWeight = FontWeight.Bold
+                )
             }
         },
         shape = RoundedCornerShape(24.dp)
@@ -921,8 +955,8 @@ fun RemoveMemberConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Remove ${member.first}?", fontWeight = FontWeight.Bold) },
-        text = { Text("Are you sure you want to remove '${member.first}' from ${group.name}? You can add them back later.") },
+        title = { Text(stringResource(R.string.group_dialog_remove_title, member.first), fontWeight = FontWeight.Bold) },
+        text = { Text(stringResource(R.string.group_dialog_remove_body, member.first, group.name)) },
         confirmButton = {
             TextButton(
                 onClick = {
@@ -930,12 +964,12 @@ fun RemoveMemberConfirmDialog(
                     onDismiss()
                 }
             ) {
-                Text("Remove", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.group_dialog_remove_confirm), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.group_dialog_cancel))
             }
         }
     )

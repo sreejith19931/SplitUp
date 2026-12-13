@@ -29,6 +29,8 @@ import com.finance.splitup.viewmodel.FinanceViewModel
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
+import androidx.compose.ui.res.stringResource
+import com.finance.splitup.R
 import com.finance.splitup.ui.theme.SplitUpType
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalPermissionsApi::class)
@@ -103,6 +105,16 @@ fun CreateGroupScreen(
     }
 
     val types = listOf("Trip", "Roommates", "Dinner", "Other")
+    // The stored type stays one of these four words in every language; only
+    // the chip label is translated.
+    fun typeLabelRes(type: String): Int = when (type) {
+        "Roommates" -> R.string.create_group_type_roommates
+        "Dinner" -> R.string.create_group_type_dinner
+        "Other" -> R.string.create_group_type_other
+        else -> R.string.create_group_type_trip
+    }
+
+    val errorNoName = stringResource(R.string.create_group_error_no_name)
 
     val selfName = viewModel.currentUserName.lowercase()
     val selfEmail = viewModel.currentUserEmail.lowercase()
@@ -157,10 +169,13 @@ fun CreateGroupScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Create New Group", style = SplitUpType.ScreenSubtitle) },
+                title = { Text(stringResource(R.string.create_group_title), style = SplitUpType.ScreenSubtitle) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.group_back)
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -182,14 +197,14 @@ fun CreateGroupScreen(
                     groupName = it
                     errorMessage = null
                 },
-                label = { Text("Group Name (e.g. Summer Vacation)") },
+                label = { Text(stringResource(R.string.create_group_name_label)) },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
                 singleLine = true,
                 isError = errorMessage != null && groupName.isBlank()
             )
 
-            Text("Group Type", style = SplitUpType.SectionTitle)
+            Text(stringResource(R.string.create_group_type_section), style = SplitUpType.SectionTitle)
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -199,13 +214,13 @@ fun CreateGroupScreen(
                     FilterChip(
                         selected = groupType == type,
                         onClick = { groupType = type },
-                        label = { Text(type) },
+                        label = { Text(stringResource(typeLabelRes(type))) },
                         shape = RoundedCornerShape(12.dp)
                     )
                 }
             }
 
-            Text("Group Icon / Emoji", style = SplitUpType.SectionTitle)
+            Text(stringResource(R.string.create_group_icon_section), style = SplitUpType.SectionTitle)
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -227,7 +242,7 @@ fun CreateGroupScreen(
                 }
             }
 
-            Text("Add Members", style = SplitUpType.SectionTitle)
+            Text(stringResource(R.string.create_group_add_members), style = SplitUpType.SectionTitle)
 
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -236,7 +251,7 @@ fun CreateGroupScreen(
                 FilterChip(
                     selected = true,
                     onClick = {},
-                    label = { Text("You (Creator)") },
+                    label = { Text(stringResource(R.string.create_group_you_creator)) },
                     shape = RoundedCornerShape(12.dp)
                 )
                 selectedMembers.forEach { member ->
@@ -245,7 +260,11 @@ fun CreateGroupScreen(
                         onClick = { removeMember(member) },
                         label = { Text(member) },
                         trailingIcon = {
-                            Icon(Icons.Rounded.Close, contentDescription = "Remove", modifier = Modifier.size(16.dp))
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.create_group_remove),
+                                modifier = Modifier.size(16.dp)
+                            )
                         },
                         shape = RoundedCornerShape(12.dp)
                     )
@@ -261,10 +280,10 @@ fun CreateGroupScreen(
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(Icons.Rounded.Contacts, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                            Text("Optional Contacts Access", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.create_group_contacts_title), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                         }
                         Text(
-                            "Grant access to contacts to quickly select friends from your device address book.",
+                            stringResource(R.string.create_group_contacts_body),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -280,7 +299,7 @@ fun CreateGroupScreen(
                                 }
                             }
                         ) {
-                            Text("Grant Contacts Access")
+                            Text(stringResource(R.string.create_group_grant_contacts))
                         }
                     }
                 }
@@ -289,12 +308,12 @@ fun CreateGroupScreen(
             OutlinedTextField(
                 value = memberSearchQuery,
                 onValueChange = { memberSearchQuery = it },
-                label = { Text("Search by Name or Email...") },
+                label = { Text(stringResource(R.string.create_group_search_label)) },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                supportingText = { Text("Search by name/email or type a custom name") }
+                supportingText = { Text(stringResource(R.string.create_group_search_support)) }
             )
 
             Column(
@@ -358,7 +377,7 @@ fun CreateGroupScreen(
                                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
                                         ) {
                                             Text(
-                                                "You (Creator)",
+                                                stringResource(R.string.create_group_you_creator),
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.primary,
@@ -371,7 +390,7 @@ fun CreateGroupScreen(
                                             color = com.finance.splitup.ui.theme.EmeraldSuccess.copy(alpha = 0.2f)
                                         ) {
                                             Text(
-                                                "Added",
+                                                stringResource(R.string.create_group_added),
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = com.finance.splitup.ui.theme.EmeraldSuccess,
@@ -384,7 +403,7 @@ fun CreateGroupScreen(
                                             color = MaterialTheme.colorScheme.primary
                                         ) {
                                             Text(
-                                                "On SplitUp ⚡",
+                                                stringResource(R.string.create_group_on_splitup),
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onPrimary,
@@ -393,7 +412,11 @@ fun CreateGroupScreen(
                                         }
                                     }
                                 }
-                                val sub = if (isCreator) "Group Creator" else if (contact.isSplitUpMember) "SplitUp Member" else "${contact.email} • Not on SplitUp"
+                                val sub = when {
+                                    isCreator -> stringResource(R.string.create_group_creator)
+                                    contact.isSplitUpMember -> stringResource(R.string.create_group_splitup_member)
+                                    else -> stringResource(R.string.create_group_not_on_splitup, contact.email)
+                                }
                                 Text(sub, style = MaterialTheme.typography.bodySmall, color = if (contact.isSplitUpMember && !isAlreadyAdded) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             IconButton(onClick = {
@@ -405,13 +428,25 @@ fun CreateGroupScreen(
                                 memberSearchQuery = ""
                             }) {
                                 if (isCreator) {
-                                    Icon(Icons.Rounded.Person, contentDescription = "Creator", tint = MaterialTheme.colorScheme.primary)
+                                    Icon(
+                                        Icons.Rounded.Person,
+                                        contentDescription = stringResource(R.string.create_group_creator),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
                                 } else if (isAlreadyAdded) {
-                                    Icon(Icons.Rounded.Person, contentDescription = "Added", tint = com.finance.splitup.ui.theme.EmeraldSuccess)
+                                    Icon(
+                                        Icons.Rounded.Person,
+                                        contentDescription = stringResource(R.string.create_group_added),
+                                        tint = com.finance.splitup.ui.theme.EmeraldSuccess
+                                    )
                                 } else if (contact.isSplitUpMember) {
-                                    Icon(Icons.Rounded.Add, contentDescription = "Add", tint = MaterialTheme.colorScheme.primary)
+                                    Icon(
+                                        Icons.Rounded.Add,
+                                        contentDescription = stringResource(R.string.create_group_add),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
                                 } else {
-                                    Icon(Icons.Rounded.Add, contentDescription = "Add")
+                                    Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.create_group_add))
                                 }
                             }
                         }
@@ -440,8 +475,17 @@ fun CreateGroupScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Add '${memberSearchQuery.trim()}'", style = SplitUpType.ItemTitle, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                Text(if (isCustomSelfOrExisting) "You (Creator) or member already in group" else "Custom member • Invite after you create the group", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                                Text(
+                                    stringResource(R.string.create_group_add_name, memberSearchQuery.trim()),
+                                    style = SplitUpType.ItemTitle,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    if (isCustomSelfOrExisting) stringResource(R.string.create_group_already_in_group)
+                                    else stringResource(R.string.create_group_custom_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                )
                             }
                             if (!isCustomSelfOrExisting) {
                                 IconButton(onClick = {
@@ -449,7 +493,7 @@ fun CreateGroupScreen(
                                     addMember(custom, if (custom.contains("@")) custom else "", false)
                                     memberSearchQuery = ""
                                 }) {
-                                    Icon(Icons.Rounded.Add, contentDescription = "Add Custom")
+                                    Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.create_group_add_custom))
                                 }
                             }
                         }
@@ -492,10 +536,10 @@ fun CreateGroupScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Require Owner Approval", style = SplitUpType.RowTitle)
+                        Text(stringResource(R.string.create_group_require_approval), style = SplitUpType.RowTitle)
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            "Require owner approval when non-owners edit/delete expenses or remove members",
+                            stringResource(R.string.create_group_require_approval_body),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -512,7 +556,7 @@ fun CreateGroupScreen(
             Button(
                 onClick = {
                     if (groupName.isBlank()) {
-                        errorMessage = "Please enter a group name."
+                        errorMessage = errorNoName
                     } else {
                         val newGroupId = viewModel.addGroup(
                             name = groupName.trim(),
@@ -538,7 +582,7 @@ fun CreateGroupScreen(
             ) {
                 Icon(Icons.Rounded.GroupAdd, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Create Group", style = SplitUpType.CardTitle)
+                Text(stringResource(R.string.create_group_create), style = SplitUpType.CardTitle)
             }
         }
     }
@@ -561,23 +605,27 @@ private fun GroupCreatedInviteDialog(
     val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
     val names = memberNames.distinct()
     val inviteUrl = inviteUrl ?: "https://splitupfin.vercel.app/invite?groupId=$groupId"
-    val greeting = names.firstOrNull()?.let { "Hey $it" } ?: "Hey"
-    val inviteMessage = "$greeting! I added you to our SplitUp group '$groupName'. Join here: $inviteUrl"
+    val greeting = names.firstOrNull()?.let { stringResource(R.string.create_group_greeting, it) }
+        ?: stringResource(R.string.create_group_greeting_plain)
+    val inviteMessage = stringResource(R.string.create_group_invite_message, greeting, groupName, inviteUrl)
     val who = when (names.size) {
-        0 -> "They"
+        0 -> stringResource(R.string.create_group_they)
         1 -> names.first()
         2 -> "${names[0]} and ${names[1]}"
         else -> "${names.dropLast(1).joinToString(", ")} and ${names.last()}"
     }
     val intro = if (names.size <= 1) {
-        "$who is not on SplitUp yet. Send them this link."
+        stringResource(R.string.create_group_invite_intro_one, who)
     } else {
-        "$who are not on SplitUp yet. Send them this link."
+        stringResource(R.string.create_group_invite_intro_many, who)
     }
+    val inviteCopiedHere = stringResource(R.string.create_group_invite_copied)
+    val shareChooserHere = stringResource(R.string.create_group_share_chooser)
+    val shareFailedHere = stringResource(R.string.create_group_share_failed)
 
     AlertDialog(
         onDismissRequest = onDone,
-        title = { Text("Group created", fontWeight = FontWeight.Bold) },
+        title = { Text(stringResource(R.string.create_group_invite_title), fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -591,7 +639,7 @@ private fun GroupCreatedInviteDialog(
                         .fillMaxWidth()
                         .clickable {
                             clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(inviteUrl))
-                            UiMessage.show("Invite link copied")
+                            UiMessage.show(inviteCopiedHere)
                         }
                 ) {
                     Text(
@@ -611,19 +659,19 @@ private fun GroupCreatedInviteDialog(
                     putExtra(Intent.EXTRA_TEXT, inviteMessage)
                 }
                 try {
-                    context.startActivity(Intent.createChooser(intent, "Send invite"))
+                    context.startActivity(Intent.createChooser(intent, shareChooserHere))
                 } catch (_: Exception) {
-                    UiMessage.show("Could not open share sheet")
+                    UiMessage.show(shareFailedHere)
                 }
                 onDone()
             }) {
                 Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Share invite")
+                Text(stringResource(R.string.create_group_share_invite))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDone) { Text("Done") }
+            TextButton(onClick = onDone) { Text(stringResource(R.string.create_group_done)) }
         }
     )
 }

@@ -15,10 +15,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.finance.splitup.R
 import com.finance.splitup.data.Currencies
 import com.finance.splitup.data.ExpenseCategories
 import com.finance.splitup.data.db.RecurringExpenseEntity
@@ -51,10 +53,10 @@ fun SubscriptionsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Subscriptions & Bills", style = SplitUpType.ScreenSubtitle) },
+                title = { Text(stringResource(R.string.subscriptions_title), style = SplitUpType.ScreenSubtitle) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.subscriptions_back_cd))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -64,7 +66,7 @@ fun SubscriptionsScreen(
             ExtendedFloatingActionButton(
                 onClick = { showAddDialog = true },
                 icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                text = { Text("Add Subscription", fontWeight = FontWeight.Bold) },
+                text = { Text(stringResource(R.string.subscriptions_add), fontWeight = FontWeight.Bold) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 shape = RoundedCornerShape(16.dp)
@@ -99,7 +101,7 @@ fun SubscriptionsScreen(
                         ) {
                             Column {
                                 Text(
-                                    "Monthly Commitment",
+                                    stringResource(R.string.subscriptions_monthly_commitment),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                                 )
@@ -134,13 +136,16 @@ fun SubscriptionsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                "${subscriptions.filter { !it.isIncome && it.category != ExpenseCategories.INCOME }.size} Active Subscriptions",
+                                stringResource(
+                                    R.string.subscriptions_active_count,
+                                    subscriptions.filter { !it.isIncome && it.category != ExpenseCategories.INCOME }.size
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Text(
-                                "Auto-renewal tracking active",
+                                stringResource(R.string.subscriptions_auto_renewal),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                             )
@@ -150,7 +155,7 @@ fun SubscriptionsScreen(
             }
 
             item {
-                Text("Your Subscriptions", style = SplitUpType.SectionTitle, color = MaterialTheme.colorScheme.onBackground)
+                Text(stringResource(R.string.subscriptions_section), style = SplitUpType.SectionTitle, color = MaterialTheme.colorScheme.onBackground)
             }
 
             val expenseSubscriptions = subscriptions.filter { !it.isIncome && it.category != ExpenseCategories.INCOME }
@@ -169,13 +174,15 @@ fun SubscriptionsScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(Icons.Rounded.Subscriptions, contentDescription = null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
-                            Text("No Subscriptions Tracked Yet", style = SplitUpType.CardTitle)
-                            Text("Tap '+ Add Subscription' to track recurring bills like Netflix, Spotify, Rent, or Wi-Fi.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.subscriptions_empty_title), style = SplitUpType.CardTitle)
+                            Text(stringResource(R.string.subscriptions_empty_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
             } else {
                 items(expenseSubscriptions, key = { it.id }) { item ->
+                    val loggedToast = stringResource(R.string.subscriptions_logged_toast, item.title)
+                    val removedToast = stringResource(R.string.subscriptions_removed_toast)
                     SubscriptionCard(
                         modifier = Modifier.animateItem(),
                         item = item,
@@ -183,17 +190,20 @@ fun SubscriptionsScreen(
                         onClick = { editingSubscription = item },
                         onLogExpense = {
                             viewModel.markSubscriptionPaid(item)
-                            UiMessage.show("Logged '${item.title}' as personal expense!")
+                            UiMessage.show(loggedToast)
                         },
                         onDelete = {
                             viewModel.deleteRecurringExpense(item.id)
-                            UiMessage.show("Subscription removed.")
+                            UiMessage.show(removedToast)
                         }
                     )
                 }
             }
         }
     }
+
+    val updatedToastFormat = stringResource(R.string.subscriptions_updated_toast)
+    val addedToastFormat = stringResource(R.string.subscriptions_added_toast)
 
     if (showAddDialog || editingSubscription != null) {
         AddSubscriptionDialog(
@@ -213,7 +223,7 @@ fun SubscriptionsScreen(
                         isIncome = false,
                         autoAdd = autoAdd
                     )
-                    UiMessage.show("Updated '$title'!")
+                    UiMessage.show(String.format(updatedToastFormat, title))
                 } else {
                     viewModel.addRecurringExpense(
                         title = title,
@@ -225,7 +235,7 @@ fun SubscriptionsScreen(
                         isIncome = false,
                         autoAdd = autoAdd
                     )
-                    UiMessage.show("Added '$title' to subscriptions!")
+                    UiMessage.show(String.format(addedToastFormat, title))
                 }
                 showAddDialog = false
                 editingSubscription = null
@@ -290,20 +300,27 @@ fun SubscriptionCard(
                             color = MaterialTheme.colorScheme.secondaryContainer
                         ) {
                             Text(
-                                text = item.frequency,
+                                text = frequencyLabel(item.frequency),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
-                        Text("• Next: ${item.nextDueDate}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            stringResource(
+                                R.string.subscriptions_next_due,
+                                com.finance.splitup.data.DateUtils.formatDisplayDate(item.nextDueDate)
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
 
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = "$symbol${String.format(Locale.US, "%.2f", item.amount)}",
+                    text = "$symbol${com.finance.splitup.data.LocaleFormats.fixed2(item.amount)}",
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp,
                     color = MaterialTheme.colorScheme.primary
@@ -311,15 +328,24 @@ fun SubscriptionCard(
 
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     IconButton(onClick = onLogExpense, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Rounded.AddCard, contentDescription = "Log Expense", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.AddCard, contentDescription = stringResource(R.string.subscriptions_log_cd), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                     }
                     IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.subscriptions_delete_cd), tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                     }
                 }
             }
         }
     }
+}
+
+/** The stored frequency stays English; the chip shows the device language. */
+@Composable
+private fun frequencyLabel(frequency: String): String = when (frequency.lowercase(Locale.ROOT)) {
+    "weekly" -> stringResource(R.string.subscriptions_freq_weekly)
+    "monthly" -> stringResource(R.string.subscriptions_freq_monthly)
+    "yearly", "annually" -> stringResource(R.string.subscriptions_freq_yearly)
+    else -> frequency
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -347,6 +373,7 @@ fun AddSubscriptionDialog(
     var nextDueDateMillis by remember { mutableStateOf<Long?>(todayMillis) }
     var showDatePicker by remember { mutableStateOf(false) }
 
+    // The value written to the database keeps one fixed form.
     val formattedDueDate = remember(nextDueDateMillis) {
         nextDueDateMillis?.let { millis ->
             // Material3 DatePicker returns UTC-midnight millis — convert in UTC
@@ -355,7 +382,19 @@ fun AddSubscriptionDialog(
             java.time.Instant.ofEpochMilli(millis)
                 .atZone(java.time.ZoneId.of("UTC"))
                 .format(java.time.format.DateTimeFormatter.ofPattern("MMM dd, yyyy", Locale.US))
-        } ?: existingItem?.nextDueDate ?: "Select Due Date"
+        } ?: existingItem?.nextDueDate ?: ""
+    }
+
+    // The field shows the same date in the device form.
+    val shownDueDate = when {
+        nextDueDateMillis != null -> com.finance.splitup.data.LocaleFormats.mediumDate(
+            java.time.Instant.ofEpochMilli(nextDueDateMillis!!)
+                .atZone(java.time.ZoneId.of("UTC"))
+                .toLocalDate()
+        )
+        !existingItem?.nextDueDate.isNullOrBlank() ->
+            com.finance.splitup.data.DateUtils.formatDisplayDate(existingItem?.nextDueDate.orEmpty())
+        else -> stringResource(R.string.subscriptions_select_due_date)
     }
 
     if (showDatePicker) {
@@ -371,12 +410,12 @@ fun AddSubscriptionDialog(
                         showDatePicker = false
                     }
                 ) {
-                    Text("OK")
+                    Text(stringResource(R.string.subscriptions_ok))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDatePicker = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.subscriptions_cancel))
                 }
             }
         ) {
@@ -386,7 +425,7 @@ fun AddSubscriptionDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (existingItem != null) "Edit Subscription" else "Add Subscription", fontWeight = FontWeight.Bold) },
+        title = { Text(if (existingItem != null) stringResource(R.string.subscriptions_edit_title) else stringResource(R.string.subscriptions_add), fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -395,7 +434,7 @@ fun AddSubscriptionDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Subscription Name (e.g. Netflix)") },
+                    label = { Text(stringResource(R.string.subscriptions_name_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
@@ -404,7 +443,7 @@ fun AddSubscriptionDialog(
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = { amountText = it },
-                    label = { Text("Amount (${Currencies.getSymbol(defaultCurrency)})") },
+                    label = { Text(stringResource(R.string.subscriptions_amount_label, Currencies.getSymbol(defaultCurrency))) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
@@ -420,7 +459,7 @@ fun AddSubscriptionDialog(
                         value = category,
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Category") },
+                        label = { Text(stringResource(R.string.subscriptions_category_label)) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedCategoryDropdown) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -443,7 +482,7 @@ fun AddSubscriptionDialog(
                     }
                 }
 
-                Text("Frequency", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.subscriptions_frequency), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
 
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -454,20 +493,20 @@ fun AddSubscriptionDialog(
                         FilterChip(
                             selected = frequency == freq,
                             onClick = { frequency = freq },
-                            label = { Text(freq) }
+                            label = { Text(frequencyLabel(freq)) }
                         )
                     }
                 }
 
                 Box(modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(
-                        value = formattedDueDate,
+                        value = shownDueDate,
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Next Due Date") },
+                        label = { Text(stringResource(R.string.subscriptions_next_due_label)) },
                         trailingIcon = {
                             IconButton(onClick = { showDatePicker = true }) {
-                                Icon(Icons.Rounded.CalendarToday, contentDescription = "Select Date")
+                                Icon(Icons.Rounded.CalendarToday, contentDescription = stringResource(R.string.subscriptions_select_date_cd))
                             }
                         },
                         singleLine = true,
@@ -486,9 +525,9 @@ fun AddSubscriptionDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Auto-log when due", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.subscriptions_auto_log), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "Off: you get a reminder instead and log it manually.",
+                            stringResource(R.string.subscriptions_auto_log_off),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -508,12 +547,12 @@ fun AddSubscriptionDialog(
                 enabled = title.isNotBlank() && amountText.parseAmount() > 0.0,
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Text(if (existingItem != null) "Save Changes" else "Save")
+                Text(if (existingItem != null) stringResource(R.string.subscriptions_save_changes) else stringResource(R.string.subscriptions_save))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.subscriptions_cancel))
             }
         }
     )

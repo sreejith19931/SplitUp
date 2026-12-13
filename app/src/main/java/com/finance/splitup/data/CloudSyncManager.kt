@@ -992,6 +992,9 @@ object CloudSyncManager {
             // Commit batch write
             batch.commit().await()
 
+            // Everything in this batch reached the cloud: nothing is waiting.
+            PushFailures.clear(appContextFor(null), PushFailures.PERSONAL_DATA)
+
             // Mark local records clean
             if (expenseIds.isNotEmpty()) repository.markExpensesClean(expenseIds)
             if (incomeIds.isNotEmpty()) repository.markIncomesClean(incomeIds)
@@ -1002,6 +1005,9 @@ object CloudSyncManager {
 
         } catch (e: Exception) {
             AppLog.e(TAG, "Error pushing local data to cloud in batch", e)
+            // The batch is atomic, so nothing was marked clean: the rows stay
+            // queued. Say so on screen instead of dropping it silently.
+            PushFailures.record(appContextFor(null), PushFailures.PERSONAL_DATA, "Personal data")
             throw e
         }
     }
@@ -1280,6 +1286,13 @@ object CloudSyncManager {
         }
     }
 
+    /** A context for the failure log when the caller passed none. */
+    private fun appContextFor(context: Context?): Context? = context ?: try {
+        com.google.firebase.FirebaseApp.getInstance().applicationContext
+    } catch (_: Exception) {
+        null
+    }
+
     suspend fun syncExpenseToCloud(expense: Expense, context: Context? = null) {
         val user = auth?.currentUser ?: return
         val db = firestore ?: return
@@ -1303,8 +1316,16 @@ object CloudSyncManager {
                     .set(currentExpense)
                     .await()
             }
+            PushFailures.clear(appContextFor(context), PushFailures.expenseKey(expense.id))
         } catch (e: Exception) {
             AppLog.e(TAG, "Failed syncExpenseToCloud ${expense.id}", e)
+            // The row is still queued (it was written dirty), and the screen
+            // now says it is not uploaded instead of hiding the failure.
+            PushFailures.record(
+                appContextFor(context),
+                PushFailures.expenseKey(expense.id),
+                expense.title.ifBlank { "Expense" }
+            )
         }
     }
 

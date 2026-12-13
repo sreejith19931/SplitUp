@@ -69,6 +69,9 @@ fun DataManagementScreen(
     var isCheckingUnsynced by remember { mutableStateOf(false) }
     var isSyncingNow by remember { mutableStateOf(false) }
     var isRestoringJson by remember { mutableStateOf(false) }
+    // Pushes that did not reach the cloud. The row stays queued, so Sync Now
+    // is the retry.
+    var pushFailureCount by remember { mutableStateOf(0) }
 
     // A backup without a password is plain JSON, so the screen asks first and
     // says in plain words what the plain file holds.
@@ -87,6 +90,7 @@ fun DataManagementScreen(
     LaunchedEffect(Unit) {
         isCheckingUnsynced = true
         hasUnsyncedChanges = viewModel.hasUnsyncedChanges()
+        pushFailureCount = com.finance.splitup.data.PushFailures.count(context)
         isCheckingUnsynced = false
     }
 
@@ -207,6 +211,7 @@ fun DataManagementScreen(
                                         // rows the push left behind, so the badge said
                                         // "synced" and the sign-out warning said otherwise.
                                         hasUnsyncedChanges = viewModel.hasUnsyncedChanges()
+                                        pushFailureCount = com.finance.splitup.data.PushFailures.count(context)
                                         UiMessage.show(
                                             if (hasUnsyncedChanges) "Sync finished, but unsynced changes remain"
                                             else "Cloud sync completed successfully!"
@@ -248,6 +253,16 @@ fun DataManagementScreen(
                         },
                         fontSize = 12.sp
                     )
+                    // A failed push is shown, never swallowed. Sync Now retries
+                    // it, because the row is still queued.
+                    if (!isGuest && pushFailureCount > 0) {
+                        Text(
+                            text = "$pushFailureCount record(s) not yet uploaded. Tap Sync Now to retry.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 12.sp
+                        )
+                    }
                     // Gap #23: stale data must not look the same as fresh data.
                     val lastSync = remember(isSyncingNow, hasUnsyncedChanges) {
                         val prefs = com.finance.splitup.data.EncryptedPrefs

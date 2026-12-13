@@ -3,8 +3,30 @@ name: Unit Tests
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - '**.png'
+      - '**.jpg'
+      - '**.jpeg'
+      - '**.webp'
+      - '**.gif'
+      - '**.svg'
   pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - '**.png'
+      - '**.jpg'
+      - '**.jpeg'
+      - '**.webp'
+      - '**.gif'
+      - '**.svg'
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -58,14 +80,8 @@ jobs:
       - name: Grant Execute Permission for Gradle
         run: chmod +x gradlew
 
-      - name: Lint (gap #39)
-        run: ./gradlew lintDebug --console=plain
-
-      - name: Build debug APK (gap #39)
-        run: ./gradlew assembleDebug --console=plain
-
-      - name: Run Unit Tests
-        run: ./gradlew test --console=plain --continue
+      - name: Lint, build debug APK and run unit tests (gap #39)
+        run: ./gradlew lintDebug assembleDebug test --console=plain --continue
 
       - name: Upload Test Reports on Failure
         if: failure()

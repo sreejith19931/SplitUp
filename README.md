@@ -5,7 +5,7 @@
 SplitUp is a free Android app. Make a group, add a bill, and each person gets one clear list of who pays whom. It works offline.
 
 [![Android](https://img.shields.io/badge/Platform-Android-3DDC84?style=flat&logo=android&logoColor=white)](https://developer.android.com)
-[![Version](https://img.shields.io/badge/Version-1.7.1-blue.svg)](https://github.com/sreejith19931/SplitUp/releases)
+[![Version](https://img.shields.io/badge/Version-1.7.2-blue.svg)](https://github.com/sreejith19931/SplitUp/releases)
 [![Website](https://img.shields.io/badge/Website-splitupfin.vercel.app-000000?style=flat&logo=vercel)](https://splitupfin.vercel.app)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
@@ -43,14 +43,24 @@ Please try these first: make a group with one other person, add a shared bill, c
 | :---: | :---: | :---: | :---: | :---: |
 | ![Groups](screenshots/Groups.png) | ![Insights](screenshots/Analysis.png) | ![Personal Expenses](screenshots/PersonalExpenses.png) | ![Settings](screenshots/Settings.png) | ![Dashboard](screenshots/Dashboard.png) |
 
-## ⚡ What's New in v1.7.1
+## ⚡ What's New in v1.7.2
 
-- Approvals: a request goes to the account that can approve it, not to everyone with the same display name.
-- Two accounts with the same display name keep separate member rows, so the payer and the "You" label stay correct.
-- Adding a member is a tap on a member chip, and the paid-by field is a drop-down.
-- A removed invite stays removed and its link stops working.
-- Large text settings no longer cut the wordmark, the bottom-bar labels or the group header.
-
+- A member who is settled up shows 0,00 in a group on a German phone, not 0.00.
+- A PDF statement shows the date of each row instead of the word "Today".
+- Dates and amounts follow your phone language on every screen and in the PDF. A German phone shows 13.12.2026 and 1.234,56.
+- Every screen speaks German and English, and the text lives in one place per language.
+- The amount on the dashboard counts up from the old value, not from zero.
+- The date field is a normal button, so a screen reader can say what it does.
+- The QR screen hides your email until you tap Show email.
+- Notification names follow your language, and the titles carry no emoji.
+- A deleted group that you open from a notification has a Back to groups button.
+- The WhatsApp button says "Share the invite link" when WhatsApp is not installed.
+- A receipt item's "Assigned to" line is bigger and can wrap to two lines.
+- An error card looks like an error again in Light mode.
+- The spending chart reads every category to a screen reader, not only the total.
+- Your own expenses keep the exchange rate of the day you entered them.
+- A failed upload of an income, investment, budget, subscription or group is listed as not yet uploaded, and it retries.
+- An old expense with a date the app cannot read shows the date as it is, with a note.
 ---
 
 ## ✨ What it does

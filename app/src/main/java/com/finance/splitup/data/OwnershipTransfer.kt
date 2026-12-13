@@ -78,6 +78,22 @@ object OwnershipTransfer {
     }
 
     /**
+     * The owner this phone believed the group had when it started the transfer.
+     *
+     * Two devices can transfer one group at the same time. The database
+     * transaction reads the owner it holds and applies the change only when it
+     * is the owner this device expected: the late copy then loses instead of
+     * overwriting the other transfer.
+     */
+    fun isExpectedOwner(currentOwnerEmail: String?, expectedOwnerEmail: String): Boolean {
+        val expected = expectedOwnerEmail.trim().lowercase()
+        val current = currentOwnerEmail?.trim()?.lowercase().orEmpty()
+        // A group with no owner yet (an old group) accepts the first transfer.
+        if (current.isEmpty()) return true
+        return expected.isNotEmpty() && current == expected
+    }
+
+    /**
      * True when this account may leave the group without deleting it.
      *
      * A plain member may always leave. The owner may leave only when another

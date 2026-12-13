@@ -126,7 +126,9 @@ fun AddGroupExpenseScreen(
     // #31: the save action lives in the Scaffold bottom bar so it is always on
     // screen, above the keyboard.
     val rawAmount = amount.parseAmount()
-    val finalDate = com.finance.splitup.data.DateUtils.normalizeExpenseDate(expenseDate)
+    // An unreadable date is passed on as typed, and the view model says so
+    // instead of saving it as today.
+    val finalDate = com.finance.splitup.data.DateUtils.normalizeExpenseDate(expenseDate) ?: expenseDate
     val activeSplit = splitAmong.filter { it.value }.keys.toList()
     val customSum = group?.allMembers?.filter { splitAmong[it] == true }?.sumOf { customAmounts[it]?.parseAmount() ?: 0.0 } ?: 0.0
     val diffCent = rawAmount - customSum

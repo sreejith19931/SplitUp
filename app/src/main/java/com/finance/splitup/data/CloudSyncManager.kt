@@ -1804,6 +1804,54 @@ object CloudSyncManager {
         }
     }
 
+    /**
+     * Hands a group to a new owner inside a transaction.
+     *
+     * The transaction reads the owner the cloud holds and writes only when it
+     * is the owner this device expected. Two transfers at the same time can no
+     * longer overwrite each other, and a device with a stale copy loses.
+     * Returns true when the cloud moved the group, false when another owner
+     * won, and null when the cloud cannot be reached at all (offline, or
+     * Firebase not configured). The caller then keeps the local transfer.
+     */
+    suspend fun transferGroupOwner(
+        groupId: String,
+        expectedOwnerEmail: String,
+        newOwnerEmail: String,
+        newOwnerName: String
+    ): Boolean? {
+        val db = firestore ?: return null
+        return try {
+            withTimeout(SYNC_TIMEOUT_MS) {
+                val ref = db.collection("groups").document(groupId)
+                val done = db.runTransaction<Boolean> { transaction ->
+                    val snapshot = transaction.get(ref)
+                    val currentOwner = snapshot.getString("ownerEmail")
+                    if (!OwnershipTransfer.isExpectedOwner(currentOwner, expectedOwnerEmail)) {
+                        false
+                    } else {
+                        transaction.update(
+                            ref,
+                            mapOf(
+                                "ownerEmail" to newOwnerEmail.trim().lowercase(),
+                                "createdBy" to newOwnerName,
+                                "updatedAt" to CloudClock.now()
+                            )
+                        )
+                        true
+                    }
+                }.await()
+                if (!done) {
+                    AppLog.w(TAG, "Ownership transfer for $groupId lost: the group has another owner")
+                }
+                done
+            }
+        } catch (e: Exception) {
+            AppLog.e(TAG, "Failed transferGroupOwner $groupId", e)
+            null
+        }
+    }
+
     suspend fun syncBudgetToCloud(category: String, limit: Double) {
         val user = auth?.currentUser ?: return
         val db = firestore ?: return

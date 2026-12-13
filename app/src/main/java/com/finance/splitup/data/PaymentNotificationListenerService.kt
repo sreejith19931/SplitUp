@@ -409,7 +409,9 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.SupervisorJob()).launch {
             try {
                 val database = com.finance.splitup.data.db.AppDatabase.getDatabase(context)
-                val dateStr = com.finance.splitup.data.DateUtils.normalizeExpenseDate("Today")
+                // "Today" always reads; the fallback keeps the compile honest
+                // without inventing a second date rule.
+                val dateStr = com.finance.splitup.data.DateUtils.normalizeExpenseDate("Today") ?: "Today"
                 if (detected.isIncome) {
                     val income = com.finance.splitup.data.db.IncomeEntity(
                         id = java.util.UUID.randomUUID().toString(),

@@ -801,7 +801,9 @@ fun AddExpenseScreen(
             Button(
                 enabled = isFormValid,
                 onClick = {
-                    val finalDate = com.finance.splitup.data.DateUtils.normalizeExpenseDate(expenseDate)
+                    // A date the app cannot read is passed on as typed, and the
+                    // view model says so instead of saving it as today.
+                    val finalDate = com.finance.splitup.data.DateUtils.normalizeExpenseDate(expenseDate) ?: expenseDate
 
                     if (title.isBlank()) {
                         errorMessage = "Please enter a title."

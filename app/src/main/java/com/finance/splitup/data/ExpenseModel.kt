@@ -302,7 +302,14 @@ object DateUtils {
         return if (timeMatcher.find()) timeMatcher.group(0) else null
     }
 
-    fun normalizeExpenseDate(dateInput: String): String {
+    /**
+     * Reads the date a user typed and stores one concrete form.
+     *
+     * Returns null when the text is not a date SplitUp can read. The screens
+     * then say so. A date is never replaced by today: that moved an expense
+     * into the wrong month with no message.
+     */
+    fun normalizeExpenseDate(dateInput: String): String? {
         val trimmed = dateInput.trim()
         val now = java.time.LocalDateTime.now()
         val timeStr = now.format(java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.US))
@@ -337,7 +344,14 @@ object DateUtils {
             return "${ld.format(outputDateFormat)}, $extractedTime"
         } catch (_: Exception) {}
 
-        return "${now.format(outputDateFormat)}, $timeStr"
+        // Not a date: report it. Do not turn it into today.
+        return null
+    }
+
+    /** The line a screen shows when [normalizeExpenseDate] returns null. */
+    fun unreadableDateMessage(input: String): String {
+        val shown = input.trim().ifBlank { "(empty)" }
+        return "\"$shown\" is not a date SplitUp can read. Use a form like 14 Nov 2026 or 14.11.2026. Nothing was saved."
     }
 
     /** Numeric dates seen in CSV imports and receipts: dd/MM/yyyy, dd.MM.yyyy,

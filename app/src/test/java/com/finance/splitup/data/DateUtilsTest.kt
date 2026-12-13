@@ -14,14 +14,14 @@ class DateUtilsTest {
     fun testNormalizeExpenseDate_today_storesConcreteDate() {
         val normalized = DateUtils.normalizeExpenseDate("Today")
         val todayStr = LocalDate.now().format(DateTimeFormatter.ofPattern("MMM dd, yyyy", Locale.US))
-        assertTrue("Normalized date should contain today's date $todayStr but was $normalized", normalized.contains(todayStr))
+        assertTrue("Normalized date should contain today's date $todayStr but was $normalized", normalized!!.contains(todayStr))
     }
 
     @Test
     fun testNormalizeExpenseDate_yesterday_storesConcreteDate() {
         val normalized = DateUtils.normalizeExpenseDate("Yesterday")
         val yesterdayStr = LocalDate.now().minusDays(1).format(DateTimeFormatter.ofPattern("MMM dd, yyyy", Locale.US))
-        assertTrue("Normalized date should contain yesterday's date $yesterdayStr but was $normalized", normalized.contains(yesterdayStr))
+        assertTrue("Normalized date should contain yesterday's date $yesterdayStr but was $normalized", normalized!!.contains(yesterdayStr))
     }
 
     @Test

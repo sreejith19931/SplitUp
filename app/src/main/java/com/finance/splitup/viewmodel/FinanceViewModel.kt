@@ -741,11 +741,18 @@ class FinanceViewModel @JvmOverloads constructor(
         get() = totalIncome - totalSpent
 
     fun addIncome(title: String, amount: Double, source: String, currency: String = defaultCurrency, date: String = "Today") {
+        val normalizedIncomeDate = com.finance.splitup.data.DateUtils.normalizeExpenseDate(date)
+        if (normalizedIncomeDate == null) {
+            com.finance.splitup.data.UiMessage.show(
+                com.finance.splitup.data.DateUtils.unreadableDateMessage(date)
+            )
+            return
+        }
         val income = com.finance.splitup.data.db.IncomeEntity(
             title = title.ifBlank { "Income" },
             amount = amount,
             source = source.ifBlank { "Salary" },
-            date = com.finance.splitup.data.DateUtils.normalizeExpenseDate(date),
+            date = normalizedIncomeDate,
             currency = currency
         )
         val eurAmount = Currencies.convertToEUR(amount, currency)
@@ -780,6 +787,13 @@ class FinanceViewModel @JvmOverloads constructor(
     }
 
     fun addInvestment(title: String, amount: Double, category: String, brokerOrPlatform: String = "", transactionType: String = "BUY", currency: String = defaultCurrency, date: String = "Today", description: String = "") {
+        val normalizedInvestmentDate = com.finance.splitup.data.DateUtils.normalizeExpenseDate(date)
+        if (normalizedInvestmentDate == null) {
+            com.finance.splitup.data.UiMessage.show(
+                com.finance.splitup.data.DateUtils.unreadableDateMessage(date)
+            )
+            return
+        }
         val investment = com.finance.splitup.data.db.InvestmentEntity(
             title = title.ifBlank { "Investment" },
             amount = amount,
@@ -787,7 +801,7 @@ class FinanceViewModel @JvmOverloads constructor(
             brokerOrPlatform = brokerOrPlatform,
             transactionType = transactionType,
             description = description,
-            date = com.finance.splitup.data.DateUtils.normalizeExpenseDate(date),
+            date = normalizedInvestmentDate,
             currency = currency
         )
         val eurAmount = Currencies.convertToEUR(amount, currency)
@@ -822,8 +836,15 @@ class FinanceViewModel @JvmOverloads constructor(
     }
 
     fun updateInvestment(investment: com.finance.splitup.data.db.InvestmentEntity) {
+        val investmentDate = com.finance.splitup.data.DateUtils.normalizeExpenseDate(investment.date)
+        if (investmentDate == null) {
+            com.finance.splitup.data.UiMessage.show(
+                com.finance.splitup.data.DateUtils.unreadableDateMessage(investment.date)
+            )
+            return
+        }
         val normalized = investment.copy(
-            date = com.finance.splitup.data.DateUtils.normalizeExpenseDate(investment.date),
+            date = investmentDate,
             updatedAt = System.currentTimeMillis(),
             isDirty = true
         )
@@ -1496,6 +1517,12 @@ class FinanceViewModel @JvmOverloads constructor(
         }
 
         val normalizedDate = com.finance.splitup.data.DateUtils.normalizeExpenseDate(date)
+        if (normalizedDate == null) {
+            com.finance.splitup.data.UiMessage.show(
+                com.finance.splitup.data.DateUtils.unreadableDateMessage(date)
+            )
+            return
+        }
         val newExpense = Expense(
             title = title,
             amount = amount,
@@ -1534,7 +1561,20 @@ class FinanceViewModel @JvmOverloads constructor(
             onDone(0)
             return
         }
-        val normalized = expenses.map { it.copy(date = com.finance.splitup.data.DateUtils.normalizeExpenseDate(it.date)) }
+        // A row with a date the app cannot read is skipped, never moved to
+        // today: a bulk import must not invent dates.
+        val normalized = expenses.mapNotNull { expense ->
+            val date = com.finance.splitup.data.DateUtils.normalizeExpenseDate(expense.date)
+            if (date == null) {
+                com.finance.splitup.data.AppLog.w(
+                    "FinanceViewModel",
+                    "CSV row skipped, unreadable date: ${expense.date} (${expense.title})"
+                )
+                null
+            } else {
+                expense.copy(date = date)
+            }
+        }
         if (repository != null) {
             viewModelScope.launch {
                 try {
@@ -1596,9 +1636,14 @@ class FinanceViewModel @JvmOverloads constructor(
     }
 
     fun updateExpense(expense: Expense) {
-        val normalizedExpense = expense.copy(
-            date = com.finance.splitup.data.DateUtils.normalizeExpenseDate(expense.date)
-        )
+        val expenseDate = com.finance.splitup.data.DateUtils.normalizeExpenseDate(expense.date)
+        if (expenseDate == null) {
+            com.finance.splitup.data.UiMessage.show(
+                com.finance.splitup.data.DateUtils.unreadableDateMessage(expense.date)
+            )
+            return
+        }
+        val normalizedExpense = expense.copy(date = expenseDate)
         if (repository != null) {
             viewModelScope.launch {
                 repository.insertExpense(normalizedExpense)
@@ -2088,6 +2133,18 @@ class FinanceViewModel @JvmOverloads constructor(
         target: com.finance.splitup.data.TransferTarget
     ): Boolean {
         return try {
+            // The cloud decides first, inside a transaction that checks the
+            // owner this device expected. A second transfer from a stale copy
+            // loses instead of overwriting this one.
+            val moved = com.finance.splitup.data.CloudSyncManager.transferGroupOwner(
+                groupId = group.id,
+                expectedOwnerEmail = group.ownerEmail,
+                newOwnerEmail = target.email,
+                newOwnerName = target.name
+            )
+            // false = another device already owns the group; null = the cloud
+            // cannot be reached, so the local transfer still runs.
+            if (moved == false) return false
             val updated = group.copy(
                 ownerEmail = target.email,
                 createdBy = target.name,
@@ -2758,6 +2815,12 @@ class FinanceViewModel @JvmOverloads constructor(
             val actualPayer = paidBy.ifBlank { "You" }
             val actualTitle = title.ifBlank { "Shared Expense" }
             val normalizedDate = com.finance.splitup.data.DateUtils.normalizeExpenseDate(date)
+            if (normalizedDate == null) {
+                com.finance.splitup.data.UiMessage.show(
+                    com.finance.splitup.data.DateUtils.unreadableDateMessage(date)
+                )
+                return@launch
+            }
             // Freeze the rate of the day, so a later refresh cannot move this row.
             val frozenRate = com.finance.splitup.data.FxRate.freeze(currency, lastRateDate())
             val expense = GroupExpense(
@@ -2972,8 +3035,15 @@ class FinanceViewModel @JvmOverloads constructor(
             } else {
                 com.finance.splitup.data.FxRate.freeze(expense.currency, lastRateDate())
             }
+            val expenseDate = com.finance.splitup.data.DateUtils.normalizeExpenseDate(expense.date)
+            if (expenseDate == null) {
+                com.finance.splitup.data.UiMessage.show(
+                    com.finance.splitup.data.DateUtils.unreadableDateMessage(expense.date)
+                )
+                return@launch
+            }
             val normalizedExpense = expense.copy(
-                date = com.finance.splitup.data.DateUtils.normalizeExpenseDate(expense.date),
+                date = expenseDate,
                 fxRateToEur = frozenRate.first,
                 fxRateDate = frozenRate.second
             )

@@ -24,7 +24,7 @@ class DateRangeFilterTest {
         val date = DateUtils.normalizeExpenseDate(
             lastMonth.format(java.time.format.DateTimeFormatter.ofPattern("MMM dd, yyyy"))
         )
-        assertFalse(matches(date))
+        assertFalse(matches(date!!))
     }
 
     @Test
@@ -32,7 +32,7 @@ class DateRangeFilterTest {
         val date = DateUtils.normalizeExpenseDate(
             LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("MMM dd, yyyy"))
         )
-        assertTrue(matches(date))
+        assertTrue(matches(date!!))
     }
 
     @Test
@@ -148,6 +148,6 @@ class DateRangeFilterTest {
         val date = DateUtils.normalizeExpenseDate(
             firstOfMonth.format(java.time.format.DateTimeFormatter.ofPattern("MMM dd, yyyy"))
         )
-        assertTrue(matches(date))
+        assertTrue(matches(date!!))
     }
 }

@@ -128,8 +128,10 @@ object CsvExportImporter {
                 val adjustedAmount = if (isIncomeRow) kotlin.math.abs(parsedAmount) else parsedAmount
                 // Normalize into the app-canonical date so range filters
                 // ("This Month" etc.) classify the expense correctly.
+                // An unreadable date keeps its raw text here; the import path
+                // then skips the row instead of moving it to today.
                 val date = if (cell(dateIdx).isNotBlank()) {
-                    DateUtils.normalizeExpenseDate(cell(dateIdx))
+                    DateUtils.normalizeExpenseDate(cell(dateIdx)) ?: cell(dateIdx)
                 } else "Today"
                 val paidBy = if (cell(paidByIdx).isNotBlank()) cell(paidByIdx) else "You"
                 val currency = if (cell(currencyIdx).isNotBlank()) cell(currencyIdx) else Currencies.EUR

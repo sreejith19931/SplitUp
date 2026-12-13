@@ -2,25 +2,25 @@
 
 ## [1.7.2] - 2026-12-13 (versionCode 28)
 
+### Fixed
+- A member who is settled up shows 0,00 in a group on a German phone, not 0.00.
+- A PDF statement shows the date of each row instead of the word "Today".
+
 ### Changed
-- Dates and amounts follow your phone's language. A German phone shows 13.12.2026 and 1.234,56.
-- Every screen text is now translated. The app speaks German and English.
-- Notification titles carry no emoji, and the channel names follow your language.
+- Dates and amounts follow your phone language on every screen and in the PDF. A German phone shows 13.12.2026 and 1.234,56.
+- Every screen speaks German and English, and the text lives in one place per language.
 - The amount on the dashboard counts up from the old value, not from zero.
 - The date field is a normal button, so a screen reader can say what it does.
 - The QR screen hides your email until you tap Show email.
-
-### Fixed
-- Your own expenses keep the exchange rate of the day you entered them.
-- A failed upload of an income, investment, budget, subscription or group is now listed as not yet uploaded, and it retries.
-- An old expense with a date the app cannot read shows the date as it is, with a note, instead of today.
+- Notification names follow your language, and the titles carry no emoji.
 - A deleted group that you open from a notification has a Back to groups button.
 - The WhatsApp button says "Share the invite link" when WhatsApp is not installed.
 - A receipt item's "Assigned to" line is bigger and can wrap to two lines.
-- A zero balance in a group shows 0,00 in a German phone, not 0.00.
-- A PDF statement prints the date of each row, not the word "Today".
 - An error card looks like an error again in Light mode.
 - The spending chart reads every category to a screen reader, not only the total.
+- Your own expenses keep the exchange rate of the day you entered them.
+- A failed upload of an income, investment, budget, subscription or group is listed as not yet uploaded, and it retries.
+- An old expense with a date the app cannot read shows the date as it is, with a note.
 
 ## [1.7.1] - 2026-12-11 (versionCode 27)
 

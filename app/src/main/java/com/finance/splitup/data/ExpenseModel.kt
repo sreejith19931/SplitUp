@@ -18,6 +18,11 @@ data class Expense(
     val receiptImagePath: String? = null,
     val receiptUrl: String? = null,
     val lineItems: List<ReceiptLineItem> = emptyList(),
+    // The rate of the day this row was entered, frozen like the rate of a group
+    // row: a refresh must not move a past total. 0 = an old row (live rate).
+    val fxRateToEur: Double = 0.0,
+    // When that rate was fetched, shown next to the amount. 0 when none was used.
+    val fxRateDate: Long = 0L,
     val updatedAt: Long = System.currentTimeMillis()
 )
 
@@ -383,12 +388,16 @@ object DateUtils {
         return try { java.time.LocalDate.of(year, month, day) } catch (_: Exception) { null }
     }
 
-    fun parseExpenseDate(dateStr: String, updatedAt: Long = 0L): java.time.LocalDate {
+    /**
+     * The date of a stored row, or null when the stored text is not a date.
+     * The screens show such a value as it is, with a note, never as today.
+     */
+    fun parseExpenseDateOrNull(dateStr: String, updatedAt: Long = 0L): java.time.LocalDate? {
         val trimmed = dateStr.trim()
         if (trimmed.isBlank()) {
             return if (updatedAt > 0L) {
                 java.time.Instant.ofEpochMilli(updatedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-            } else java.time.LocalDate.now()
+            } else null
         }
 
         tryParseNumericDate(trimmed)?.let { return it }
@@ -423,13 +432,27 @@ object DateUtils {
             return monthDay.atYear(year)
         } catch (_: Exception) {}
 
-        return if (updatedAt > 0L) {
-            java.time.Instant.ofEpochMilli(updatedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-        } else java.time.LocalDate.now()
+        if (updatedAt > 0L) {
+            return java.time.Instant.ofEpochMilli(updatedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        }
+        return null
     }
 
+    /** A stored date, or today when the row carries nothing usable (filters). */
+    fun parseExpenseDate(dateStr: String, updatedAt: Long = 0L): java.time.LocalDate =
+        parseExpenseDateOrNull(dateStr, updatedAt) ?: java.time.LocalDate.now()
+
+    /** Shown when a stored date cannot be read: the raw value and a note. */
+    const val UNREADABLE_DATE_NOTE = "date not recognised"
+
     fun formatDisplayDate(dateStr: String, updatedAt: Long = 0L, todayOverride: java.time.LocalDate? = null): String {
-        val parsedDate = parseExpenseDate(dateStr, updatedAt)
+        val parsedDate = parseExpenseDateOrNull(dateStr, updatedAt)
+        if (parsedDate == null) {
+            // Keep what is stored and say it is not understood. Pretending it is
+            // today moved a row into the wrong month without a word.
+            val raw = dateStr.trim().ifBlank { "(no date)" }
+            return "$raw · $UNREADABLE_DATE_NOTE"
+        }
         val today = todayOverride ?: java.time.LocalDate.now()
         val timeStr = extractTime(dateStr)
         val timePart = if (timeStr != null) ", $timeStr" else ""
@@ -437,7 +460,7 @@ object DateUtils {
         return when (parsedDate) {
             today -> "Today$timePart"
             today.minusDays(1) -> "Yesterday"
-            else -> parsedDate.format(outputDateFormat)
+            else -> LocaleFormats.mediumDate(parsedDate)
         }
     }
 

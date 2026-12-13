@@ -210,7 +210,7 @@ interface FinanceDao {
     }
 }
 
-@Database(entities = [ExpenseEntity::class, GroupEntity::class, BudgetEntity::class, UserProfileEntity::class, ActivityLogEntity::class, RecurringExpenseEntity::class, IncomeEntity::class, GroupApprovalRequestEntity::class, InvestmentEntity::class], version = 28, exportSchema = true)
+@Database(entities = [ExpenseEntity::class, GroupEntity::class, BudgetEntity::class, UserProfileEntity::class, ActivityLogEntity::class, RecurringExpenseEntity::class, IncomeEntity::class, GroupApprovalRequestEntity::class, InvestmentEntity::class], version = 29, exportSchema = true)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun financeDao(): FinanceDao
@@ -318,6 +318,15 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        // v29: a personal expense keeps the rate of the day it was entered, the
+        // same way a group row does. 0 means an old row, which uses the live rate.
+        internal val MIGRATION_28_29 = object : androidx.room.migration.Migration(28, 29) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE expenses ADD COLUMN fxRateToEur REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE expenses ADD COLUMN fxRateDate INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         /**
          * Every migration, oldest first. The database builder and the upgrade
          * test use the same list, so a new migration cannot be added to one and
@@ -327,7 +336,7 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18,
             MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
             MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
-            MIGRATION_26_27, MIGRATION_27_28
+            MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29
         )
 
         fun getDatabase(context: Context): AppDatabase {

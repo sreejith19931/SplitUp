@@ -1393,8 +1393,10 @@ object CloudSyncManager {
                     .set(income)
                     .await()
             }
+            PushFailures.clear(appContextFor(null), PushFailures.incomeKey(income.id))
         } catch (e: Exception) {
             AppLog.e(TAG, "Failed syncIncomeToCloud ${income.id}", e)
+            PushFailures.record(appContextFor(null), PushFailures.incomeKey(income.id), income.title.ifBlank { "Income" })
         }
     }
 
@@ -1427,8 +1429,10 @@ object CloudSyncManager {
                     .set(investment)
                     .await()
             }
+            PushFailures.clear(appContextFor(null), PushFailures.investmentKey(investment.id))
         } catch (e: Exception) {
             AppLog.e(TAG, "Failed syncInvestmentToCloud ${investment.id}", e)
+            PushFailures.record(appContextFor(null), PushFailures.investmentKey(investment.id), investment.title.ifBlank { "Investment" })
         }
     }
 
@@ -1675,8 +1679,10 @@ object CloudSyncManager {
                 // keeps adopted expenses too.
                 repository?.insertGroupClean(updatedGroup)
             }
+            PushFailures.clear(appContextFor(null), PushFailures.groupKey(group.id))
         } catch (e: Exception) {
             AppLog.e(TAG, "Failed syncGroupToCloud ${group.id}", e)
+            PushFailures.record(appContextFor(null), PushFailures.groupKey(group.id), group.name.ifBlank { "Group" })
         }
     }
 
@@ -1864,8 +1870,10 @@ object CloudSyncManager {
                     .set(mapOf("category" to category, "limit" to limit, "updatedAt" to System.currentTimeMillis()))
                     .await()
             }
+            PushFailures.clear(appContextFor(null), PushFailures.budgetKey(category))
         } catch (e: Exception) {
             AppLog.e(TAG, "Failed syncBudgetToCloud $category", e)
+            PushFailures.record(appContextFor(null), PushFailures.budgetKey(category), "Budget: $category")
         }
     }
 
@@ -1881,8 +1889,10 @@ object CloudSyncManager {
                     .set(recurring)
                     .await()
             }
+            PushFailures.clear(appContextFor(null), PushFailures.recurringKey(recurring.id))
         } catch (e: Exception) {
             AppLog.e(TAG, "Failed syncRecurringExpenseToCloud ${recurring.id}", e)
+            PushFailures.record(appContextFor(null), PushFailures.recurringKey(recurring.id), recurring.title.ifBlank { "Recurring expense" })
         }
     }
 

@@ -143,13 +143,28 @@ data class ExpenseEntity(
     val receiptImagePath: String? = null,
     val receiptUrl: String? = null,
     val lineItems: List<ReceiptLineItem> = emptyList(),
+    // The rate of the day this row was entered (0 = an old row: live rate).
+    val fxRateToEur: Double = 0.0,
+    val fxRateDate: Long = 0L,
     val updatedAt: Long = System.currentTimeMillis(),
     val isDirty: Boolean = true
 ) {
-    fun toDomain() = Expense(id, title, amount, category, date, description, paidBy, currency, paymentMethod, receiptImagePath, receiptUrl, lineItems, updatedAt)
+    fun toDomain() = Expense(
+        id = id, title = title, amount = amount, category = category, date = date,
+        description = description, paidBy = paidBy, currency = currency,
+        paymentMethod = paymentMethod, receiptImagePath = receiptImagePath,
+        receiptUrl = receiptUrl, lineItems = lineItems,
+        fxRateToEur = fxRateToEur, fxRateDate = fxRateDate, updatedAt = updatedAt
+    )
     companion object {
         fun fromDomain(expense: Expense, isDirty: Boolean = true) = ExpenseEntity(
-            expense.id, expense.title, expense.amount, expense.category, expense.date, expense.description, expense.paidBy, expense.currency, expense.paymentMethod, expense.receiptImagePath, expense.receiptUrl, expense.lineItems, expense.updatedAt, isDirty
+            id = expense.id, title = expense.title, amount = expense.amount,
+            category = expense.category, date = expense.date, description = expense.description,
+            paidBy = expense.paidBy, currency = expense.currency,
+            paymentMethod = expense.paymentMethod, receiptImagePath = expense.receiptImagePath,
+            receiptUrl = expense.receiptUrl, lineItems = expense.lineItems,
+            fxRateToEur = expense.fxRateToEur, fxRateDate = expense.fxRateDate,
+            updatedAt = expense.updatedAt, isDirty = isDirty
         )
     }
 }

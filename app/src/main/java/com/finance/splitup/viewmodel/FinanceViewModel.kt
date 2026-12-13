@@ -155,7 +155,7 @@ class FinanceViewModel @JvmOverloads constructor(
             currency = p.currency,
             onResult = { isPending ->
                 if (isPending) {
-                    com.finance.splitup.data.UiMessage.showLong("Settlement payment request sent to ${p.payee} for approval! ✉️")
+                    com.finance.splitup.data.UiMessage.showLong("Settlement payment request sent to ${p.payee} for approval!")
                 } else {
                     com.finance.splitup.data.UiMessage.show("Payment of ${Currencies.getSymbol(p.currency)}${String.format(java.util.Locale.US, "%.2f", p.amount)} from ${p.payer} to ${p.payee} recorded!")
                 }
@@ -758,7 +758,7 @@ class FinanceViewModel @JvmOverloads constructor(
         val eurAmount = Currencies.convertToEUR(amount, currency)
         if (eurAmount >= INCOME_ALERT_EUR_THRESHOLD) {
             postSystemNotification(
-                "High Income Recorded 💰",
+                "High Income Recorded",
                 "You logged income '${income.title}' of ${Currencies.getSymbol(currency)}${String.format(java.util.Locale.US, "%.2f", amount)}.",
                 CHANNEL_FINANCIAL_ALERTS
             )
@@ -807,7 +807,7 @@ class FinanceViewModel @JvmOverloads constructor(
         val eurAmount = Currencies.convertToEUR(amount, currency)
         if (eurAmount >= INVESTMENT_ALERT_EUR_THRESHOLD) {
             postSystemNotification(
-                "Investment Recorded 📈",
+                "Investment Recorded",
                 "You logged investment '${investment.title}' of ${Currencies.getSymbol(currency)}${String.format(java.util.Locale.US, "%.2f", amount)}.",
                 CHANNEL_FINANCIAL_ALERTS
             )
@@ -1060,7 +1060,7 @@ class FinanceViewModel @JvmOverloads constructor(
                                 val localGrp = repository?.getGroupById(groupId) ?: _groupsFallback.value.find { it.id == groupId }
                                 if (localGrp != null && notifiedGroupIds.add("deleted_$groupId")) {
                                     postSystemNotification(
-                                        "🗑️ Group Deleted",
+                                        "Group Deleted",
                                         "The group '${localGrp.name}' has been deleted by its owner.",
                                         CHANNEL_GROUP_ACTIVITY,
                                         groupId = groupId
@@ -1102,7 +1102,7 @@ class FinanceViewModel @JvmOverloads constructor(
                                         }
                                         if (!isCreatedBySelf && addedBy != null && notifiedGroupIds.add("new_group_${group.id}")) {
                                             postSystemNotification(
-                                                "🎉 Added to New Group",
+                                                "Added to New Group",
                                                 "You were added to '${group.name}' by $addedBy!",
                                                 CHANNEL_GROUP_ACTIVITY,
                                                 groupId = group.id
@@ -1120,7 +1120,7 @@ class FinanceViewModel @JvmOverloads constructor(
                                                 val symbol = Currencies.getSymbol(newExp.currency)
                                                 val amountStr = String.format(java.util.Locale.US, "%.2f", newExp.amount)
                                                 postSystemNotification(
-                                                    "💰 New Group Expense Logged",
+                                                    "New Group Expense Logged",
                                                     "${newExp.paidBy} added '${newExp.title}' ($symbol$amountStr) in '${group.name}'",
                                                     CHANNEL_GROUP_ACTIVITY,
                                                     groupId = group.id
@@ -1137,7 +1137,7 @@ class FinanceViewModel @JvmOverloads constructor(
                                         for (newMember in newMembers) {
                                             if (notifiedGroupIds.add("member_${group.id}_$newMember")) {
                                                 postSystemNotification(
-                                                    "👥 Group Member Joined",
+                                                    "Group Member Joined",
                                                     "$newMember has joined ${group.name}!",
                                                     CHANNEL_GROUP_ACTIVITY,
                                                     groupId = group.id
@@ -1221,7 +1221,7 @@ class FinanceViewModel @JvmOverloads constructor(
                                     com.finance.splitup.data.CloudSyncManager.markGroupLocallyTombstoned(context, localGroup.id)
                                     if (notifiedGroupIds.add("deleted_${localGroup.id}")) {
                                         postSystemNotification(
-                                            "🗑️ Group Deleted",
+                                            "Group Deleted",
                                             "The group '${localGroup.name}' has been deleted by its owner.",
                                             CHANNEL_GROUP_ACTIVITY,
                                             groupId = localGroup.id
@@ -1314,7 +1314,7 @@ class FinanceViewModel @JvmOverloads constructor(
                         val alreadyNotified = prefs?.getBoolean(prefsKey, false) ?: false
                         if (!alreadyNotified) {
                             postSystemNotification(
-                                "Friend Joined SplitUp! 🎉",
+                                "Friend Joined SplitUp!",
                                 "Your contact ${contact.name} ($email) is now on SplitUp. Start splitting expenses with them!"
                             )
                             prefs?.edit()?.putBoolean(prefsKey, true)?.apply()
@@ -1400,7 +1400,7 @@ class FinanceViewModel @JvmOverloads constructor(
     val totalSpent: Double
         get() = expenses.value
             .filter { it.category != ExpenseCategories.INCOME }
-            .sumOf { Currencies.convert(it.amount, it.currency, defaultCurrency) }
+            .sumOf { com.finance.splitup.data.FxRate.convertExpense(it, defaultCurrency) }
 
     fun getSpendingForCategory(category: String): Double {
         // Budgets are monthly, so alerts compare this month's spend only.
@@ -1503,13 +1503,13 @@ class FinanceViewModel @JvmOverloads constructor(
         if (eurAmount >= EXPENSE_ALERT_EUR_THRESHOLD) {
             if (category.equals(ExpenseCategories.INCOME, ignoreCase = true)) {
                 postSystemNotification(
-                    "High Income Recorded 💰",
+                    "High Income Recorded",
                     "You logged income '$title' of ${Currencies.getSymbol(currency)}${String.format(java.util.Locale.US, "%.2f", amount)}.",
                     CHANNEL_FINANCIAL_ALERTS
                 )
             } else {
                 postSystemNotification(
-                    "High-Value Expense Logged 💸",
+                    "High-Value Expense Logged",
                     "You logged '$title' of ${Currencies.getSymbol(currency)}${String.format(java.util.Locale.US, "%.2f", amount)} under '$category'.",
                     CHANNEL_FINANCIAL_ALERTS
                 )
@@ -1523,6 +1523,8 @@ class FinanceViewModel @JvmOverloads constructor(
             )
             return
         }
+        // Freeze the rate of the day, as a group row does.
+        val frozenRate = com.finance.splitup.data.FxRate.freeze(currency, lastRateDate())
         val newExpense = Expense(
             title = title,
             amount = amount,
@@ -1533,7 +1535,9 @@ class FinanceViewModel @JvmOverloads constructor(
             currency = currency,
             paymentMethod = paymentMethod,
             receiptImagePath = receiptImagePath,
-            lineItems = lineItems
+            lineItems = lineItems,
+            fxRateToEur = frozenRate.first,
+            fxRateDate = frozenRate.second
         )
         com.finance.splitup.data.CategoryDetector.learnCategory(title, category, getApplication())
         if (repository != null) {
@@ -1643,7 +1647,20 @@ class FinanceViewModel @JvmOverloads constructor(
             )
             return
         }
-        val normalizedExpense = expense.copy(date = expenseDate)
+        // Keep the rate the row was entered with; a currency change needs a new one.
+        val storedExpense = expenses.value.find { it.id == expense.id }
+        val frozenRate = if (storedExpense != null &&
+            com.finance.splitup.data.FxRate.code(storedExpense.currency) == com.finance.splitup.data.FxRate.code(expense.currency)
+        ) {
+            storedExpense.fxRateToEur to storedExpense.fxRateDate
+        } else {
+            com.finance.splitup.data.FxRate.freeze(expense.currency, lastRateDate())
+        }
+        val normalizedExpense = expense.copy(
+            date = expenseDate,
+            fxRateToEur = frozenRate.first,
+            fxRateDate = frozenRate.second
+        )
         if (repository != null) {
             viewModelScope.launch {
                 repository.insertExpense(normalizedExpense)
@@ -1948,7 +1965,7 @@ class FinanceViewModel @JvmOverloads constructor(
 
             val updatedGroup = group.copy(members = updatedMembers, pendingMembers = updatedPending, memberUids = updatedUids, memberEmails = updatedEmails)
             logActivity(groupId, selfName, "MEMBER_JOINED", "Accepted group invitation")
-            postSystemNotification("Invitation Accepted! 🎉", "You joined the group '${group.name}'.", CHANNEL_GROUP_ACTIVITY)
+            postSystemNotification("Invitation Accepted!", "You joined the group '${group.name}'.", CHANNEL_GROUP_ACTIVITY)
 
             persistAndSyncGroup(groupId, updatedGroup)
         }
@@ -2012,7 +2029,7 @@ class FinanceViewModel @JvmOverloads constructor(
         }
         val groupName = group?.name ?: "Group"
         postSystemNotification(
-            "🗑️ Group Deleted",
+            "Group Deleted",
             "You deleted the group '$groupName'.",
             CHANNEL_GROUP_ACTIVITY,
             groupId = groupId
@@ -2408,7 +2425,7 @@ class FinanceViewModel @JvmOverloads constructor(
             triggerImmediateSync()
         }
         postSystemNotification(
-            "📦 Group Archived",
+            "Group Archived",
             "You archived the group '${group.name}'.",
             CHANNEL_GROUP_ACTIVITY,
             groupId = groupId
@@ -2482,7 +2499,7 @@ class FinanceViewModel @JvmOverloads constructor(
     private fun purgeDeletedGroupLocally(groupId: String) {
         val groupName = groups.value.find { it.id == groupId }?.name ?: "Group"
         postSystemNotification(
-            "⚠️ Action Blocked",
+            "Action Blocked",
             "The group '$groupName' has been deleted by its owner and can no longer be modified.",
             CHANNEL_GROUP_ACTIVITY
         )
@@ -2551,12 +2568,12 @@ class FinanceViewModel @JvmOverloads constructor(
                 val updatedGroup = group.copy(members = updatedMembers, pendingMembers = updatedPending, memberEmails = updatedEmails)
                 logActivity(groupId, selfName, "MEMBER_ADDED", "Invited member '$resolvedName'")
                 if (isPending) {
-                    postSystemNotification("✉️ Group Invitation Sent", "Invitation sent to $resolvedName for ${group.name}.", CHANNEL_GROUP_ACTIVITY)
+                    postSystemNotification("Group Invitation Sent", "Invitation sent to $resolvedName for ${group.name}.", CHANNEL_GROUP_ACTIVITY)
                 } else {
-                    postSystemNotification("🎉 Group Member Joined", "$resolvedName has joined ${group.name}!", CHANNEL_GROUP_ACTIVITY)
+                    postSystemNotification("Group Member Joined", "$resolvedName has joined ${group.name}!", CHANNEL_GROUP_ACTIVITY)
                     // Tell the rest of the group even when their app is in the background.
                     com.finance.splitup.data.CloudSyncApprovals.sendGroupActivityNotification(
-                        updatedGroup, "Group Member Joined 🎉", "$resolvedName has joined '${group.name}'."
+                        updatedGroup, "Group Member Joined", "$resolvedName has joined '${group.name}'."
                     )
                 }
                 persistAndSyncGroup(groupId, updatedGroup)
@@ -2667,16 +2684,16 @@ class FinanceViewModel @JvmOverloads constructor(
             }
             // Notify remaining members about the departure
             if (updatedMembers.isNotEmpty()) {
-                postSystemNotification("👥 Group Member Left", "$memberName has left ${group.name} group.", CHANNEL_GROUP_ACTIVITY)
+                postSystemNotification("Group Member Left", "$memberName has left ${group.name} group.", CHANNEL_GROUP_ACTIVITY)
                 com.finance.splitup.data.CloudSyncApprovals.sendGroupActivityNotification(
-                    updatedGroup, "Group Member Left 👥", "$memberName has left '${group.name}'."
+                    updatedGroup, "Group Member Left", "$memberName has left '${group.name}'."
                 )
             }
             // The removed member must hear about it too — without this they only
             // find out when their local copy silently changes on next sync.
             if (resolvedEmail.isNotBlank() || memberName.isNotBlank()) {
                 com.finance.splitup.data.CloudSyncApprovals.sendGroupActivityNotification(
-                    group, "Removed from '${group.name}' 👋",
+                    group, "Removed from '${group.name}'",
                     "$selfName removed you from '${group.name}'.",
                     targetEmail = resolvedEmail.ifBlank { null },
                     targetName = memberName
@@ -2766,7 +2783,7 @@ class FinanceViewModel @JvmOverloads constructor(
                         }
                         if (!wasAlreadyMember) {
                             postSystemNotification(
-                                "Member Joined Group! 🎉",
+                                "Member Joined Group!",
                                 "$currentUserName has accepted the invite and joined '${group.name}'."
                             )
                         }
@@ -2880,7 +2897,7 @@ class FinanceViewModel @JvmOverloads constructor(
             if (!isSelfPayer) {
                 if (category == ExpenseCategories.SETTLEMENT || actualTitle.contains("Settlement", ignoreCase = true)) {
                     postSystemNotification(
-                        "Settlement Payment Recorded 🎉",
+                        "Settlement Payment Recorded",
                         "$actualPayer recorded settlement of $symbol${String.format(java.util.Locale.US, "%.2f", amount)} in '${group.name}'",
                         CHANNEL_GROUP_ACTIVITY
                     )
@@ -2906,9 +2923,9 @@ class FinanceViewModel @JvmOverloads constructor(
                 repository.insertGroup(updatedGroup)
                 com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(updatedGroup, repository, getApplication())
                 val notifTitle = if (category == ExpenseCategories.SETTLEMENT || actualTitle.contains("Settlement", ignoreCase = true)) {
-                    "Settlement Payment Recorded 🎉"
+                    "Settlement Payment Recorded"
                 } else {
-                    "New Group Expense 💰"
+                    "New Group Expense"
                 }
                 val notifBody = "$actualPayer added '$actualTitle' ($symbol${String.format(java.util.Locale.US, "%.2f", amount)}) in '${group.name}'"
                 com.finance.splitup.data.CloudSyncApprovals.sendGroupActivityNotification(updatedGroup, notifTitle, notifBody)
@@ -3062,7 +3079,7 @@ class FinanceViewModel @JvmOverloads constructor(
                 if (requiresApproval && ownerEmail != null) {
                     withdrawPendingRequests(group, normalizedExpense.id, "EXPENSE_EDIT")
                     postSystemNotification(
-                        "Request Withdrawn ↩️",
+                        "Request Withdrawn",
                         "Your edit was reverted — the pending approval request in '${group.name}' was withdrawn.",
                         CHANNEL_GROUP_ACTIVITY
                     )

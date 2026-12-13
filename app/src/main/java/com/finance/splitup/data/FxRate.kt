@@ -42,6 +42,10 @@ object FxRate {
         return Currencies.convert(eur, Currencies.EUR, toCurrency)
     }
 
+    /** Converts a personal expense with the rate frozen on its row. */
+    fun convertExpense(expense: Expense, toCurrency: String): Double =
+        convert(expense.amount, expense.currency, toCurrency, expense.fxRateToEur)
+
     /**
      * The rate to store on a new row, and the date of that rate.
      * A euro row needs neither, so both stay 0.
@@ -63,7 +67,15 @@ object FxRate {
             .maxOfOrNull { it.fxRateDate } ?: 0L
     }
 
-    /** "12 Dec 2026" for a rate date. */
+    /** The rate date as the device shows a date: "13. Dez. 2026" on a German phone. */
+    fun displayLabel(dateMs: Long): String =
+        LocaleFormats.mediumDate(
+            java.time.Instant.ofEpochMilli(dateMs)
+                .atZone(java.time.ZoneId.systemDefault())
+                .toLocalDate()
+        )
+
+    /** "12 Dec 2026" for a rate date (reports keep one fixed form). */
     fun label(dateMs: Long): String =
         java.time.Instant.ofEpochMilli(dateMs)
             .atZone(java.time.ZoneId.systemDefault())

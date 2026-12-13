@@ -74,6 +74,16 @@ object PushFailures {
     /** Key for the batched push of personal data. */
     const val PERSONAL_DATA = "personal-data"
 
+    fun incomeKey(id: String): String = "income:$id"
+
+    fun investmentKey(id: String): String = "investment:$id"
+
+    fun budgetKey(category: String): String = "budget:$category"
+
+    fun recurringKey(id: String): String = "recurring:$id"
+
+    fun groupKey(id: String): String = "group:$id"
+
     fun log(context: Context?): PushFailureLog {
         val ctx = context ?: return PushFailureLog.empty()
         return try {

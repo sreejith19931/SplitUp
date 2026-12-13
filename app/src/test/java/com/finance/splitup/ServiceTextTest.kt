@@ -114,6 +114,16 @@ class ServiceTextTest {
         )
     }
 
+    @Test
+    fun thePdfPrintsRealDatesNotRelativeWords() {
+        // "Today" is English and means nothing in a statement read next month.
+        val source = source("PdfGenerator.kt").readText()
+        assertTrue(
+            "PDF dates must use LocaleFormats.mediumDate, not the relative screen label",
+            !source.contains("formatDisplayDate")
+        )
+    }
+
     /** The text of every double-quoted literal on one line. */
     private fun literalsIn(line: String): List<String> =
         Regex("\"((?:[^\"\\\\]|\\\\.)*)\"").findAll(line).map { it.groupValues[1] }.toList()

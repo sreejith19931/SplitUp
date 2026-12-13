@@ -648,7 +648,7 @@ fun GroupDetailContent(
                                     Text(text = when {
                                             bal > 0.01 -> "+$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(bal)}"
                                             bal < -0.01 -> "-$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(-bal)}"
-                                            else -> "${currencySymbol}0.00"
+                                            else -> "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(0.0)}"
                                         }, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = SplitUpType.ChipLabel, color = when {
                                             bal > 0.01 -> EmeraldSuccess
                                             bal < -0.01 -> CrimsonDanger

@@ -17,6 +17,8 @@
 - A deleted group that you open from a notification has a Back to groups button.
 - The WhatsApp button says "Share the invite link" when WhatsApp is not installed.
 - A receipt item's "Assigned to" line is bigger and can wrap to two lines.
+- A zero balance in a group shows 0,00 in a German phone, not 0.00.
+- A PDF statement prints the date of each row, not the word "Today".
 - An error card looks like an error again in Light mode.
 - The spending chart reads every category to a screen reader, not only the total.
 

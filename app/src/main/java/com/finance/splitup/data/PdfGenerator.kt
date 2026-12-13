@@ -14,6 +14,13 @@ import java.time.LocalDate
 
 object PdfGenerator {
 
+    /**
+     * A date inside the PDF: the plain device form, never a word like "Today".
+     * A statement must read the same in six months.
+     */
+    private fun pdfDate(date: String, updatedAt: Long = 0L): String =
+        LocaleFormats.mediumDate(DateUtils.parseExpenseDate(date, updatedAt))
+
     fun generateFullAppSummaryPdf(
         context: Context,
         expenses: List<Expense>,
@@ -104,7 +111,7 @@ object PdfGenerator {
                 canvas.drawRect(40f, y, 555f, y + 22f, borderPaint)
                 canvas.drawText(exp.title.take(25), 50f, y + 15f, bodyPaint)
                 canvas.drawText(exp.category.take(18), 220f, y + 15f, bodyPaint)
-                canvas.drawText(DateUtils.formatDisplayDate(exp.date, exp.updatedAt).take(12), 350f, y + 15f, bodyPaint)
+                canvas.drawText(pdfDate(exp.date, exp.updatedAt).take(12), 350f, y + 15f, bodyPaint)
                 val sym = Currencies.getSymbol(exp.currency)
                 canvas.drawText("$sym${LocaleFormats.fixed2(exp.amount)}", 470f, y + 15f, bodyPaint)
                 y += 22f
@@ -141,7 +148,7 @@ object PdfGenerator {
                     canvas.drawText(inv.title.take(25), 50f, y + 15f, bodyPaint)
                     val catText = if (inv.brokerOrPlatform.isNotBlank()) "${inv.category} (${inv.brokerOrPlatform})" else inv.category
                     canvas.drawText(catText.take(22), 220f, y + 15f, bodyPaint)
-                    canvas.drawText(DateUtils.formatDisplayDate(inv.date, inv.updatedAt).take(12), 350f, y + 15f, bodyPaint)
+                    canvas.drawText(pdfDate(inv.date, inv.updatedAt).take(12), 350f, y + 15f, bodyPaint)
                     val sym = Currencies.getSymbol(inv.currency)
                     canvas.drawText("$sym${LocaleFormats.fixed2(inv.amount)}", 470f, y + 15f, bodyPaint)
                     y += 22f
@@ -180,7 +187,7 @@ object PdfGenerator {
                     canvas.drawRect(40f, y, 555f, y + 20f, borderPaint)
                     canvas.drawText(ge.title.take(22), 50f, y + 14f, bodyPaint)
                     canvas.drawText(String.format(paidByFormat, ge.paidBy), 220f, y + 14f, bodyPaint)
-                    canvas.drawText(DateUtils.formatDisplayDate(ge.date).take(10), 370f, y + 14f, bodyPaint)
+                    canvas.drawText(pdfDate(ge.date).take(10), 370f, y + 14f, bodyPaint)
                     val gsym = Currencies.getSymbol(ge.currency)
                     canvas.drawText("$gsym${LocaleFormats.fixed2(ge.amount)}", 470f, y + 14f, bodyPaint)
                     y += 20f
@@ -372,7 +379,7 @@ object PdfGenerator {
                 canvas.drawRect(40f, y, 555f, y + 22f, borderPaint)
                 canvas.drawText(ge.title.take(24), 50f, y + 15f, bodyPaint)
                 canvas.drawText(ge.paidBy.take(16), 230f, y + 15f, bodyPaint)
-                canvas.drawText(DateUtils.formatDisplayDate(ge.date).take(12), 360f, y + 15f, bodyPaint)
+                canvas.drawText(pdfDate(ge.date).take(12), 360f, y + 15f, bodyPaint)
                 val sym = Currencies.getSymbol(ge.currency)
                 canvas.drawText("$sym${LocaleFormats.fixed2(ge.amount)}", 480f, y + 15f, bodyPaint)
                 totalExp += ge.amount

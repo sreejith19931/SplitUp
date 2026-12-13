@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.7.2] - 2026-12-13 (versionCode 28)
+
+### Changed
+- Dates and amounts follow your phone's language. A German phone shows 13.12.2026 and 1.234,56.
+- Every screen text is now translated. The app speaks German and English.
+- Notification titles carry no emoji, and the channel names follow your language.
+- The amount on the dashboard counts up from the old value, not from zero.
+- The date field is a normal button, so a screen reader can say what it does.
+- The QR screen hides your email until you tap Show email.
+
+### Fixed
+- Your own expenses keep the exchange rate of the day you entered them.
+- A failed upload of an income, investment, budget, subscription or group is now listed as not yet uploaded, and it retries.
+- An old expense with a date the app cannot read shows the date as it is, with a note, instead of today.
+- A deleted group that you open from a notification has a Back to groups button.
+- The WhatsApp button says "Share the invite link" when WhatsApp is not installed.
+- A receipt item's "Assigned to" line is bigger and can wrap to two lines.
+- An error card looks like an error again in Light mode.
+- The spending chart reads every category to a screen reader, not only the total.
+
 ## [1.7.1] - 2026-12-11 (versionCode 27)
 
 ### Fixed

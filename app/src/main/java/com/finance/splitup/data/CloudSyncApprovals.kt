@@ -230,7 +230,7 @@ suspend fun fetchApprovalRequestsFromCloud(repository: FinanceRepository, contex
                             }
                             repository.upsertApprovalRequest(req)
                             if (req.status == "PENDING" && context != null) {
-                                val title = "Approval Needed ✋ • ${req.groupName}"
+                                val title = "Approval Needed • ${req.groupName}"
                                 val body = "${req.requestedBy} requested to ${if (req.requestType == "EXPENSE_EDIT") "edit an expense" else if (req.requestType == "EXPENSE_DELETE") "delete an expense" else "record a settlement"} in '${req.groupName}'"
                                 showSystemNotification(context, title, body, req.id, req.groupId)
                             }
@@ -585,15 +585,8 @@ internal fun showSystemNotification(context: Context, title: String, body: Strin
 
     if (!hasPermission) return
 
-    val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
-    if (notificationManager != null) {
-        val channel = android.app.NotificationChannel(
-            SplitUpMessagingService.CHANNEL_ID,
-            "Group & Cloud Notifications",
-            android.app.NotificationManager.IMPORTANCE_DEFAULT
-        ).apply { description = "Instant notifications for group expenses and updates" }
-        notificationManager.createNotificationChannel(channel)
-    }
+    // One creator for every channel, with the name from a string resource.
+    NotificationHelper.createAllNotificationChannels(context)
 
     val intent = android.content.Intent(context, com.finance.splitup.MainActivity::class.java).apply {
         flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP

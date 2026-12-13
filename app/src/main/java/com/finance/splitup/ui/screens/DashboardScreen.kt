@@ -1491,12 +1491,24 @@ fun ExpenseItemCard(expense: Expense, viewModel: FinanceViewModel, onDelete: () 
                             maxLines = 2,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
+                        // A converted row names the day of the rate it used.
+                        if (expense.fxRateDate > 0L) {
+                            Text(
+                                text = "Exchange rate from ${com.finance.splitup.data.FxRate.displayLabel(expense.fxRateDate)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                        }
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         val expCurrencySymbol = Currencies.getSymbol(expense.currency)
                         val isIncome = expense.category == ExpenseCategories.INCOME
                         val amountColor = if (isIncome) EmeraldSuccess else CrimsonDanger
-                        Text(text = if (isIncome) "+$expCurrencySymbol${String.format(Locale.US, "%.2f", expense.amount)}" else "-$expCurrencySymbol${String.format(Locale.US, "%.2f", expense.amount)}", style = SplitUpType.ItemTitle, color = amountColor)
+                        // The device language decides the grouping and decimal mark.
+                        val shownAmount = com.finance.splitup.data.LocaleFormats.amount(expense.amount)
+                        Text(text = if (isIncome) "+$expCurrencySymbol$shownAmount" else "-$expCurrencySymbol$shownAmount", style = SplitUpType.ItemTitle, color = amountColor)
                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = onEdit, modifier = Modifier.size(28.dp)) {
                                 Icon(Icons.Rounded.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(16.dp))

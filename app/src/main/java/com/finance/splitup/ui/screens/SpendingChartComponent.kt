@@ -74,10 +74,22 @@ fun SpendingDonutChart(
         )
     }
 
+    // Every slice is named: TalkBack used to hear only the total, so the
+    // breakdown of the chart was invisible to it.
+    val chartDescription = remember(categoryAmounts, totalSpent, currencySymbol) {
+        val parts = spendingCategories.mapNotNull { category ->
+            val amount = categoryAmounts[category] ?: 0.0
+            if (amount <= 0.0) null
+            else "$category ${currencySymbol}${com.finance.splitup.data.LocaleFormats.amount(amount)}"
+        }
+        "Spending donut chart. Total ${currencySymbol}${com.finance.splitup.data.LocaleFormats.amount(totalSpent)}. " +
+            parts.joinToString(". ")
+    }
+
     Box(
         modifier = modifier
             .size(180.dp)
-            .semantics { contentDescription = "Spending donut chart showing total spent $currencySymbol$totalSpent" },
+            .semantics { contentDescription = chartDescription },
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -128,7 +140,7 @@ fun SpendingDonutChart(
                 if (selectedCategory != null) categoryAmounts[selectedCategory] ?: 0.0 else totalSpent
             }
             Text(
-                text = "$currencySymbol${String.format(Locale.US, "%.2f", displayedAmount)}",
+                text = "$currencySymbol${com.finance.splitup.data.LocaleFormats.amount(displayedAmount)}",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.onSurface

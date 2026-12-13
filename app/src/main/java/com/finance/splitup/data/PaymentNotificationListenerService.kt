@@ -348,16 +348,9 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         category: String,
         currency: String = Currencies.EUR
     ) {
+        // One creator for every channel, with the name from a string resource.
+        NotificationHelper.createAllNotificationChannels(context)
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "Payment Detection Notifications",
-            NotificationManager.IMPORTANCE_DEFAULT
-        ).apply {
-            description = "Alerts for automatically detected payment app transactions"
-        }
-        notificationManager.createNotificationChannel(channel)
 
         // Route to the review inbox: reliable even for the collapsed group
         // summary (which carries no per-item extras) and lists ALL detections.

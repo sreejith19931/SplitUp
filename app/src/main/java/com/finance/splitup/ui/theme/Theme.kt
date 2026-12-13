@@ -41,8 +41,10 @@ private val LightColorScheme = lightColorScheme(
     outlineVariant = Color(0xFFCBD5E1),      // Slate 300
     error = CrimsonDanger,
     onError = Color.White,
-    errorContainer = Color(0xFFF1F5F9),      // Neutral Slate 100
-    onErrorContainer = CrimsonDanger,
+    // An error card must not look like a normal card: this was Slate 100, the
+    // same tone as a plain container.
+    errorContainer = Color(0xFFFEE2E2),      // Red 100
+    onErrorContainer = Color(0xFF991B1B),    // Red 800
     // Slots below complete the scheme so M3 components (bottom sheets, menus,
     // date/time pickers, snackbars) never fall back to the baseline
     // pink/lavender palette.

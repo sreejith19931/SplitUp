@@ -217,24 +217,36 @@ fun AnimatedAmountText(
     durationMillis: Int = 850,
     modifier: Modifier = Modifier
 ) {
-    var isLaunched by remember { mutableStateOf(false) }
-    val animatedValue by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (isLaunched) targetAmount.toFloat() else 0f,
-        animationSpec = androidx.compose.animation.core.tween(
-            durationMillis = durationMillis,
-            easing = androidx.compose.animation.core.FastOutSlowInEasing
-        ),
-        label = "animatedAmountText"
-    )
+    // Money moves in cents, never in Float: a big balance lost digits in
+    // targetAmount.toFloat(). The first draw shows the value; a later change
+    // animates from the value already on screen, not from zero.
+    val targetMinor = remember(targetAmount) {
+        com.finance.splitup.domain.MoneyMath.toMinorUnits(targetAmount)
+    }
+    // The progress of the move is a fraction; the money itself is a Long, so
+    // no digit is lost. The first draw shows the amount at once.
+    val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+    var renderedMinor by remember { mutableStateOf(targetMinor) }
+    var fromMinor by remember { mutableStateOf(targetMinor) }
 
-    LaunchedEffect(targetAmount) {
-        isLaunched = true
+    LaunchedEffect(targetMinor) {
+        fromMinor = renderedMinor
+        progress.snapTo(0f)
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = androidx.compose.animation.core.tween(
+                durationMillis = durationMillis,
+                easing = androidx.compose.animation.core.FastOutSlowInEasing
+            )
+        )
+        renderedMinor = targetMinor
     }
 
-    val formatString = if (decimalPlaces == 0) "%.0f" else "%.${decimalPlaces}f"
-    val formattedText = remember(animatedValue, currencySymbol, prefix, suffix, decimalPlaces) {
-        val amountStr = String.format(Locale.US, formatString, animatedValue.toDouble())
-        "$prefix$currencySymbol$amountStr$suffix"
+    val animatedMinor = fromMinor + ((targetMinor - fromMinor) * progress.value).toLong()
+
+    val formattedText = remember(animatedMinor, currencySymbol, prefix, suffix, decimalPlaces) {
+        val amount = com.finance.splitup.domain.MoneyMath.fromMinorUnits(animatedMinor)
+        "$prefix$currencySymbol${com.finance.splitup.data.LocaleFormats.amount(amount, decimalPlaces)}$suffix"
     }
 
     Text(
@@ -391,45 +403,41 @@ fun DatePickerFieldToModal(
 ) {
     var showDatePickerDialog by remember { mutableStateOf(false) }
 
-    Box(modifier = modifier) {
-        OutlinedTextField(
-            value = selectedDateText,
-            onValueChange = {},
-            readOnly = true,
-            label = { Text(label) },
-            leadingIcon = {
-                Icon(
-                    imageVector = androidx.compose.material.icons.Icons.Rounded.CalendarToday,
-                    contentDescription = "Calendar",
-                    modifier = Modifier.size(18.dp)
-                )
-            },
-            trailingIcon = {
-                IconButton(onClick = { showDatePickerDialog = true }) {
-                    Icon(
-                        imageVector = androidx.compose.material.icons.Icons.Rounded.DateRange,
-                        contentDescription = "Select Date from Calendar",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-            },
+    // A real button with a label: TalkBack used to announce a disabled text
+    // field and never said what the invisible click box did.
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        OutlinedButton(
+            onClick = { showDatePickerDialog = true },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            singleLine = true,
-            enabled = false,
-            colors = OutlinedTextFieldDefaults.colors(
-                disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                disabledBorderColor = MaterialTheme.colorScheme.outline,
-                disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                disabledLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                disabledTrailingIconColor = MaterialTheme.colorScheme.primary
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+        ) {
+            Icon(
+                imageVector = androidx.compose.material.icons.Icons.Rounded.CalendarToday,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
             )
-        )
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .clickable { showDatePickerDialog = true }
-        )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = selectedDateText,
+                modifier = Modifier.weight(1f),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+            Icon(
+                imageVector = androidx.compose.material.icons.Icons.Rounded.DateRange,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 
     if (showDatePickerDialog) {
@@ -513,7 +521,10 @@ fun ReceiptImageViewerDialog(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(380.dp)
+                    // A share of the screen, so a short phone or a large font
+                    // still shows the buttons of the dialog.
+                    .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.5f).dp)
+                    .aspectRatio(0.75f)
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color.Black.copy(alpha = 0.05f))
                     .pointerInput(Unit) {
@@ -577,6 +588,15 @@ fun WhatsAppInviteDialog(
     val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
     val inviteUrl = inviteUrl ?: "https://splitupfin.vercel.app/invite?groupId=$groupId"
     val inviteMessage = "Hey $memberName! I added you to our SplitUp group '$groupName'. Join here: $inviteUrl"
+    // Without WhatsApp the button opens the share sheet, so its label follows.
+    val hasWhatsApp = remember(context) {
+        try {
+            context.packageManager.getPackageInfo("com.whatsapp", 0)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
     // Finding #63: the link appears once, in one clear line.
 
     AlertDialog(
@@ -635,7 +655,10 @@ fun WhatsAppInviteDialog(
             ) {
                 Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Send via WhatsApp", fontWeight = FontWeight.Bold)
+                Text(
+                    if (hasWhatsApp) "Send via WhatsApp" else "Share the invite link",
+                    fontWeight = FontWeight.Bold
+                )
             }
         },
         dismissButton = {
@@ -681,6 +704,10 @@ fun ProfileQRCodeDialog(
         }
     }
 
+    // The address is masked until the owner asks to see it: this screen is held
+    // up in public.
+    var showEmail by remember { mutableStateOf(false) }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("My SplitUp Profile QR", fontWeight = FontWeight.Bold) },
@@ -692,7 +719,19 @@ fun ProfileQRCodeDialog(
             ) {
                 MemberAvatar(name = name, size = 64.dp)
                 Text(name, style = SplitUpType.SectionTitle)
-                Text(email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = if (showEmail) email else com.finance.splitup.data.EmailMask.mask(email),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(onClick = { showEmail = !showEmail }) {
+                        Text(if (showEmail) "Hide email" else "Show email", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
                 
                 val currentQr = qrBitmap
                 if (currentQr != null) {
@@ -704,7 +743,11 @@ fun ProfileQRCodeDialog(
                         Image(
                             bitmap = currentQr.asImageBitmap(),
                             contentDescription = "Profile QR Code",
-                            modifier = Modifier.size(200.dp).padding(12.dp)
+                            // A share of the width, so a small phone with a
+                            // large font still shows the button below.
+                            modifier = Modifier
+                                .size((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.45f).dp)
+                                .padding(12.dp)
                         )
                     }
                 } else {
@@ -781,9 +824,9 @@ fun ReceiptLineItemsBreakdownView(
                         if (item.assignedTo.isNotEmpty()) {
                             Text(
                                 text = "Assigned to: ${item.assignedTo.joinToString(", ")}",
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                             )
                         }

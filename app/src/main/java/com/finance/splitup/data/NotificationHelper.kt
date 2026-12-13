@@ -34,58 +34,95 @@ object NotificationHelper {
     const val CHANNEL_EXPORTS_INSIGHTS = "splitup_exports_insights"
     const val CHANNEL_SECURITY_ALERTS = "splitup_security_alerts"
 
-    fun createAllNotificationChannels(manager: NotificationManager) {
+    /** Group pushes and the sync worker share this channel. */
+    const val CHANNEL_CLOUD_SYNC = "splitup_cloud_sync_notifications"
+
+    // The FCM channels and the payment-detection channel used to be created by
+    // their own services. They are created here now, with the same ids, so one
+    // place names every channel.
+    const val CHANNEL_FCM_BUDGET = "splitup_budget_alerts"
+    const val CHANNEL_FCM_APPROVALS = "splitup_group_approvals"
+    const val CHANNEL_FCM_PAYMENTS = "splitup_payments"
+    const val CHANNEL_FCM_SUBSCRIPTIONS = "splitup_subscriptions"
+    const val CHANNEL_FCM_DEFAULT = "splitup_fcm_notifications"
+    const val CHANNEL_PAYMENT_DETECTION_CHANNEL = "splitup_payment_detection_channel"
+
+    /**
+     * The ONE place that creates a channel. A second creator in a worker could
+     * rename a channel or add a duplicate with another importance, and the name
+     * here comes from a string resource so it follows the device language.
+     */
+    fun createAllNotificationChannels(context: Context) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         val channels = listOf(
                 NotificationChannel(
                     CHANNEL_GROUP_ACTIVITY,
-                    "Group Activity & Shared Expenses",
+                    context.getString(R.string.channel_group_activity_name),
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    description = "Notifications for new group expenses, settlements, and member updates"
+                    description = context.getString(R.string.channel_group_activity_desc)
                     enableVibration(true)
                     enableLights(true)
                 },
                 NotificationChannel(
                     CHANNEL_FINANCIAL_ALERTS,
-                    "Budget & Spending Alerts",
+                    context.getString(R.string.channel_financial_alerts_name),
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    description = "Alerts when budget thresholds are reached or high-value expenses are logged"
+                    description = context.getString(R.string.channel_financial_alerts_desc)
                     enableVibration(true)
                     enableLights(true)
                 },
                 NotificationChannel(
                     CHANNEL_RECURRING_BILLS,
-                    "Subscriptions & Recurring Bills",
+                    context.getString(R.string.channel_recurring_bills_name),
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    description = "Notifications for auto-logged subscriptions and bill reminders"
+                    description = context.getString(R.string.channel_recurring_bills_desc)
                     enableVibration(true)
                 },
                 NotificationChannel(
                     CHANNEL_PAYMENT_DETECTION,
-                    "Payment Auto-Detector",
+                    context.getString(R.string.channel_payment_detection_name),
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    description = "Prompts when bank/wallet transaction notifications are detected"
+                    description = context.getString(R.string.channel_payment_detection_desc)
                     enableVibration(true)
                 },
                 NotificationChannel(
                     CHANNEL_EXPORTS_INSIGHTS,
-                    "Reports & AI Insights",
+                    context.getString(R.string.channel_exports_name),
                     NotificationManager.IMPORTANCE_LOW
-                ).apply { description = "Notifications when PDF reports are generated or AI advice is ready" },
+                ).apply { description = context.getString(R.string.channel_exports_desc) },
                 NotificationChannel(
                     CHANNEL_SECURITY_ALERTS,
-                    "Account & Security Alerts",
+                    context.getString(R.string.channel_security_name),
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    description = "Alerts for password updates and account security changes"
+                    description = context.getString(R.string.channel_security_desc)
                     enableVibration(true)
-                }
+                },
+                NotificationChannel(
+                    CHANNEL_CLOUD_SYNC,
+                    context.getString(R.string.channel_cloud_sync_name),
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply { description = context.getString(R.string.channel_cloud_sync_desc) }
         )
         for (ch in channels) {
             manager.createNotificationChannel(ch)
+        }
+        val extras = listOf(
+            Triple(CHANNEL_FCM_BUDGET, R.string.channel_financial_alerts_name, NotificationManager.IMPORTANCE_HIGH),
+            Triple(CHANNEL_FCM_APPROVALS, R.string.channel_group_activity_name, NotificationManager.IMPORTANCE_HIGH),
+            Triple(CHANNEL_FCM_PAYMENTS, R.string.channel_payment_detection_name, NotificationManager.IMPORTANCE_HIGH),
+            Triple(CHANNEL_FCM_SUBSCRIPTIONS, R.string.channel_recurring_bills_name, NotificationManager.IMPORTANCE_DEFAULT),
+            Triple(CHANNEL_FCM_DEFAULT, R.string.channel_cloud_sync_name, NotificationManager.IMPORTANCE_DEFAULT),
+            Triple(CHANNEL_PAYMENT_DETECTION_CHANNEL, R.string.channel_payment_detection_name, NotificationManager.IMPORTANCE_DEFAULT)
+        )
+        for ((id, nameRes, importance) in extras) {
+            manager.createNotificationChannel(
+                NotificationChannel(id, context.getString(nameRes), importance)
+            )
         }
     }
 
@@ -114,7 +151,7 @@ object NotificationHelper {
 
             val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             if (notificationManager != null) {
-                createAllNotificationChannels(notificationManager)
+                createAllNotificationChannels(context)
             }
 
             val finalTargetScreen = targetScreen ?: when {

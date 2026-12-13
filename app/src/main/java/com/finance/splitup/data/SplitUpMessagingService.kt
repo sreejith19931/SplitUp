@@ -48,54 +48,9 @@ class SplitUpMessagingService : FirebaseMessagingService() {
             }
         }
 
+        /** One creator for every channel: the names live in string resources. */
         fun createAllNotificationChannels(context: Context) {
-            val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-
-            val budgetChannel = NotificationChannel(
-                CHANNEL_BUDGET_ALERTS,
-                "Budget & Pacing Alerts",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Alerts when approaching or exceeding monthly category budgets"
-                enableVibration(true)
-                enableLights(true)
-            }
-
-            val approvalChannel = NotificationChannel(
-                CHANNEL_GROUP_APPROVALS,
-                "Group Approvals & Requests",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Requests for expense changes, deletions, and member approvals"
-                enableVibration(true)
-                enableLights(true)
-            }
-
-            val paymentChannel = NotificationChannel(
-                CHANNEL_PAYMENTS,
-                "Payment & Auto-Detector Alerts",
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                description = "Detected bank and payment app transactions"
-            }
-
-            val subChannel = NotificationChannel(
-                CHANNEL_SUBSCRIPTIONS,
-                "Subscription Reminders",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "Upcoming subscription billing reminders"
-            }
-
-            val defaultChannel = NotificationChannel(
-                CHANNEL_DEFAULT,
-                "General Notifications",
-                NotificationManager.IMPORTANCE_DEFAULT
-            )
-
-            notificationManager.createNotificationChannels(
-                listOf(budgetChannel, approvalChannel, paymentChannel, subChannel, defaultChannel)
-            )
+            NotificationHelper.createAllNotificationChannels(context)
         }
     }
 

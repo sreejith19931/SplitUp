@@ -49,6 +49,22 @@
     <string name="leave_owner_no_member">You own this group and no other member has an email address. Delete the group instead.</string>
     <string name="group_menu_transfer">Transfer ownership</string>
 
+    <!-- Notification channel names: the system settings screen shows these -->
+    <string name="channel_group_activity_name">Group Activity &amp; Shared Expenses</string>
+    <string name="channel_group_activity_desc">New group expenses, settlements and member changes</string>
+    <string name="channel_financial_alerts_name">Budget &amp; Spending Alerts</string>
+    <string name="channel_financial_alerts_desc">Budget limits reached and large expenses</string>
+    <string name="channel_recurring_bills_name">Subscriptions &amp; Recurring Bills</string>
+    <string name="channel_recurring_bills_desc">Auto-logged subscriptions and bill reminders</string>
+    <string name="channel_payment_detection_name">Payment Auto-Detector</string>
+    <string name="channel_payment_detection_desc">Prompts when a bank or wallet payment is seen</string>
+    <string name="channel_exports_name">Reports &amp; Insights</string>
+    <string name="channel_exports_desc">Report and insight notifications</string>
+    <string name="channel_security_name">Account &amp; Security Alerts</string>
+    <string name="channel_security_desc">Password and account security changes</string>
+    <string name="channel_cloud_sync_name">Cloud Sync &amp; Group Updates</string>
+    <string name="channel_cloud_sync_desc">Updates that arrived from other members</string>
+
     <!-- Edit expense dialog: the payer is one person from a list -->
     <string name="edit_expense_paid_by">Paid by</string>
     <string name="edit_expense_paid_by_pick">Choose who paid</string>

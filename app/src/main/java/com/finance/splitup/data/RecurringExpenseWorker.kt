@@ -138,15 +138,8 @@ class RecurringExpenseWorker(
 
             if (!hasPermission) return
 
-            val notificationManager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
-            if (notificationManager != null) {
-                val channel = android.app.NotificationChannel(
-                    "splitup_recurring_bills",
-                    "Subscriptions & Recurring Bills",
-                    android.app.NotificationManager.IMPORTANCE_DEFAULT
-                ).apply { description = "Notifications for auto-logged subscriptions and bill reminders" }
-                notificationManager.createNotificationChannel(channel)
-            }
+            // One creator for every channel, with the name from a string resource.
+            NotificationHelper.createAllNotificationChannels(applicationContext)
 
             val intent = android.content.Intent(applicationContext, com.finance.splitup.MainActivity::class.java).apply {
                 flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -248,15 +241,8 @@ class RecurringExpenseWorker(
             } else true
             if (!hasPermission) return
 
-            val notificationManager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
-            if (notificationManager != null) {
-                val channel = android.app.NotificationChannel(
-                    "splitup_recurring_bills",
-                    "Subscriptions & Recurring Bills",
-                    android.app.NotificationManager.IMPORTANCE_DEFAULT
-                ).apply { description = "Notifications for auto-logged subscriptions and bill reminders" }
-                notificationManager.createNotificationChannel(channel)
-            }
+            // One creator for every channel, with the name from a string resource.
+            NotificationHelper.createAllNotificationChannels(applicationContext)
 
             val intent = android.content.Intent(applicationContext, com.finance.splitup.MainActivity::class.java).apply {
                 flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP

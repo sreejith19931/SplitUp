@@ -236,7 +236,7 @@ fun FinanceViewModel.createApprovalRequest(
             // actually WITHDREW the pending request it reported as pending.
             if (existing != null && existing.payloadJson == payloadJson) {
                 postSystemNotification(
-                    "Already Pending ⏳",
+                    "Already Pending",
                     "Your ${if (requestType == "EXPENSE_EDIT") "edit" else if (requestType == "EXPENSE_DELETE") "delete" else "settlement"} request in '${group.name}' is already awaiting approval from $ownerName.",
                     CHANNEL_GROUP_ACTIVITY
                 )
@@ -276,7 +276,7 @@ fun FinanceViewModel.createApprovalRequest(
         // update instead of stacking a second request notification.
         com.finance.splitup.data.CloudSyncApprovals.sendGroupActivityNotification(
             group = group,
-            title = if (isUpdate) "Request Updated ✏️ • ${group.name}" else "Approval Needed ✋ • ${group.name}",
+            title = if (isUpdate) "Request Updated • ${group.name}" else "Approval Needed • ${group.name}",
             body = if (isUpdate) "${currentUserName} updated their ${if (requestType == "EXPENSE_EDIT") "expense edit" else if (requestType == "EXPENSE_DELETE") "expense delete" else "settlement"} request in '${group.name}'"
                    else "${currentUserName} requested to ${if (requestType == "EXPENSE_EDIT") "edit an expense" else if (requestType == "EXPENSE_DELETE") "delete an expense" else "record a settlement"} in '${group.name}'",
             requestId = req.id,
@@ -286,7 +286,7 @@ fun FinanceViewModel.createApprovalRequest(
             targetId = targetId,
             payloadJson = payloadJson
         )
-        val msgTitle = if (requestType == "SETTLEMENT_RECORD") "Settlement Approval Requested ✉️" else "Approval Request Sent ✉️"
+        val msgTitle = if (requestType == "SETTLEMENT_RECORD") "Settlement Approval Requested" else "Approval Request Sent"
         val msgBody = when (requestType) {
             "SETTLEMENT_RECORD" -> "Your recorded settlement payment in '${group.name}' was sent to $ownerName for approval."
             "EXPENSE_EDIT" -> if (isUpdate) "Your updated expense in '${group.name}' replaced the earlier pending request for $ownerName." else "Your edited expense in '${group.name}' was sent to $ownerName for approval."
@@ -415,7 +415,7 @@ fun FinanceViewModel.approveGroupRequest(request: com.finance.splitup.data.db.Gr
             }
             _pendingApprovalRequestsFallback.update { current -> current.filter { it.id != request.id } }
             com.finance.splitup.data.CloudSyncApprovals.updateApprovalRequestStatusInCloud(request.id, "FAILED")
-            postSystemNotification("Request could not be applied ⚠️", "${request.requestedBy}'s ${request.requestType} request in '${request.groupName}' failed to apply.", CHANNEL_GROUP_ACTIVITY, groupId = request.groupId)
+            postSystemNotification("Request could not be applied", "${request.requestedBy}'s ${request.requestType} request in '${request.groupName}' failed to apply.", CHANNEL_GROUP_ACTIVITY, groupId = request.groupId)
             return@launch
         }
         if (repository != null) {
@@ -423,7 +423,7 @@ fun FinanceViewModel.approveGroupRequest(request: com.finance.splitup.data.db.Gr
         }
         _pendingApprovalRequestsFallback.update { current -> current.filter { it.id != request.id } }
         com.finance.splitup.data.CloudSyncApprovals.updateApprovalRequestStatusInCloud(request.id, "APPROVED")
-        val notifTitle = if (request.requestType == "SETTLEMENT_RECORD") "Settlement Approved! 🎉" else "Request Approved! ✅"
+        val notifTitle = if (request.requestType == "SETTLEMENT_RECORD") "Settlement Approved!" else "Request Approved!"
         val notifMsg = if (request.requestType == "SETTLEMENT_RECORD") "Approved settlement payment from ${request.requestedBy} in '${request.groupName}'" else "Approved ${request.requestedBy}'s request in '${request.groupName}'"
         postSystemNotification(notifTitle, notifMsg, CHANNEL_GROUP_ACTIVITY, groupId = request.groupId)
         val group = groups.value.find { it.id == request.groupId }
@@ -435,7 +435,7 @@ fun FinanceViewModel.approveGroupRequest(request: com.finance.splitup.data.db.Gr
             // broadcast can miss them entirely.
             com.finance.splitup.data.CloudSyncApprovals.sendGroupActivityNotification(
                 group,
-                "Request Approved! ✅",
+                "Request Approved!",
                 "${request.ownerName} approved your ${if (request.requestType == "SETTLEMENT_RECORD") "settlement" else if (request.requestType == "EXPENSE_EDIT") "expense edit" else if (request.requestType == "EXPENSE_DELETE") "expense delete" else "request"} in '${request.groupName}'.",
                 targetEmail = request.requestedByEmail.ifBlank { null },
                 targetName = request.requestedBy
@@ -451,7 +451,7 @@ fun FinanceViewModel.rejectGroupRequest(request: com.finance.splitup.data.db.Gro
         }
         _pendingApprovalRequestsFallback.update { current -> current.filter { it.id != request.id } }
         com.finance.splitup.data.CloudSyncApprovals.updateApprovalRequestStatusInCloud(request.id, "REJECTED")
-        val notifTitle = if (request.requestType == "SETTLEMENT_RECORD") "Settlement Declined ❌" else "Request Declined ❌"
+        val notifTitle = if (request.requestType == "SETTLEMENT_RECORD") "Settlement Declined" else "Request Declined"
         val notifMsg = if (request.requestType == "SETTLEMENT_RECORD") "Declined settlement payment from ${request.requestedBy} in '${request.groupName}'" else "Declined ${request.requestedBy}'s request in '${request.groupName}'"
         postSystemNotification(notifTitle, notifMsg, CHANNEL_GROUP_ACTIVITY, groupId = request.groupId)
         val group = groups.value.find { it.id == request.groupId }
@@ -459,7 +459,7 @@ fun FinanceViewModel.rejectGroupRequest(request: com.finance.splitup.data.db.Gro
             // Tell the REQUESTER their request was declined.
             com.finance.splitup.data.CloudSyncApprovals.sendGroupActivityNotification(
                 group,
-                "Request Declined ❌",
+                "Request Declined",
                 "${request.ownerName} declined your ${if (request.requestType == "SETTLEMENT_RECORD") "settlement" else if (request.requestType == "EXPENSE_EDIT") "expense edit" else if (request.requestType == "EXPENSE_DELETE") "expense delete" else "request"} in '${request.groupName}'.",
                 targetEmail = request.requestedByEmail.ifBlank { null },
                 targetName = request.requestedBy
@@ -654,7 +654,7 @@ fun FinanceViewModel.sendSampleApprovalRequest(groupId: String? = null, requestT
         _pendingApprovalRequestsFallback.update { current -> listOf(req) + current.filter { it.id != req.id } }
         com.finance.splitup.data.CloudSyncApprovals.syncApprovalRequestToCloud(req)
         postSystemNotification(
-            "Approval Needed ✋ • ${targetGroup.name}",
+            "Approval Needed • ${targetGroup.name}",
             "Alice requested to edit expense '${sampleExpense.title}' to €${String.format(java.util.Locale.US, "%.2f", editedExpense.amount)}",
             CHANNEL_GROUP_ACTIVITY,
             groupId = targetGroup.id,

@@ -2726,6 +2726,14 @@ class FinanceViewModel @JvmOverloads constructor(
         }
     }
 
+    /** When the exchange rates on this phone were fetched, or 0 when unknown. */
+    private fun lastRateDate(): Long = try {
+        val prefs = com.finance.splitup.data.SyncPrefs.get(getApplication())
+        com.finance.splitup.data.SyncPrefs.ratesUpdatedAt(prefs)
+    } catch (e: Exception) {
+        0L
+    }
+
     fun addGroupExpense(
         groupId: String,
         title: String,
@@ -2750,6 +2758,8 @@ class FinanceViewModel @JvmOverloads constructor(
             val actualPayer = paidBy.ifBlank { "You" }
             val actualTitle = title.ifBlank { "Shared Expense" }
             val normalizedDate = com.finance.splitup.data.DateUtils.normalizeExpenseDate(date)
+            // Freeze the rate of the day, so a later refresh cannot move this row.
+            val frozenRate = com.finance.splitup.data.FxRate.freeze(currency, lastRateDate())
             val expense = GroupExpense(
                 title = actualTitle,
                 amount = amount,
@@ -2762,6 +2772,8 @@ class FinanceViewModel @JvmOverloads constructor(
                 category = category,
                 receiptImagePath = receiptImagePath,
                 lineItems = lineItems,
+                fxRateToEur = frozenRate.first,
+                fxRateDate = frozenRate.second,
                 updatedAt = System.currentTimeMillis()
             )
             com.finance.splitup.data.CategoryDetector.learnCategory(actualTitle, category, getApplication())
@@ -2950,8 +2962,20 @@ class FinanceViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             if (!verifyGroupActiveOrPurge(groupId)) return@launch
             val group = groups.value.find { it.id == groupId } ?: repository?.getGroupById(groupId) ?: return@launch
+            // Keep the rate the row was entered with. Only a change of currency
+            // needs a new one, because the old rate is for another currency.
+            val stored = group.expenses.find { it.id == expense.id }
+            val frozenRate = if (stored != null &&
+                com.finance.splitup.data.FxRate.code(stored.currency) == com.finance.splitup.data.FxRate.code(expense.currency)
+            ) {
+                stored.fxRateToEur to stored.fxRateDate
+            } else {
+                com.finance.splitup.data.FxRate.freeze(expense.currency, lastRateDate())
+            }
             val normalizedExpense = expense.copy(
-                date = com.finance.splitup.data.DateUtils.normalizeExpenseDate(expense.date)
+                date = com.finance.splitup.data.DateUtils.normalizeExpenseDate(expense.date),
+                fxRateToEur = frozenRate.first,
+                fxRateDate = frozenRate.second
             )
 
             val requiresApproval = group.requireApproval &&

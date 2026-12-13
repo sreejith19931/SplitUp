@@ -87,6 +87,22 @@ interface FinanceRepository {
     suspend fun clearAllLocalData()
 }
 
+/**
+ * One table that is still queued means the account is not synced. Written as
+ * one place with a flag per table: an investment row was missing here, so the
+ * screen said "all synced" while it waited.
+ */
+object UnsyncedRows {
+    fun anyQueued(
+        expenses: Boolean,
+        groups: Boolean,
+        incomes: Boolean,
+        investments: Boolean,
+        recurring: Boolean,
+        budgets: Boolean
+    ): Boolean = expenses || groups || incomes || investments || recurring || budgets
+}
+
 class OfflineFirstFinanceRepository(private val dao: FinanceDao) : FinanceRepository {
     override fun getAllExpenses(): Flow<List<Expense>> {
         return dao.getAllExpenses().map { entities -> entities.map { it.toDomain() } }
@@ -304,11 +320,14 @@ class OfflineFirstFinanceRepository(private val dao: FinanceDao) : FinanceReposi
     }
 
     override suspend fun hasUnsyncedChanges(): Boolean {
-        return getDirtyExpenses().isNotEmpty() ||
-               getDirtyGroups().isNotEmpty() ||
-               getDirtyIncomes().isNotEmpty() ||
-               getDirtyRecurringExpenses().isNotEmpty() ||
-               getDirtyBudgets().isNotEmpty()
+        return UnsyncedRows.anyQueued(
+            expenses = getDirtyExpenses().isNotEmpty(),
+            groups = getDirtyGroups().isNotEmpty(),
+            incomes = getDirtyIncomes().isNotEmpty(),
+            investments = getDirtyInvestments().isNotEmpty(),
+            recurring = getDirtyRecurringExpenses().isNotEmpty(),
+            budgets = getDirtyBudgets().isNotEmpty()
+        )
     }
 
     override suspend fun clearAllLocalData() {

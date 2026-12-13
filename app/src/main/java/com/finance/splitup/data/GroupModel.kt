@@ -20,6 +20,14 @@ data class GroupExpense(
     val receiptImagePath: String? = null,
     val receiptUrl: String? = null,
     val lineItems: List<ReceiptLineItem> = emptyList(),
+    // The exchange rate of the day this expense was entered: how many units of
+    // `currency` one euro bought. A later rate refresh must not change a past
+    // balance, so the stored rate wins. 0 = a row from before this field
+    // existed; it converts with the live rate.
+    val fxRateToEur: Double = 0.0,
+    // When that rate was fetched, in milliseconds (shown next to a converted
+    // balance). 0 when the row needs no conversion.
+    val fxRateDate: Long = 0L,
     // Milliseconds of the last local edit of THIS expense. Drives per-expense
     // last-writer-wins during cloud sync (0 = legacy rows created before the
     // field existed — treated as oldest).

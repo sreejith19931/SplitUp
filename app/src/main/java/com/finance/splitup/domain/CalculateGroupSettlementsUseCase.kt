@@ -2,6 +2,7 @@ package com.finance.splitup.domain
 
 import com.finance.splitup.data.Currencies
 import com.finance.splitup.data.ExpenseCategories
+import com.finance.splitup.data.FxRate
 import com.finance.splitup.data.Group
 import com.finance.splitup.data.GroupMemberEmails
 import com.finance.splitup.data.Settlement
@@ -75,7 +76,14 @@ class CalculateGroupSettlementsUseCase {
             val payerName = expense.paidBy.trim()
             val matchedPayer = matchMember(payerName)
             val isIncome = expense.category == ExpenseCategories.INCOME || expense.amount < 0
-            val convertedAmount = Currencies.convert(abs(expense.amount), expense.currency, targetCurrency)
+            // The rate frozen on the row wins: a rate refresh must not change
+            // a balance that was settled months ago.
+            val convertedAmount = FxRate.convert(
+                abs(expense.amount),
+                expense.currency,
+                targetCurrency,
+                expense.fxRateToEur
+            )
 
             if (isIncome) {
                 balances[matchedPayer] = (balances[matchedPayer] ?: 0.0) - convertedAmount

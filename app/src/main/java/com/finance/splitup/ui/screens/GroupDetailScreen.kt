@@ -564,6 +564,15 @@ fun GroupDetailContent(
                                 )
                             }
                         }
+                        // A converted balance names the day of the rate it used.
+                        val balanceRateDate = com.finance.splitup.data.FxRate.frozenDateFor(group, groupCurrency)
+                        if (balanceRateDate > 0L) {
+                            Text(
+                                "Exchange rate from ${com.finance.splitup.data.FxRate.label(balanceRateDate)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                            )
+                        }
                     }
                 }
             }
@@ -805,6 +814,15 @@ fun GroupDetailContent(
                     item {
                         Spacer(modifier = Modifier.height(14.dp))
                         Text("Who Owes Whom?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.alpha(blinkAlpha.value))
+                        // These amounts are converted too, so show the rate date.
+                        val settlementRateDate = com.finance.splitup.data.FxRate.frozenDateFor(group, groupCurrency)
+                        if (settlementRateDate > 0L) {
+                            Text(
+                                "Exchange rate from ${com.finance.splitup.data.FxRate.label(settlementRateDate)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Spacer(modifier = Modifier.height(8.dp))
                     }
 

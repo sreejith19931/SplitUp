@@ -2,6 +2,7 @@ package com.finance.splitup.domain
 
 import com.finance.splitup.data.Currencies
 import com.finance.splitup.data.ExpenseCategories
+import com.finance.splitup.data.FxRate
 import com.finance.splitup.data.Group
 import kotlin.math.abs
 
@@ -11,12 +12,14 @@ class CalculateGroupMetricsUseCase {
 
     fun calculateTotalGroupSpent(group: Group, targetCurrency: String = Currencies.EUR): Double {
         val groupCurrency = group.expenses.firstOrNull()?.currency ?: targetCurrency
-        return group.expenses
+        val total = group.expenses
             .filter { it.category != ExpenseCategories.SETTLEMENT && !it.title.contains("Settlement", ignoreCase = true) }
             .sumOf {
-                val amt = Currencies.convert(it.amount, it.currency, groupCurrency)
+                val amt = FxRate.convert(it.amount, it.currency, groupCurrency, it.fxRateToEur)
                 if (it.category == ExpenseCategories.INCOME || it.amount < 0) -abs(amt) else abs(amt)
             }
+        // The headline must equal the sum of the rows the user can add up.
+        return MoneyMath.round2(total)
     }
 
     fun calculateUserNetBalance(

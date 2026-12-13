@@ -1,0 +1,71 @@
+package com.finance.splitup.data
+
+/**
+ * The exchange rate of one expense, frozen on the row when the expense was
+ * entered.
+ *
+ * A group balance must not change because the app fetched a new rate: a
+ * holiday dinner in CHF keeps the rate of the day it was entered. Rows made
+ * before this field existed carry 0 and still convert with the live rate.
+ */
+object FxRate {
+
+    /** "USD ($)" -> "USD"; Currencies.EUR -> "EUR". */
+    fun code(currency: String): String = currency.trim().substringBefore(' ').uppercase()
+
+    /** Units of [currency] per one euro, from the live rates. */
+    fun liveUnitsPerEur(currency: String): Double {
+        if (code(currency) == code(Currencies.EUR)) return 1.0
+        val eurPerUnit = Currencies.convertToEUR(1.0, currency)
+        return if (eurPerUnit <= 0.0) 1.0 else 1.0 / eurPerUnit
+    }
+
+    /**
+     * Converts with the rate stored on the row.
+     *
+     * A row with no stored rate (0) is an old row: it converts with the live
+     * rate, exactly as before. The target leg still uses the live rate, so a
+     * balance shown in another currency is the frozen amount converted today.
+     */
+    fun convert(
+        amount: Double,
+        fromCurrency: String,
+        toCurrency: String,
+        frozenUnitsPerEur: Double
+    ): Double {
+        if (frozenUnitsPerEur <= 0.0) {
+            return Currencies.convert(amount, fromCurrency, toCurrency)
+        }
+        if (code(fromCurrency) == code(toCurrency)) return amount
+        val eur = amount / frozenUnitsPerEur
+        if (code(toCurrency) == code(Currencies.EUR)) return eur
+        return Currencies.convert(eur, Currencies.EUR, toCurrency)
+    }
+
+    /**
+     * The rate to store on a new row, and the date of that rate.
+     * A euro row needs neither, so both stay 0.
+     */
+    fun freeze(currency: String, rateDate: Long): Pair<Double, Long> {
+        if (code(currency) == code(Currencies.EUR)) return 0.0 to 0L
+        return liveUnitsPerEur(currency) to (if (rateDate > 0L) rateDate else System.currentTimeMillis())
+    }
+
+    /**
+     * The newest rate date among the rows that needed a conversion into
+     * [targetCurrency], or 0 when every row is already in that currency.
+     * The screens show this date next to a converted balance.
+     */
+    fun frozenDateFor(group: Group, targetCurrency: String): Long {
+        val target = code(targetCurrency)
+        return group.expenses
+            .filter { code(it.currency) != target && it.fxRateDate > 0L }
+            .maxOfOrNull { it.fxRateDate } ?: 0L
+    }
+
+    /** "12 Dec 2026" for a rate date. */
+    fun label(dateMs: Long): String =
+        java.time.Instant.ofEpochMilli(dateMs)
+            .atZone(java.time.ZoneId.systemDefault())
+            .format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.US))
+}

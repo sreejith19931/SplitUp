@@ -15,7 +15,7 @@ const {
   assertSucceeds,
   assertFails,
 } = require("@firebase/rules-unit-testing");
-const { doc, getDoc, setDoc, updateDoc } = require("firebase/firestore");
+const { doc, getDoc, setDoc, updateDoc, deleteDoc } = require("firebase/firestore");
 
 const RULES_FILE = process.env.RULES_FILE || "firestore.rules";
 const PHASE1 = /phase1/.test(RULES_FILE);
@@ -58,6 +58,34 @@ beforeEach(async () => {
       createdAt: 1,
       expiresAt: 2,
       used: false,
+    });
+    // A token that has not expired yet, and one that was already used.
+    await setDoc(doc(db, "groups/g1/invite/tok-fresh"), {
+      groupId: "g1",
+      groupName: "Trip",
+      ownerName: "Sreejith",
+      memberCount: 2,
+      createdAt: 1,
+      expiresAt: 4102444800000,
+      used: false,
+    });
+    await setDoc(doc(db, "groups/g1/invite/tok-used"), {
+      groupId: "g1",
+      groupName: "Trip",
+      ownerName: "Sreejith",
+      memberCount: 2,
+      createdAt: 1,
+      expiresAt: 4102444800000,
+      used: true,
+    });
+    // A second group with no owner yet, for the legacy tombstone rule.
+    await setDoc(doc(db, "groups/g-legacy"), {
+      name: "Old trip",
+      members: ["Sreejith"],
+      memberUids: ["uid-owner"],
+      memberEmails: ["owner@x.com"],
+      createdBy: "Sreejith",
+      updatedAt: 1,
     });
     await setDoc(doc(db, "groups/g1/join_requests/req1"), {
       groupId: "g1",
@@ -109,6 +137,69 @@ it("a non-member cannot write a group", async () => {
 
 it("a member can update the group", async () => {
   await assertSucceeds(updateDoc(doc(asOwner(), "groups/g1"), { name: "Trip 2026" }));
+});
+
+// ---------- Owner-only fields on the group document ----------
+
+it("a non-owner member cannot change the owner", async () => {
+  await assertFails(updateDoc(doc(asFriend(), "groups/g1"), { ownerEmail: "friend@x.com" }));
+});
+
+it("a non-owner member cannot change who needs approval", async () => {
+  await assertFails(updateDoc(doc(asFriend(), "groups/g1"), { requireApproval: false }));
+  await assertFails(updateDoc(doc(asFriend(), "groups/g1"), { approvalMode: "NONE" }));
+});
+
+it("a non-owner member cannot add or remove another member", async () => {
+  // Member uids: another account may not be added or dropped.
+  await assertFails(
+    updateDoc(doc(asFriend(), "groups/g1"), {
+      memberUids: ["uid-owner", "uid-friend", "uid-other"],
+    })
+  );
+  // A shorter member row list is refused too.
+  await assertFails(updateDoc(doc(asFriend(), "groups/g1"), { members: ["Sreejith"] }));
+});
+
+it("a non-owner member may add their own uid", async () => {
+  await assertSucceeds(
+    updateDoc(doc(asFriend(), "groups/g1"), { memberUids: ["uid-owner", "uid-friend"] })
+  );
+});
+
+it("the owner may change any owner field", async () => {
+  await assertSucceeds(updateDoc(doc(asOwner(), "groups/g1"), { requireApproval: false }));
+});
+
+// ---------- Group expenses: the owner alone edits and deletes ----------
+
+it("a member can add a group expense", async () => {
+  await assertSucceeds(
+    setDoc(doc(asFriend(), "groups/g1/expenses/e1"), { title: "Dinner", amount: 20 })
+  );
+});
+
+it("a non-owner member cannot edit or delete a group expense", async () => {
+  // The row really exists, so a refusal is a rule refusal, not a missing row.
+  await assertSucceeds(
+    setDoc(doc(asOwner(), "groups/g1/expenses/e1"), { title: "Dinner", amount: 20, paidBy: "Pooja" })
+  );
+  await assertFails(updateDoc(doc(asFriend(), "groups/g1/expenses/e1"), { amount: 1 }));
+  await assertFails(deleteDoc(doc(asFriend(), "groups/g1/expenses/e1")));
+});
+
+it("the owner can edit and delete a group expense", async () => {
+  await assertSucceeds(
+    setDoc(doc(asOwner(), "groups/g1/expenses/e1"), { title: "Dinner", amount: 20 })
+  );
+  await assertSucceeds(updateDoc(doc(asOwner(), "groups/g1/expenses/e1"), { amount: 25 }));
+  await assertSucceeds(deleteDoc(doc(asOwner(), "groups/g1/expenses/e1")));
+});
+
+it("a stranger cannot touch a group expense", async () => {
+  await assertFails(
+    setDoc(doc(asStranger(), "groups/g1/expenses/e2"), { title: "Fake", amount: 1 })
+  );
 });
 
 // ---------- Invite preview ----------
@@ -178,7 +269,7 @@ it("the owner can read join requests", async () => {
   await assertSucceeds(getDoc(doc(asOwner(), "groups/g1/join_requests/req1")));
 });
 
-it("a signed-in user can create their own join request", async () => {
+it("a signed-in user can create their own join request with a live token", async () => {
   await assertSucceeds(
     setDoc(doc(asStranger(), "groups/g1/join_requests/uid-stranger"), {
       groupId: "g1",
@@ -186,6 +277,42 @@ it("a signed-in user can create their own join request", async () => {
       email: "stranger@x.com",
       name: "Stranger",
       requestedAt: 2,
+      token: "tok-fresh",
+    })
+  );
+});
+
+it("a join request without a token is refused", async () => {
+  await assertFails(
+    setDoc(doc(asStranger(), "groups/g1/join_requests/uid-stranger"), {
+      groupId: "g1",
+      uid: "uid-stranger",
+      email: "stranger@x.com",
+      name: "Stranger",
+      requestedAt: 2,
+    })
+  );
+});
+
+it("a join request with a used or expired token is refused", async () => {
+  await assertFails(
+    setDoc(doc(asStranger(), "groups/g1/join_requests/uid-stranger"), {
+      groupId: "g1",
+      uid: "uid-stranger",
+      email: "stranger@x.com",
+      name: "Stranger",
+      requestedAt: 2,
+      token: "tok-used",
+    })
+  );
+  await assertFails(
+    setDoc(doc(asStranger(), "groups/g1/join_requests/uid-stranger"), {
+      groupId: "g1",
+      uid: "uid-stranger",
+      email: "stranger@x.com",
+      name: "Stranger",
+      requestedAt: 2,
+      token: "tok-expired-nothing-here",
     })
   );
 });
@@ -198,6 +325,7 @@ it("a user cannot create a join request for another uid", async () => {
       email: "stranger@x.com",
       name: "Stranger",
       requestedAt: 2,
+      token: "tok-fresh",
     })
   );
 });
@@ -221,5 +349,41 @@ it("a tombstone without deletedBy is refused", async () => {
   await assertFails(setDoc(doc(asOwner(), "deleted_groups/g1"), { deletedAt: 1 }));
   await assertSucceeds(
     setDoc(doc(asOwner(), "deleted_groups/g1"), { deletedAt: 1, deletedBy: "uid-owner" })
+  );
+});
+
+it("a non-owner member cannot tombstone a group", async () => {
+  await assertFails(
+    setDoc(doc(asFriend(), "deleted_groups/g1"), { deletedAt: 1, deletedBy: "uid-friend" })
+  );
+});
+
+it("a legacy group without an owner can still be tombstoned by a member", async () => {
+  await assertSucceeds(
+    setDoc(doc(asOwner(), "deleted_groups/g-legacy"), { deletedAt: 1, deletedBy: "uid-owner" })
+  );
+});
+
+// ---------- Approval requests need a group the sender belongs to ----------
+
+it("a member can create an approval request for their own group", async () => {
+  await assertSucceeds(
+    setDoc(doc(asFriend(), "approval_requests/r2"), {
+      status: "PENDING",
+      groupId: "g1",
+      ownerEmail: "owner@x.com",
+      requestedByEmail: "friend@x.com",
+    })
+  );
+});
+
+it("a non-member cannot create an approval request for a group", async () => {
+  await assertFails(
+    setDoc(doc(asStranger(), "approval_requests/r3"), {
+      status: "PENDING",
+      groupId: "g1",
+      ownerEmail: "owner@x.com",
+      requestedByEmail: "stranger@x.com",
+    })
   );
 });

@@ -44,6 +44,45 @@ service cloud.firestore {
       return isSignedIn() && isMemberIn(get(/databases/$(database)/documents/groups/$(groupId)).data);
     }
 
+    // The shared group document, for owner checks in this collection.
+    function groupData(groupId) {
+      return get(/databases/$(database)/documents/groups/$(groupId)).data;
+    }
+
+    // The owner is the account named by ownerEmail (stored lowercase by the
+    // client). A legacy group with no owner yet is owned by nobody, so its
+    // owner-only fields stay with the members until the app stamps the owner.
+    function isGroupOwner(groupId) {
+      return isSignedIn() && userEmail() != ''
+        && 'ownerEmail' in groupData(groupId)
+        && groupData(groupId).ownerEmail is string
+        && groupData(groupId).ownerEmail.lower() == userEmail();
+    }
+
+    // A member other than the owner may change only their own row: their own
+    // uid in memberUids, their own address in memberEmails, and no other member
+    // row. Owner fields and the member list belong to the owner alone.
+    function onlyOwnRowChanged(old, new) {
+      return !('ownerEmail' in new.diff(old).affectedKeys())
+        && !('approvalMode' in new.diff(old).affectedKeys())
+        && !('requireApproval' in new.diff(old).affectedKeys())
+        && (!('members' in new.diff(old).affectedKeys())
+            || new.members.size() == old.members.size())
+        && (!('memberEmails' in new.diff(old).affectedKeys())
+            || new.memberEmails.removeAll(old.memberEmails).removeAll([userEmail()]).size() == 0)
+        && (!('memberUids' in new.diff(old).affectedKeys())
+            || (old.memberUids.removeAll(new.memberUids).removeAll([uid()]).size() == 0
+                && new.memberUids.removeAll(old.memberUids).removeAll([uid()]).size() == 0));
+    }
+
+    // An invite token is valid when it exists, is unused and has not expired.
+    function hasValidInvite(groupId, token) {
+      return token is string && token != ''
+        && exists(/databases/$(database)/documents/groups/$(groupId)/invite/$(token))
+        && get(/databases/$(database)/documents/groups/$(groupId)/invite/$(token)).data.used == false
+        && get(/databases/$(database)/documents/groups/$(groupId)/invite/$(token)).data.expiresAt > request.time.toMillis();
+    }
+
     // ---------- User profiles & private data ----------
 
     // Profiles are readable by any signed-in user for contact matching / Find Friends.
@@ -78,8 +117,11 @@ service cloud.firestore {
       // Creator must include themselves as a member of the new group.
       allow create: if isMemberIn(request.resource.data);
       // Updates must come from an existing member (checked on the pre-write state,
-      // so members can also remove themselves from the member list).
-      allow update: if isMemberIn(resource.data) || isMemberIn(request.resource.data);
+      // so members can also remove themselves from the member list). The owner
+      // fields and the member list belong to the owner; another member may only
+      // change their own row (see onlyOwnRowChanged).
+      allow update: if (isMemberIn(resource.data) || isMemberIn(request.resource.data))
+        && (isGroupOwner(groupId) || onlyOwnRowChanged(resource.data, request.resource.data));
       allow delete: if isMemberIn(resource.data);
 
       // Invite preview. The only document a non-member may read. It holds the
@@ -96,18 +138,26 @@ service cloud.firestore {
       // Update is not granted, and no rule is needed for that: Firestore denies
       // any method without an allow rule, and an extra allow line pushes this
       // ruleset over the compile limit.
+      // A request needs a live invite token for this group, so knowing a group
+      // id is not enough to fill an owner's request list.
       match /join_requests/{requestId} {
         allow create: if isSignedIn()
           && request.resource.data.uid == uid()
-          && request.resource.data.keys().hasAll(['groupId', 'uid', 'email', 'name', 'requestedAt']);
+          && request.resource.data.keys().hasAll(['groupId', 'uid', 'email', 'name', 'requestedAt', 'token'])
+          && hasValidInvite(groupId, request.resource.data.token);
         allow read, delete: if isGroupMember(groupId);
         // No update rule: an unlisted method is denied. The request is never
         // changed, only applied and deleted.
       }
 
-      // Group expense subcollection: same membership gate via the parent group.
+      // Group expense subcollection: members read and add, and only the owner
+      // changes or removes a row. A member's edit or delete goes through
+      // approval_requests and is applied by the owner (or, later, a Cloud
+      // Function). The group document's mirror and its tombstones keep the
+      // member's own screen correct until the owner decides.
       match /expenses/{expenseId} {
-        allow read, write: if isGroupMember(groupId);
+        allow read, create: if isGroupMember(groupId);
+        allow update, delete: if isGroupOwner(groupId);
       }
 
       // Shared activity log (audit trail shown in the group's Activity Feed).
@@ -130,10 +180,14 @@ service cloud.firestore {
             || resource.data.requestedByEmail == userEmail());
       // Requests must carry the sender's real email and a reachable owner —
       // blank-email requests (guests) could never be delivered or approved.
+      // The sender must also be a member of the named group, so no account can
+      // post a request into a group it does not belong to.
       allow create: if isSignedIn()
         && request.resource.data.requestedByEmail == userEmail()
         && request.resource.data.requestedByEmail != ''
-        && request.resource.data.ownerEmail != '';
+        && request.resource.data.ownerEmail != ''
+        && 'groupId' in request.resource.data
+        && isGroupMember(request.resource.data.groupId);
       // Only the addressed owner may change the status (approve/reject).
       // The requester may only WITHDRAW their own pending request (never
       // approve it) — withdrawal must sync to the approver's device.
@@ -151,13 +205,17 @@ service cloud.firestore {
 
     match /deleted_groups/{groupId} {
       allow read: if isSignedIn();
-      // Only a current member of the group may tombstone it (fails closed if the
-      // group doc is already gone). Prevents arbitrary tombstone spam.
+      // Only the group owner may tombstone it (fails closed if the group doc is
+      // already gone). A legacy group that has no ownerEmail yet keeps the old
+      // member rule, so an old group can still be deleted. Prevents arbitrary
+      // tombstone spam.
       // deletedBy is required: the rule below lets only that user remove a
       // tombstone, so one written without it could never be undone (that is how
       // a wrongly deleted group stayed deleted).
-      allow create: if isGroupMember(groupId)
-        && request.resource.data.deletedBy == uid();
+      allow create: if request.resource.data.deletedBy == uid()
+        && (isGroupOwner(groupId)
+            || (!('ownerEmail' in groupData(groupId)) || groupData(groupId).ownerEmail == '')
+               && isGroupMember(groupId));
       // Only the user recorded as the deleter may alter or remove a tombstone.
       allow update, delete: if isSignedIn() && 'deletedBy' in resource.data && resource.data.deletedBy == uid();
     }

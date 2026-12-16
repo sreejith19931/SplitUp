@@ -289,27 +289,6 @@ code, kbd, samp {
   gap: 8px;
   margin-left: 12px;
 }
-.nav-lang {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  font-size: 0.82rem;
-  font-weight: 700;
-}
-.nav-lang a, .nav-lang span {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  min-width: 36px;
-  padding: 0 6px;
-  border-radius: 8px;
-  text-decoration: none;
-  color: var(--muted);
-}
-.nav-lang a:hover { color: var(--accent-text); background: var(--surface-2); }
-.nav-lang span[aria-current="true"] { color: var(--text); background: var(--surface-2); }
-
 .theme-toggle {
   display: inline-flex;
   align-items: center;
@@ -366,7 +345,7 @@ code, kbd, samp {
   gap: 2px;
   z-index: 120;
 }
-.nav-panel a, .nav-panel .panel-lang {
+.nav-panel a {
   display: flex;
   align-items: center;
   min-height: 46px;
@@ -379,10 +358,6 @@ code, kbd, samp {
 .nav-panel a:hover { background: var(--surface-2); }
 .nav-panel a.btn-primary { margin-top: 6px; justify-content: center; color: var(--cta-fg); background: var(--cta-bg); }
 .nav-panel a.btn-primary:hover { background: var(--cta-hover); }
-.nav-cta-short { display: none; }
-.panel-lang { gap: 8px; font-size: 0.9rem; }
-.panel-lang a { min-height: 44px; padding: 4px 10px; color: var(--accent-text); }
-.panel-lang span { padding: 4px 10px; font-weight: 800; }
 
 /* ---------- Buttons ---------- */
 .btn {
@@ -451,7 +426,6 @@ code, kbd, samp {
   color: var(--text);
 }
 .hero h1 .accent { color: var(--accent-text); display: block; }
-html[lang="de"] .hero h1 { font-size: clamp(2.15rem, 4.6vw, 3.35rem); }
 .hero-lead {
   font-size: 1.125rem;
   color: var(--muted);
@@ -958,9 +932,6 @@ dialog.lightbox img {
 }
 .footer-bottom a { color: var(--accent-text); text-decoration: none; font-weight: 600; }
 .footer-bottom a:hover { text-decoration: underline; }
-.footer-lang { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.footer-lang a, .footer-lang strong { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; }
-.footer-lang strong { color: var(--text); }
 
 /* ---------- Sub pages (test, report, legal, changelog) ---------- */
 .page-main { padding: 44px 0 72px; }
@@ -1076,7 +1047,7 @@ dialog.lightbox img {
   .shots-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 900px) {
-  .nav-links, .nav-lang { display: none; }
+  .nav-links { display: none; }
   .nav-menu { display: block; }
   .nav-actions { margin-left: auto; }
   .hero-inner { grid-template-columns: 1fr; gap: 40px; }
@@ -1093,8 +1064,6 @@ dialog.lightbox img {
   .brand img { width: 34px; height: 34px; }
   .brand .brand-name { display: none; }
   .nav-cta { padding: 8px 14px; font-size: 0.86rem; }
-  html[lang="de"] .nav-cta-full { display: none; }
-  html[lang="de"] .nav-cta-short { display: inline; }
   .section { padding: 52px 0; }
   .section-tight { padding: 40px 0; }
   .card, .whatsnew-card, .install-card { padding: 20px; }

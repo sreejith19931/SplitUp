@@ -37,7 +37,6 @@ VERSION_CODE = APP["versionCode"]
 RELEASE_DATE = APP["releaseDate"]
 APK_VERSION = APK["version"]
 APK_SIZE = APK["sizeLabel"]
-APK_SIZE_DE = APK_SIZE.replace(".", ",")
 APK_URL = APK["url"]
 APK_SHA = APK["sha256"]
 APK_CERT = APK["signingCertSha256"]
@@ -56,19 +55,16 @@ RELEASES = LINKS["releases"]
 CHANGELOG_FILE = LINKS["changelogFile"]
 
 MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-MONTHS_DE = ["Jan.", "Feb.", "März", "Apr.", "Mai", "Jun.", "Jul.", "Aug.", "Sep.", "Okt.", "Nov.", "Dez."]
 
 
-def release_date(lang: str) -> str:
+def release_date() -> str:
     d = dt.date.fromisoformat(RELEASE_DATE)
-    months = MONTHS_DE if lang == "de" else MONTHS_EN
-    return f"{d.day} {months[d.month - 1]} {d.year}"
+    return f"{d.day} {MONTHS_EN[d.month - 1]} {d.year}"
 
 
-def page_date(iso: str, lang: str = "en") -> str:
+def page_date(iso: str) -> str:
     d = dt.date.fromisoformat(iso)
-    months = MONTHS_DE if lang == "de" else MONTHS_EN
-    return f"{d.day} {months[d.month - 1]} {d.year}"
+    return f"{d.day} {MONTHS_EN[d.month - 1]} {d.year}"
 
 
 def e(value) -> str:
@@ -84,76 +80,36 @@ def strip_tags(value: str) -> str:
 # --------------------------------------------------------------------------- #
 
 UI = {
-    "en": {
-        "skip": "Skip to content",
-        "menu": "Menu",
-        "home_label": "SplitUp home",
-        "nav_label": "Main navigation",
-        "nav_how": "How it works",
-        "nav_shots": "Screenshots",
-        "nav_faq": "FAQ",
-        "nav_github": "GitHub",
-        "nav_cta": "Join the closed test",
-        "theme_to_light": "Switch to light mode",
-        "theme_to_dark": "Switch to dark mode",
-        "lang_label": "Language",
-        "lang_other_label": "Deutsch",
-        "footer_nav_label": "Footer navigation",
-        "footer_privacy": (
-            "Your expenses stay on your phone unless you turn on sync. With sync on, "
-            "data and receipt photos go to Firebase over HTTPS/TLS. Push uses OneSignal, "
-            "and this website uses Vercel Analytics. No ads, no data sale."
-        ),
-        "footer_test": "Join the closed test",
-        "footer_report": "Report a bug",
-        "footer_changelog": "Changelog",
-        "footer_releases": "GitHub releases",
-        "footer_privacy_link": "Privacy Policy",
-        "footer_terms": "Terms of Service",
-        "footer_delete": "Delete your account",
-        "footer_made": (
-            f"Made by Sreejith Rajagopalan · {APP['licence']} licence · "
-            "Built with Jetpack Compose"
-        ),
-        "footer_also": "Also by Sreejith",
-        "footer_legal_note": "",
-    },
-    "de": {
-        "skip": "Zum Inhalt springen",
-        "menu": "Menü",
-        "home_label": "SplitUp Startseite",
-        "nav_label": "Hauptnavigation",
-        "nav_how": "So funktioniert's",
-        "nav_shots": "Screenshots",
-        "nav_faq": "FAQ",
-        "nav_github": "GitHub",
-        "nav_cta": "Beim geschlossenen Test mitmachen",
-        "theme_to_light": "Zu hellem Modus wechseln",
-        "theme_to_dark": "Zu dunklem Modus wechseln",
-        "lang_label": "Sprache",
-        "lang_other_label": "English",
-        "footer_nav_label": "Fußnavigation",
-        "footer_privacy": (
-            "Deine Ausgaben bleiben auf deinem Handy, bis du Sync einschaltest. Mit Sync "
-            "gehen Daten und Bon-Fotos über HTTPS/TLS an Firebase. Push nutzt OneSignal, "
-            "diese Website nutzt Vercel Analytics. Keine Werbung, kein Datenverkauf."
-        ),
-        "footer_test": "Beim geschlossenen Test mitmachen",
-        "footer_report": "Fehler melden",
-        "footer_changelog": "Changelog",
-        "footer_releases": "GitHub-Releases",
-        "footer_privacy_link": "Datenschutz (EN)",
-        "footer_terms": "AGB (EN)",
-        "footer_delete": "Konto löschen (EN)",
-        "footer_made": (
-            f"Gemacht von Sreejith Rajagopalan · {APP['licence']}-Lizenz · "
-            "Mit Jetpack Compose gebaut"
-        ),
-        "footer_also": "Mehr von Sreejith",
-        "footer_legal_note": "Die Rechtstexte sind derzeit auf Englisch.",
-    },
+    "skip": "Skip to content",
+    "menu": "Menu",
+    "home_label": "SplitUp home",
+    "nav_label": "Main navigation",
+    "nav_how": "How it works",
+    "nav_shots": "Screenshots",
+    "nav_faq": "FAQ",
+    "nav_github": "GitHub",
+    "nav_cta": "Join the closed test",
+    "theme_to_light": "Switch to light mode",
+    "theme_to_dark": "Switch to dark mode",
+    "footer_nav_label": "Footer navigation",
+    "footer_privacy": (
+        "Your expenses stay on your phone unless you turn on sync. With sync on, "
+        "data and receipt photos go to Firebase over HTTPS/TLS. Push uses OneSignal, "
+        "and this website uses Vercel Analytics. No ads, no data sale."
+    ),
+    "footer_test": "Join the closed test",
+    "footer_report": "Report a bug",
+    "footer_changelog": "Changelog",
+    "footer_releases": "GitHub releases",
+    "footer_privacy_link": "Privacy Policy",
+    "footer_terms": "Terms of Service",
+    "footer_delete": "Delete your account",
+    "footer_made": (
+        f"Made by Sreejith Rajagopalan · {APP['licence']} licence · "
+        "Built with Jetpack Compose"
+    ),
+    "footer_also": "Also by Sreejith",
 }
-
 ICONS = {
     "sun": '<svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>',
     "moon": '<svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
@@ -180,7 +136,7 @@ VERCEL_ANALYTICS = (
 # Head / shell / header / footer
 # --------------------------------------------------------------------------- #
 
-def head(lang, title, desc, path, *, noindex=False, alternates=None, jsonld=None):
+def head(title, desc, path, *, noindex=False, jsonld=None):
     canonical = SITE_URL + path
     og_alt = "SplitUp app icon and the headline: Split a shared bill. See who owes what."
     lines = [
@@ -192,9 +148,6 @@ def head(lang, title, desc, path, *, noindex=False, alternates=None, jsonld=None
         f'<link rel="canonical" href="{canonical}">',
         '<meta name="robots" content="noindex">' if noindex else '<meta name="robots" content="index, follow">',
     ]
-    if alternates:
-        for hreflang, href in alternates.items():
-            lines.append(f'<link rel="alternate" hreflang="{e(hreflang)}" href="{SITE_URL + href}">')
     lines += [
         '<meta property="og:type" content="website">',
         '<meta property="og:site_name" content="SplitUp">',
@@ -205,7 +158,7 @@ def head(lang, title, desc, path, *, noindex=False, alternates=None, jsonld=None
         '<meta property="og:image:width" content="1200">',
         '<meta property="og:image:height" content="630">',
         f'<meta property="og:image:alt" content="{e(og_alt)}">',
-        '<meta property="og:locale" content="de_DE">' if lang == "de" else '<meta property="og:locale" content="en_GB">',
+        '<meta property="og:locale" content="en_GB">',
         '<meta name="twitter:card" content="summary_large_image">',
         f'<meta name="twitter:title" content="{e(title)}">',
         f'<meta name="twitter:description" content="{e(desc)}">',
@@ -231,46 +184,13 @@ def head(lang, title, desc, path, *, noindex=False, alternates=None, jsonld=None
     return "\n    ".join(lines)
 
 
-def lang_links(lang, page, path):
-    """Return (current_label, other_href, other_hreflang, other_lang, other_label) for the switch."""
-    if page == "home":
-        en_href, de_href = "/", "/de/"
-    elif page == "test":
-        en_href, de_href = "/test", "/de/test"
-    else:
-        en_href, de_href = None, None
-    if lang == "en":
-        if de_href is None:
-            return ("EN", "/de/", "de", "de", "Deutsch")
-        return ("EN", de_href, "de", "de", "Deutsch")
-    return ("DE", (en_href or "/"), "en", "en", "English")
-
-
-def lang_switch_html(lang, page, path, css_class):
-    current, href, hreflang, other_lang, label = lang_links(lang, page, path)
-    return (
-        f'<span aria-current="true">{current}</span>'
-        f'<a href="{href}" hreflang="{hreflang}" lang="{other_lang}" '
-        f'aria-label="{e(label)}">{label if css_class == "nav-lang" else label}</a>'
-    )
-
-
-def site_header(lang, page, path):
-    u = UI[lang]
-    home_prefix = "/de/" if lang == "de" else "/"
-    test_href = "/de/test" if lang == "de" else "/test"
-    current, other_href, hreflang, other_lang, other_label = lang_links(lang, page, path)
+def site_header():
+    u = UI
     nav_links = (
-        f'<a href="{home_prefix}#how-it-works">{u["nav_how"]}</a>'
-        f'<a href="{home_prefix}#screenshots">{u["nav_shots"]}</a>'
-        f'<a href="{home_prefix}#faq">{u["nav_faq"]}</a>'
+        f'<a href="/#how-it-works">{u["nav_how"]}</a>'
+        f'<a href="/#screenshots">{u["nav_shots"]}</a>'
+        f'<a href="/#faq">{u["nav_faq"]}</a>'
         f'<a href="{GITHUB}" target="_blank" rel="noopener noreferrer">{u["nav_github"]}</a>'
-    )
-    lang_nav = (
-        f'<div class="nav-lang" role="group" aria-label="{u["lang_label"]}">'
-        f'<span aria-current="true">{current}</span>'
-        f'<a href="{other_href}" hreflang="{hreflang}" lang="{other_lang}">{other_label if other_label != "Deutsch" else "DE"}</a>'
-        "</div>"
     )
     theme_btn = (
         f'<button class="theme-toggle" id="theme-toggle" type="button" '
@@ -278,30 +198,24 @@ def site_header(lang, page, path):
         f'aria-label="{u["theme_to_dark"]}" title="{u["theme_to_dark"]}">'
         f'{ICONS["sun"]}{ICONS["moon"]}</button>'
     )
-    panel_lang = (
-        f'<div class="panel-lang"><span>{current}</span>'
-        f'<a href="{other_href}" hreflang="{hreflang}" lang="{other_lang}">{other_label}</a></div>'
-    )
     return f"""<header class="site-header">
   <div class="nav-inner">
-    <a class="brand" href="{home_prefix}" aria-label="{u['home_label']}">
+    <a class="brand" href="/" aria-label="{u['home_label']}">
       <img src="/assets/icon.svg" alt="" width="36" height="36">
       <span class="brand-name">SplitUp</span>
     </a>
     <nav class="nav-links" aria-label="{u['nav_label']}">{nav_links}</nav>
     <div class="nav-actions">
-      {lang_nav}
       {theme_btn}
-      <a class="btn btn-primary btn-sm nav-cta" href="{test_href}"><span class="nav-cta-full">{u['nav_cta']}</span><span class="nav-cta-short">{'Mitmachen' if lang == 'de' else 'Join test'}</span></a>
+      <a class="btn btn-primary btn-sm nav-cta" href="/test">{u['nav_cta']}</a>
       <details class="nav-menu">
         <summary aria-label="{u['menu']}">{ICONS['menu']}</summary>
         <div class="nav-panel">
-          <a href="{home_prefix}#how-it-works">{u['nav_how']}</a>
-          <a href="{home_prefix}#screenshots">{u['nav_shots']}</a>
-          <a href="{home_prefix}#faq">{u['nav_faq']}</a>
+          <a href="/#how-it-works">{u['nav_how']}</a>
+          <a href="/#screenshots">{u['nav_shots']}</a>
+          <a href="/#faq">{u['nav_faq']}</a>
           <a href="{GITHUB}" target="_blank" rel="noopener noreferrer">{u['nav_github']}</a>
-          {panel_lang}
-          <a class="btn btn-primary btn-sm" href="{test_href}">{u['nav_cta']}</a>
+          <a class="btn btn-primary btn-sm" href="/test">{u['nav_cta']}</a>
         </div>
       </details>
     </div>
@@ -309,22 +223,19 @@ def site_header(lang, page, path):
 </header>"""
 
 
-def site_footer(lang, page, path):
-    u = UI[lang]
-    home_prefix = "/de/" if lang == "de" else "/"
-    test_href = "/de/test" if lang == "de" else "/test"
-    current, other_href, hreflang, other_lang, other_label = lang_links(lang, page, path)
+def site_footer():
+    u = UI
     return f"""<footer class="site-footer">
   <div class="container">
     <div class="footer-grid">
       <div>
-        <a class="footer-brand" href="{home_prefix}">
+        <a class="footer-brand" href="/">
           <img src="/assets/icon.svg" alt="" width="32" height="32"><span>SplitUp</span>
         </a>
         <p class="footer-privacy">{u['footer_privacy']}</p>
       </div>
       <nav class="footer-links" aria-label="{u['footer_nav_label']}">
-        <a href="{test_href}">{u['footer_test']}</a>
+        <a href="/test">{u['footer_test']}</a>
         <a href="/report">{u['footer_report']}</a>
         <a href="/changelog">{u['footer_changelog']}</a>
         <a href="{GITHUB}" target="_blank" rel="noopener noreferrer">GitHub</a>
@@ -337,14 +248,10 @@ def site_footer(lang, page, path):
     </div>
     <div class="footer-bottom">
       <p>{u['footer_made']}</p>
-      <div class="footer-lang" role="group" aria-label="{u['lang_label']}">
-        <strong>{current}</strong>
-        <a href="{other_href}" hreflang="{hreflang}" lang="{other_lang}">{other_label}</a>
-      </div>
     </div>
     <div class="footer-bottom">
       <p>{u['footer_also']}: <a href="{LINKS['myusiq']}" target="_blank" rel="noopener noreferrer">Myusiq</a> · <a href="{LINKS['srflasher']}" target="_blank" rel="noopener noreferrer">SR Flasher</a></p>
-      <p>{('<span>' + u['footer_legal_note'] + '</span> ') if u['footer_legal_note'] else ''}<a href="/privacy">{UI[lang]['footer_privacy_link']}</a> · <a href="/terms">{UI[lang]['footer_terms']}</a></p>
+      <p><a href="/privacy">{u['footer_privacy_link']}</a> · <a href="/terms">{u['footer_terms']}</a></p>
     </div>
   </div>
 </footer>"""
@@ -360,21 +267,20 @@ def lightbox():
 </dialog>"""
 
 
-def shell(lang, page, path, title, desc, body, *, noindex=False, alternates=None, jsonld=None, lightbox_on=False):
-    u = UI[lang]
+def shell(page, path, title, desc, body, *, noindex=False, jsonld=None, lightbox_on=False):
     extra = "\n" + lightbox() if lightbox_on else ""
     return f"""<!DOCTYPE html>
-<html lang="{lang}">
+<html lang="en">
 <head>
-    {head(lang, title, desc, path, noindex=noindex, alternates=alternates, jsonld=jsonld)}
+    {head(title, desc, path, noindex=noindex, jsonld=jsonld)}
 </head>
 <body>
-<a class="skip-link" href="#main">{u['skip']}</a>
-{site_header(lang, page, path)}
+<a class="skip-link" href="#main">{UI['skip']}</a>
+{site_header()}
 <main id="main">
 {body}
 </main>
-{site_footer(lang, page, path)}{extra}
+{site_footer()}{extra}
 {VERCEL_ANALYTICS}
 <script src="/assets/site.js" defer></script>
 </body>
@@ -386,12 +292,8 @@ def shell(lang, page, path, title, desc, body, *, noindex=False, alternates=None
 # JSON-LD
 # --------------------------------------------------------------------------- #
 
-def software_jsonld(lang):
-    desc = (
-        "SplitUp is a free Android app that splits shared bills with friends and family."
-        if lang == "en"
-        else "SplitUp ist eine kostenlose Android-App zum Teilen gemeinsamer Rechnungen mit Freunden und Familie."
-    )
+def software_jsonld():
+    desc = "SplitUp is a free Android app that splits shared bills with friends and family."
     data = {
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
@@ -403,10 +305,10 @@ def software_jsonld(lang):
         "fileSize": APK_SIZE.replace(" ", ""),
         "downloadUrl": APK_URL,
         "description": desc,
-        "url": SITE_URL + ("/de/" if lang == "de" else "/"),
+        "url": SITE_URL + "/",
         "license": "https://opensource.org/licenses/MIT",
         "isAccessibleForFree": True,
-        "inLanguage": ["en", "de"],
+        "inLanguage": "en",
         "screenshot": [
             SITE_URL + "/screenshots/dashboard-light.webp",
             SITE_URL + "/screenshots/dashboard-dark.webp",
@@ -445,301 +347,153 @@ def faq_jsonld(faqs):
 # Home page
 # --------------------------------------------------------------------------- #
 
-def home_copy(lang):
-    if lang == "en":
-        return {
-            "title": "SplitUp — Split a shared bill. See who owes what.",
-            "desc": (
-                f"SplitUp is a free Android app to split shared bills with friends and family. "
-                f"Add a bill or scan a receipt, and see one clear list of who owes what. Works offline. "
-                f"The Google Play closed test is open. APK v{APK_VERSION} ({APK_SIZE})."
-            ),
-            "badge": CT["badge"]["en"],
-            "h1a": "Split a shared bill.",
-            "h1b": "See who owes what.",
-            "lead": (
-                "A free Android app for shared costs with friends and family. Make a group, add a bill or "
-                "scan a receipt, and everyone sees one clear list of who pays whom. Works offline, and your "
-                "data stays on your phone."
-            ),
-            "cta_primary": "Join the closed test",
-            "cta_apk": f"Download v{APK_VERSION} APK",
-            "trust": ["Free", "No ads", "No account needed", f"Android {MIN_ANDROID}+"],
-            "chip_rates": "Live rates · offline fallback",
-            "chip_offline": "Online or offline, same list",
-            "hero_alt": (
-                "SplitUp dashboard in light mode: this month's spending, group balances, "
-                "budget chart and the new SplitUp header mark."
-            ),
-            "strip": [
-                f"SplitUp {VERSION}",
-                f"APK v{APK_VERSION} · {APK_SIZE}",
-                f"Android {MIN_ANDROID} and newer",
-                f"{APP['licence']} licence · Open source",
-                "English and German",
-            ],
-            "strip_tagline": "See the split, then join the test",
-            "how_kicker": "How it works",
-            "how_h2": "A shared bill, in two lines",
-            "how_lead": (
-                "Dinner costs €90. Sreejith pays. Split three ways. Both people open the same group "
-                "and see the same list."
-            ),
-            "bill_title": "Dinner",
-            "bill_amount": "€90",
-            "bill_meta": "Paid by Sreejith · Split 3 ways",
-            "bill_after": "After Anita pays, her line goes to €0.",
-            "bill_note": "The same list on every phone. Sync is optional.",
-            "steps": [
-                ("Create a group", "Add roommates, trip friends or colleagues by contact, email or a shareable invite link."),
-                ("Add or scan a bill", "Enter it by hand or scan the receipt. Text recognition runs on your phone."),
-                ("Settle up", "SplitUp turns every balance into the fewest payments, so the group needs two or three transfers, not ten."),
-            ],
-            "features_kicker": "What you get",
-            "features_h2": "Built for real shared costs",
-            "features_lead": "Plain tools for trips, flats and dinners. No ads, and no account needed for local use.",
-            "features": [
-                ("split", "Split it fairly", "Split equally, enter custom amounts, or assign receipt items to the people who shared them. Two members with the same name stay separate."),
-                ("receipt", "Scan a receipt", "Photograph a paper receipt and SplitUp reads the items and prices on the phone. Edit any line before you split."),
-                ("currency", "Multi-currency", "Live exchange rates when you are online, with an offline fallback. Each expense keeps the rate from the day you entered it."),
-                ("shield", "Private and offline", "Your data stays on your phone. Turn on sync with your Google account only if you want it. Receipt photos upload only when sync is on."),
-            ],
-            "shots_kicker": "Screenshots",
-            "shots_h2": "See it in the app",
-            "shots_lead": "Real screens from SplitUp, in light and dark mode. Tap one to enlarge.",
-            "shots": [
-                ("dashboard-light.webp", "Light dashboard", "Dashboard in light mode: this month's spending, group balances and budget in one view.", "SplitUp dashboard in light mode with spending, group balances and a budget chart"),
-                ("dashboard-dark.webp", "Dark dashboard", "The same dashboard in dark mode. SplitUp follows your phone theme, or you can pick Light or Dark.", "SplitUp dashboard in dark mode with the same spending and group balances"),
-                ("receipt-split.webp", "Receipt split", "Receipt cost allocation: SplitUp reads a receipt and you choose who shared each item.", "Receipt cost allocation screen with a scanned receipt total, group selector and split mode"),
-                ("settings-light.webp", "Settings", "Settings: default currency, live exchange rates with an offline fallback, theme and Data & Backups.", "SplitUp settings showing default currency, live exchange rates including CNY, app theme and Data & Backups"),
-            ],
-            "whatsnew_kicker": "Release",
-            "whatsnew_h2": f"What's new in {VERSION}",
-            "whatsnew_meta": f"{release_date('en')} · versionCode {VERSION_CODE}",
-            "whatsnew": WHATSNEW["en"],
-            "whatsnew_note": (
-                f"The latest GitHub APK is v{APK_VERSION}. {VERSION} goes to the Google Play closed test first."
-            ),
-            "whatsnew_chip": "Latest release",
-            "whatsnew_link1": "Read the changelog",
-            "whatsnew_link2": "All releases on GitHub",
-            "install_kicker": "Install",
-            "install_h2": "Which file should I use?",
-            "install_lead": "Google Play is the main path and the closed test is open for sign-ups. The GitHub APK is the fallback.",
-            "play_chip": "Recommended",
-            "play_title": "Google Play closed test",
-            "play_version": f"SplitUp {VERSION} (versionCode {VERSION_CODE})",
-            "play_points": [
-                "Needs a Google account and the Play Store",
-                "Automatic updates",
-                "Signed for Play; may use a different signing key from the GitHub APK",
-                f"Help SplitUp reach {TESTERS} testers for {TEST_DAYS} days",
-            ],
-            "play_btn": "Join the closed test",
-            "play_note": f"The {VERSION} bundle is ready and the splitup-testers group is open now.",
-            "apk_title": "GitHub APK",
-            "apk_version": f"SplitUp v{APK_VERSION} · {APK_SIZE}",
-            "apk_points": [
-                "Sideload: allow installs from unknown sources",
-                "Manual updates",
-                "Signed with the SplitUp release key, not with Play",
-                "Good if you do not use Google Play",
-            ],
-            "apk_btn": f"Download v{APK_VERSION} APK",
-            "verify_summary": "Verify the APK",
-            "verify_size": "Size",
-            "verify_sha": "SHA-256",
-            "verify_cert": "Signing certificate SHA-256",
-            "verify_notes": f"Android {MIN_ANDROID}+ · package {APP['package']}",
-            "signing_note": (
-                "<strong>Switching between Play and the APK:</strong> the Play build and the GitHub APK can "
-                "have different signing keys, and Android then refuses to install one over the other. Before "
-                "you switch, back up your data (Settings → Data & Backups) or turn on cloud sync, uninstall "
-                "the old build, then install the other one. Uninstalling removes local data on the phone."
-            ),
-            "privacy_h2": "Private by default",
-            "privacy_p": (
-                "Your expenses and groups stay on your phone unless you turn on sync with your Google account. "
-                "Push notifications use OneSignal, and this website uses Vercel Analytics. No ads, no data sale."
-            ),
-            "privacy_link1": "Privacy Policy",
-            "privacy_link2": "Delete your account",
-            "privacy_link3": "Open source on GitHub",
-            "faq_kicker": "FAQ",
-            "faq_h2": "Questions, answered",
-            "faq_lead": "Short answers about price, installs, privacy and the closed test.",
-            "cta_h2": "Ready to settle up?",
-            "cta_p": (
-                f"Join the closed test and help SplitUp reach Google Play. It takes 2 minutes, and you can "
-                f"leave at any time."
-            ),
-            "cta_primary": "Join the closed test",
-            "cta_secondary": f"Download v{APK_VERSION} APK",
-            "cta_small": f"Free · Open source · Android {MIN_ANDROID}+ · APK v{APK_VERSION} ({APK_SIZE})",
-        }
+def home_copy():
     return {
-        "title": "SplitUp — Gemeinsame Rechnungen teilen. Wer wem was schuldet.",
+        "title": "SplitUp — Split a shared bill. See who owes what.",
         "desc": (
-            f"SplitUp ist eine kostenlose Android-App, mit der du gemeinsame Rechnungen mit Freunden und "
-            f"Familie teilst. Füge eine Rechnung hinzu oder scanne einen Bon, und alle sehen eine klare "
-            f"Liste, wer wem was schuldet. Funktioniert offline. Der geschlossene Google-Play-Test ist offen. "
-            f"APK v{APK_VERSION} ({APK_SIZE_DE})."
+            f"SplitUp is a free Android app to split shared bills with friends and family. "
+            f"Add a bill or scan a receipt, and see one clear list of who owes what. Works offline. "
+            f"The Google Play closed test is open. APK v{APK_VERSION} ({APK_SIZE})."
         ),
-        "badge": CT["badge"]["de"],
-        "h1a": "Teile eine Rechnung.",
-        "h1b": "Sieh, wer wem was schuldet.",
+        "badge": CT["badge"],
+        "h1a": "Split a shared bill.",
+        "h1b": "See who owes what.",
         "lead": (
-            "Eine kostenlose Android-App für gemeinsame Kosten mit Freunden und Familie. Erstelle eine Gruppe, "
-            "füge eine Rechnung hinzu oder scanne einen Bon, und alle sehen eine klare Liste, wer wem was "
-            "zahlt. Funktioniert offline, und deine Daten bleiben auf deinem Handy."
+            "A free Android app for shared costs with friends and family. Make a group, add a bill or "
+            "scan a receipt, and everyone sees one clear list of who pays whom. Works offline, and your "
+            "data stays on your phone."
         ),
-        "cta_primary": "Beim geschlossenen Test mitmachen",
-        "cta_apk": f"v{APK_VERSION} APK herunterladen",
-        "trust": ["Kostenlos", "Keine Werbung", "Kein Konto nötig", f"Android {MIN_ANDROID}+"],
-        "chip_rates": "Live-Kurse · Offline-Fallback",
-        "chip_offline": "Online oder offline, dieselbe Liste",
+        "cta_primary": "Join the closed test",
+        "cta_apk": f"Download v{APK_VERSION} APK",
+        "trust": ["Free", "No ads", "No account needed", f"Android {MIN_ANDROID}+"],
+        "chip_rates": "Live rates · offline fallback",
+        "chip_offline": "Online or offline, same list",
         "hero_alt": (
-            "SplitUp-Dashboard im hellen Modus: Ausgaben des Monats, Gruppensalden, Budget-Diagramm "
-            "und das neue SplitUp-Zeichen in der Kopfzeile."
+            "SplitUp dashboard in light mode: this month's spending, group balances, "
+            "budget chart and the new SplitUp header mark."
         ),
         "strip": [
             f"SplitUp {VERSION}",
-            f"APK v{APK_VERSION} · {APK_SIZE_DE}",
-            f"Android {MIN_ANDROID} und neuer",
-            f"{APP['licence']}-Lizenz · Open Source",
-            "Englisch und Deutsch",
+            f"APK v{APK_VERSION} · {APK_SIZE}",
+            f"Android {MIN_ANDROID} and newer",
+            f"{APP['licence']} licence · Open source",
+            "English and German",
         ],
-        "strip_tagline": "Sieh den Split, dann mach beim Test mit",
-        "how_kicker": "So funktioniert's",
-        "how_h2": "Eine gemeinsame Rechnung, in zwei Zeilen",
+        "strip_tagline": "See the split, then join the test",
+        "how_kicker": "How it works",
+        "how_h2": "A shared bill, in two lines",
         "how_lead": (
-            "Das Abendessen kostet 90 €. Sreejith zahlt. Durch drei geteilt. Beide öffnen dieselbe Gruppe "
-            "und sehen dieselbe Liste."
+            "Dinner costs €90. Sreejith pays. Split three ways. Both people open the same group "
+            "and see the same list."
         ),
-        "bill_title": "Abendessen",
-        "bill_amount": "90 €",
-        "bill_meta": "Bezahlt von Sreejith · Durch 3 geteilt",
-        "bill_after": "Wenn Anita zahlt, geht ihre Zeile auf 0 €.",
-        "bill_note": "Dieselbe Liste auf jedem Handy. Sync ist optional.",
+        "bill_title": "Dinner",
+        "bill_amount": "€90",
+        "bill_meta": "Paid by Sreejith · Split 3 ways",
+        "bill_after": "After Anita pays, her line goes to €0.",
+        "bill_note": "The same list on every phone. Sync is optional.",
         "steps": [
-            ("Gruppe erstellen", "Füge Mitbewohner, Reisefreunde oder Kollegen per Kontakt, E-Mail oder Einladungslink hinzu."),
-            ("Rechnung hinzufügen oder scannen", "Trag sie von Hand ein oder scanne den Bon. Die Texterkennung läuft auf deinem Handy."),
-            ("Ausgleichen", "SplitUp macht aus allen Salden so wenige Zahlungen wie möglich. Die Gruppe braucht zwei oder drei Überweisungen statt zehn."),
+            ("Create a group", "Add roommates, trip friends or colleagues by contact, email or a shareable invite link."),
+            ("Add or scan a bill", "Enter it by hand or scan the receipt. Text recognition runs on your phone."),
+            ("Settle up", "SplitUp turns every balance into the fewest payments, so the group needs two or three transfers, not ten."),
         ],
-        "features_kicker": "Was du bekommst",
-        "features_h2": "Gemacht für echte gemeinsame Kosten",
-        "features_lead": "Einfache Werkzeuge für Reisen, WG und Abendessen. Keine Werbung, kein Konto für die lokale Nutzung.",
+        "features_kicker": "What you get",
+        "features_h2": "Built for real shared costs",
+        "features_lead": "Plain tools for trips, flats and dinners. No ads, and no account needed for local use.",
         "features": [
-            ("split", "Fair aufteilen", "Teile gleich auf, gib eigene Beträge ein oder ordne Bon-Positionen den Personen zu, die sie hatten. Zwei Mitglieder mit demselben Namen bleiben getrennt."),
-            ("receipt", "Bon scannen", "Fotografiere einen Papierbon, und SplitUp liest Positionen und Preise auf dem Handy. Ändere jede Zeile, bevor du teilst."),
-            ("currency", "Mehrere Währungen", "Live-Wechselkurse, wenn du online bist, mit Offline-Fallback. Jede Ausgabe behält den Kurs vom Tag der Eingabe."),
-            ("shield", "Privat und offline", "Deine Daten bleiben auf deinem Handy. Schalte Sync mit deinem Google-Konto nur ein, wenn du es willst. Bon-Fotos werden nur mit Sync hochgeladen."),
+            ("split", "Split it fairly", "Split equally, enter custom amounts, or assign receipt items to the people who shared them. Two members with the same name stay separate."),
+            ("receipt", "Scan a receipt", "Photograph a paper receipt and SplitUp reads the items and prices on the phone. Edit any line before you split."),
+            ("currency", "Multi-currency", "Live exchange rates when you are online, with an offline fallback. Each expense keeps the rate from the day you entered it."),
+            ("shield", "Private and offline", "Your data stays on your phone. Turn on sync with your Google account only if you want it. Receipt photos upload only when sync is on."),
         ],
         "shots_kicker": "Screenshots",
-        "shots_h2": "So sieht SplitUp aus",
-        "shots_lead": "Echte Screens aus SplitUp, hell und dunkel. Tippe auf ein Bild, um es zu vergrößern.",
+        "shots_h2": "See it in the app",
+        "shots_lead": "Real screens from SplitUp, in light and dark mode. Tap one to enlarge.",
         "shots": [
-            ("dashboard-light.webp", "Dashboard hell", "Dashboard im hellen Modus: Ausgaben des Monats, Gruppensalden und Budget auf einen Blick.", "SplitUp-Dashboard im hellen Modus mit Ausgaben, Gruppensalden und Budget-Diagramm"),
-            ("dashboard-dark.webp", "Dashboard dunkel", "Dasselbe Dashboard im dunklen Modus. SplitUp folgt dem Handy-Design, oder du wählst Hell oder Dunkel.", "SplitUp-Dashboard im dunklen Modus mit denselben Ausgaben und Gruppensalden"),
-            ("receipt-split.webp", "Bon-Aufteilung", "Bon-Aufteilung: SplitUp liest den Bon, und du wählst, wer welche Position geteilt hat.", "Bon-Aufteilung mit gescannter Bonsumme, Gruppenauswahl und Aufteilungsmodus"),
-            ("settings-light.webp", "Einstellungen", "Einstellungen: Standardwährung, Live-Kurse mit Offline-Fallback, Design und Daten & Backups.", "SplitUp-Einstellungen mit Standardwährung, Live-Kursen inklusive CNY, Design und Daten & Backups"),
+            ("dashboard-light.webp", "Light dashboard", "Dashboard in light mode: this month's spending, group balances and budget in one view.", "SplitUp dashboard in light mode with spending, group balances and a budget chart"),
+            ("dashboard-dark.webp", "Dark dashboard", "The same dashboard in dark mode. SplitUp follows your phone theme, or you can pick Light or Dark.", "SplitUp dashboard in dark mode with the same spending and group balances"),
+            ("receipt-split.webp", "Receipt split", "Receipt cost allocation: SplitUp reads a receipt and you choose who shared each item.", "Receipt cost allocation screen with a scanned receipt total, group selector and split mode"),
+            ("settings-light.webp", "Settings", "Settings: default currency, live exchange rates with an offline fallback, theme and Data & Backups.", "SplitUp settings showing default currency, live exchange rates including CNY, app theme and Data & Backups"),
         ],
         "whatsnew_kicker": "Release",
-        "whatsnew_h2": f"Neu in {VERSION}",
-        "whatsnew_meta": f"{release_date('de')} · versionCode {VERSION_CODE}",
-        "whatsnew": WHATSNEW["de"],
+        "whatsnew_h2": f"What's new in {VERSION}",
+        "whatsnew_meta": f"{release_date()} · versionCode {VERSION_CODE}",
+        "whatsnew": WHATSNEW,
         "whatsnew_note": (
-            f"Das neueste GitHub-APK ist v{APK_VERSION}. {VERSION} geht zuerst in den geschlossenen Google-Play-Test."
+            f"The latest GitHub APK is v{APK_VERSION}. {VERSION} goes to the Google Play closed test first."
         ),
-        "whatsnew_chip": "Aktuelles Release",
-        "whatsnew_link1": "Changelog lesen",
-        "whatsnew_link2": "Alle Releases auf GitHub",
-        "install_kicker": "Installation",
-        "install_h2": "Welche Datei brauche ich?",
-        "install_lead": "Google Play ist der Hauptweg, und der geschlossene Test ist offen für Anmeldungen. Das GitHub-APK ist der Ausweg.",
-        "play_chip": "Empfohlen",
-        "play_title": "Geschlossener Test auf Google Play",
+        "whatsnew_chip": "Latest release",
+        "whatsnew_link1": "Read the changelog",
+        "whatsnew_link2": "All releases on GitHub",
+        "install_kicker": "Install",
+        "install_h2": "Which file should I use?",
+        "install_lead": "Google Play is the main path and the closed test is open for sign-ups. The GitHub APK is the fallback.",
+        "play_chip": "Recommended",
+        "play_title": "Google Play closed test",
         "play_version": f"SplitUp {VERSION} (versionCode {VERSION_CODE})",
         "play_points": [
-            "Braucht ein Google-Konto und den Play Store",
-            "Automatische Updates",
-            "Für Play signiert; kann einen anderen Schlüssel als das GitHub-APK haben",
-            f"Hilf SplitUp, {TESTERS} Tester für {TEST_DAYS} Tage zu erreichen",
+            "Needs a Google account and the Play Store",
+            "Automatic updates",
+            "Signed for Play; may use a different signing key from the GitHub APK",
+            f"Help SplitUp reach {TESTERS} testers for {TEST_DAYS} days",
         ],
-        "play_btn": "Beim geschlossenen Test mitmachen",
-        "play_note": f"Der {VERSION}-Build ist fertig und die Gruppe splitup-testers ist jetzt offen.",
-        "apk_title": "GitHub-APK",
-        "apk_version": f"SplitUp v{APK_VERSION} · {APK_SIZE_DE}",
+        "play_btn": "Join the closed test",
+        "play_note": f"The {VERSION} bundle is ready and the splitup-testers group is open now.",
+        "apk_title": "GitHub APK",
+        "apk_version": f"SplitUp v{APK_VERSION} · {APK_SIZE}",
         "apk_points": [
-            "Sideload: Installation aus unbekannten Quellen erlauben",
-            "Manuelle Updates",
-            "Mit dem SplitUp-Release-Schlüssel signiert, nicht mit Play",
-            "Gut, wenn du Google Play nicht nutzt",
+            "Sideload: allow installs from unknown sources",
+            "Manual updates",
+            "Signed with the SplitUp release key, not with Play",
+            "Good if you do not use Google Play",
         ],
-        "apk_btn": f"v{APK_VERSION} APK herunterladen",
-        "verify_summary": "APK prüfen",
-        "verify_size": "Größe",
+        "apk_btn": f"Download v{APK_VERSION} APK",
+        "verify_summary": "Verify the APK",
+        "verify_size": "Size",
         "verify_sha": "SHA-256",
-        "verify_cert": "Signaturzertifikat SHA-256",
-        "verify_notes": f"Android {MIN_ANDROID}+ · Paket {APP['package']}",
+        "verify_cert": "Signing certificate SHA-256",
+        "verify_notes": f"Android {MIN_ANDROID}+ · package {APP['package']}",
         "signing_note": (
-            "<strong>Zwischen Play und APK wechseln:</strong> Der Play-Build und das GitHub-APK können "
-            "verschiedene Signaturschlüssel haben. Android verweigert dann die Installation über die andere "
-            "Variante. Sichere vor dem Wechsel deine Daten (Einstellungen → Daten & Backups) oder schalte "
-            "Cloud-Sync ein, deinstalliere die alte Version und installiere dann die andere. Beim "
-            "Deinstallieren werden lokale Daten auf dem Handy gelöscht."
+            "<strong>Switching between Play and the APK:</strong> the Play build and the GitHub APK can "
+            "have different signing keys, and Android then refuses to install one over the other. Before "
+            "you switch, back up your data (Settings → Data & Backups) or turn on cloud sync, uninstall "
+            "the old build, then install the other one. Uninstalling removes local data on the phone."
         ),
-        "privacy_h2": "Standardmäßig privat",
+        "privacy_h2": "Private by default",
         "privacy_p": (
-            "Deine Ausgaben und Gruppen bleiben auf deinem Handy, bis du Sync mit deinem Google-Konto einschaltest. "
-            "Push-Mitteilungen nutzen OneSignal, diese Website nutzt Vercel Analytics. Keine Werbung, kein Datenverkauf."
+            "Your expenses and groups stay on your phone unless you turn on sync with your Google account. "
+            "Push notifications use OneSignal, and this website uses Vercel Analytics. No ads, no data sale."
         ),
-        "privacy_link1": "Datenschutzerklärung (EN)",
-        "privacy_link2": "Konto löschen (EN)",
-        "privacy_link3": "Open Source auf GitHub",
+        "privacy_link1": "Privacy Policy",
+        "privacy_link2": "Delete your account",
+        "privacy_link3": "Open source on GitHub",
         "faq_kicker": "FAQ",
-        "faq_h2": "Fragen und Antworten",
-        "faq_lead": "Kurze Antworten zu Preis, Installation, Datenschutz und dem geschlossenen Test.",
-        "cta_h2": "Bereit zum Ausgleichen?",
+        "faq_h2": "Questions, answered",
+        "faq_lead": "Short answers about price, installs, privacy and the closed test.",
+        "cta_h2": "Ready to settle up?",
         "cta_p": (
-            f"Mach beim geschlossenen Test mit und hilf SplitUp auf Google Play. Es dauert 2 Minuten, und du "
-            f"kannst jederzeit aussteigen."
+            f"Join the closed test and help SplitUp reach Google Play. It takes 2 minutes, and you can "
+            f"leave at any time."
         ),
-        "cta_primary": "Beim geschlossenen Test mitmachen",
-        "cta_secondary": f"v{APK_VERSION} APK herunterladen",
-        "cta_small": f"Kostenlos · Open Source · Android {MIN_ANDROID}+ · APK v{APK_VERSION} ({APK_SIZE_DE})",
+        "cta_primary": "Join the closed test",
+        "cta_secondary": f"Download v{APK_VERSION} APK",
+        "cta_small": f"Free · Open source · Android {MIN_ANDROID}+ · APK v{APK_VERSION} ({APK_SIZE})",
     }
 
 
-def home_faqs(lang):
-    if lang == "en":
-        return [
-            {"q": "Is SplitUp really free?", "a": "Yes. There are no ads, no in-app purchases and no premium tier. The app is open source under the MIT licence."},
-            {"q": "Which Android version does it need?", "a": f"Android {MIN_ANDROID} (API {APP['minAndroidApi']}) or newer. The GitHub APK is {APK_SIZE}; the Google Play build is installed by Play."},
-            {"q": "Do I need an account?", "a": "No for local use. Your data stays on the phone without an account. Sign in with Google only if you want cloud sync across devices."},
-            {"q": "Does SplitUp speak German?", "a": "Yes. The app speaks English and German, and follows your phone language for dates, amounts and screen text."},
-            {"q": "How do I join the closed test?", "a": f"The <a href=\"{GROUP_URL}\" target=\"_blank\" rel=\"noopener noreferrer\">splitup-testers Google Group</a> is open. Join it with the Google account on your phone, then install SplitUp from Google Play when the opt-in link arrives. Google Play asks for {TESTERS} testers who keep the app installed for {TEST_DAYS} days. <a href=\"/test\">Full steps</a>."},
-            {"q": "Is the Play build the same as the GitHub APK?", "a": f"They share the same code, but they are separate builds: the closed test carries {VERSION} ({VERSION_CODE}), while the GitHub APK is v{APK_VERSION}. Google Play may sign its build with a different key from the GitHub release key. If Android refuses to install one over the other, back up first, uninstall the old build, then install the other one."},
-            {"q": "Where can I download the APK?", "a": f"The latest GitHub APK is v{APK_VERSION} ({APK_SIZE}). Use the <a href=\"{APK_URL}\">download link</a>. Android {MIN_ANDROID} or newer is needed. Check the SHA-256 on the install card if you want to verify the file."},
-            {"q": "Does my data leave my phone?", "a": "Not unless you turn on cloud sync. Your expenses stay on your phone; sync is off by default and needs your Google sign-in. With sync on, expenses, groups and receipt photos are stored in Firebase over HTTPS/TLS. Push notifications use OneSignal, and this website uses Vercel Analytics."},
-            {"q": "Does receipt scanning need internet?", "a": "No. Text recognition runs on the phone with Google ML Kit. A receipt photo stays on the phone unless you turn on sync, which stores it in Firebase Storage so you can restore it on another device."},
-            {"q": "How are currencies handled?", "a": "SplitUp fetches live exchange rates when the phone is online and has an offline fallback. Each expense keeps the rate from the day you entered it, so old bills do not change."},
-            {"q": "How do I report a bug?", "a": "Open SplitUp and go to Settings → Report a bug. The app shows the log with private data removed. You can also use the <a href=\"/report\">report form</a>, which opens a public GitHub issue, or email the report."},
-            {"q": "Is there an iOS version?", "a": "SplitUp is Android-first today. Watch the GitHub repository for platform news."},
-        ]
+def home_faqs():
     return [
-        {"q": "Ist SplitUp wirklich kostenlos?", "a": "Ja. Es gibt keine Werbung, keine In-App-Käufe und kein Premium-Abo. Die App ist Open Source unter der MIT-Lizenz."},
-        {"q": "Welche Android-Version braucht es?", "a": f"Android {MIN_ANDROID} (API {APP['minAndroidApi']}) oder neuer. Das GitHub-APK ist {APK_SIZE_DE} groß; das Google-Play-Update installiert Play für dich."},
-        {"q": "Brauche ich ein Konto?", "a": "Für die lokale Nutzung nicht. Deine Daten bleiben ohne Konto auf dem Handy. Melde dich nur mit Google an, wenn du Cloud-Sync über mehrere Geräte willst."},
-        {"q": "Spricht SplitUp Deutsch?", "a": "Ja. Die App spricht Deutsch und Englisch und folgt der Handysprache für Datum, Beträge und Texte."},
-        {"q": "Wie mache ich beim geschlossenen Test mit?", "a": f"Die <a href=\"{GROUP_URL}\" target=\"_blank\" rel=\"noopener noreferrer\">Google-Gruppe splitup-testers</a> ist offen. Tritt mit dem Google-Konto deines Handys bei und installiere SplitUp dann aus Google Play, sobald der Opt-in-Link kommt. Google Play verlangt {TESTERS} Tester, die die App {TEST_DAYS} Tage installiert lassen. <a href=\"/de/test\">Alle Schritte</a>."},
-        {"q": "Ist der Play-Build dasselbe wie das GitHub-APK?", "a": f"Der Code ist derselbe, aber es sind getrennte Builds: Der geschlossene Test hat {VERSION} ({VERSION_CODE}), das GitHub-APK ist v{APK_VERSION}. Google Play kann seinen Build mit einem anderen Schlüssel als dem GitHub-Release-Schlüssel signieren. Wenn Android die Installation über die andere Variante verweigert, sichere zuerst deine Daten, deinstalliere die alte Version und installiere dann die andere."},
-        {"q": "Wo lade ich das APK herunter?", "a": f"Das neueste GitHub-APK ist v{APK_VERSION} ({APK_SIZE_DE}). Nutze den <a href=\"{APK_URL}\">Download-Link</a>. Android {MIN_ANDROID} oder neuer wird benötigt. Die SHA-256-Prüfsumme steht in der Installationskarte."},
-        {"q": "Verlassen meine Daten das Handy?", "a": "Nur wenn du Cloud-Sync einschaltest. Deine Ausgaben bleiben auf deinem Handy; Sync ist standardmäßig aus und braucht deine Google-Anmeldung. Mit Sync liegen Ausgaben, Gruppen und Bon-Fotos in Firebase, übertragen über HTTPS/TLS. Push-Mitteilungen nutzen OneSignal, diese Website nutzt Vercel Analytics."},
-        {"q": "Braucht das Scannen eines Bons Internet?", "a": "Nein. Die Texterkennung läuft mit Google ML Kit auf dem Handy. Ein Bon-Foto bleibt auf dem Handy, bis du Sync einschaltest; dann wird es in Firebase Storage gespeichert, damit du es auf einem anderen Gerät wiederherstellen kannst."},
-        {"q": "Wie werden Währungen behandelt?", "a": "SplitUp holt Live-Kurse, wenn das Handy online ist, und hat einen Offline-Fallback. Jede Ausgabe behält den Kurs vom Tag der Eingabe, damit sich alte Rechnungen nicht ändern."},
-        {"q": "Wie melde ich einen Fehler?", "a": "Öffne SplitUp und gehe zu Einstellungen → Fehler melden. Die App zeigt das Protokoll ohne private Daten. Du kannst auch das <a href=\"/report\">Formular</a> nutzen, das ein öffentliches GitHub-Issue öffnet, oder den Bericht per E-Mail schicken."},
-        {"q": "Gibt es eine iOS-Version?", "a": "SplitUp ist zuerst für Android da. Folge dem GitHub-Repository für Neuigkeiten zu anderen Plattformen."},
+        {"q": "Is SplitUp really free?", "a": "Yes. There are no ads, no in-app purchases and no premium tier. The app is open source under the MIT licence."},
+        {"q": "Which Android version does it need?", "a": f"Android {MIN_ANDROID} (API {APP['minAndroidApi']}) or newer. The GitHub APK is {APK_SIZE}; the Google Play build is installed by Play."},
+        {"q": "Do I need an account?", "a": "No for local use. Your data stays on the phone without an account. Sign in with Google only if you want cloud sync across devices."},
+        {"q": "Does SplitUp speak German?", "a": "Yes. The app speaks English and German, and follows your phone language for dates, amounts and screen text."},
+        {"q": "How do I join the closed test?", "a": f"The <a href=\"{GROUP_URL}\" target=\"_blank\" rel=\"noopener noreferrer\">splitup-testers Google Group</a> is open. Join it with the Google account on your phone, then install SplitUp from Google Play when the opt-in link arrives. Google Play asks for {TESTERS} testers who keep the app installed for {TEST_DAYS} days. <a href=\"/test\">Full steps</a>."},
+        {"q": "Is the Play build the same as the GitHub APK?", "a": f"They share the same code, but they are separate builds: the closed test carries {VERSION} ({VERSION_CODE}), while the GitHub APK is v{APK_VERSION}. Google Play may sign its build with a different key from the GitHub release key. If Android refuses to install one over the other, back up first, uninstall the old build, then install the other one."},
+        {"q": "Where can I download the APK?", "a": f"The latest GitHub APK is v{APK_VERSION} ({APK_SIZE}). Use the <a href=\"{APK_URL}\">download link</a>. Android {MIN_ANDROID} or newer is needed. Check the SHA-256 on the install card if you want to verify the file."},
+        {"q": "Does my data leave my phone?", "a": "Not unless you turn on cloud sync. Your expenses stay on your phone; sync is off by default and needs your Google sign-in. With sync on, expenses, groups and receipt photos are stored in Firebase over HTTPS/TLS. Push notifications use OneSignal, and this website uses Vercel Analytics."},
+        {"q": "Does receipt scanning need internet?", "a": "No. Text recognition runs on the phone with Google ML Kit. A receipt photo stays on the phone unless you turn on sync, which stores it in Firebase Storage so you can restore it on another device."},
+        {"q": "How are currencies handled?", "a": "SplitUp fetches live exchange rates when the phone is online and has an offline fallback. Each expense keeps the rate from the day you entered it, so old bills do not change."},
+        {"q": "How do I report a bug?", "a": "Open SplitUp and go to Settings → Report a bug. The app shows the log with private data removed. You can also use the <a href=\"/report\">report form</a>, which opens a public GitHub issue, or email the report."},
+        {"q": "Is there an iOS version?", "a": "SplitUp is Android-first today. Watch the GitHub repository for platform news."},
     ]
 
 
@@ -755,14 +509,12 @@ def faq_html(faqs):
     return "\n".join(items)
 
 
-def home_page(lang):
-    c = home_copy(lang)
-    path = "/de/" if lang == "de" else "/"
-    alternates = {"en": "/", "de": "/de/", "x-default": "/"}
-    faqs = home_faqs(lang)
-    jsonld = [software_jsonld(lang), faq_jsonld(faqs)]
-    home_prefix = "/de/" if lang == "de" else "/"
-    test_href = "/de/test" if lang == "de" else "/test"
+def home_page():
+    c = home_copy()
+    path = "/"
+    faqs = home_faqs()
+    jsonld = [software_jsonld(), faq_jsonld(faqs)]
+    test_href = "/test"
     trust = '<span class="dot" aria-hidden="true">·</span>'.join(e(t) for t in c["trust"])
     strip = "".join(f"<span>{e(x)}</span>" for x in c["strip"])
     bill_rows = (
@@ -962,206 +714,111 @@ def home_page(lang):
 </section>
 """
     return shell(
-        lang, "home", path, c["title"], c["desc"], body,
-        alternates=alternates, jsonld=jsonld, lightbox_on=True,
+        "home", path, c["title"], c["desc"], body,
+        jsonld=jsonld, lightbox_on=True,
     )
 
 
 # --------------------------------------------------------------------------- #
-# Test page (/test and /de/test)
+# Test page (/test)
 # --------------------------------------------------------------------------- #
 
-def test_copy(lang):
-    if lang == "en":
-        status = (
-            f'<p class="badge"><span class="badge-dot" aria-hidden="true"></span>{e(CT["badge"]["en"])}</p>'
-        )
-        if PLAY_LIVE:
-            main_btn = f'<a class="btn btn-primary btn-lg" href="{PLAY_OPTIN_URL}" target="_blank" rel="noopener noreferrer">Become a tester on Google Play</a>'
-            second_btn = f'<a class="btn btn-secondary btn-lg" href="{GROUP_URL}" target="_blank" rel="noopener noreferrer">Join the splitup-testers group</a>'
-        else:
-            main_btn = f'<a class="btn btn-primary btn-lg" href="{GROUP_URL}" target="_blank" rel="noopener noreferrer">Join the splitup-testers group</a>'
-            second_btn = f'<a class="btn btn-secondary btn-lg" href="mailto:{EMAIL}?subject=SplitUp%20closed%20test">Ask a question</a>'
-        return {
-            "title": "Join the SplitUp closed test — Google Play, Android",
-            "desc": (
-                f"SplitUp {VERSION} is built for the Google Play closed test. Join the splitup-testers group "
-                f"and help SplitUp reach {TESTERS} testers for {TEST_DAYS} days."
-            ),
-            "path": "/test",
-            "alternates": {"en": "/test", "de": "/de/test", "x-default": "/test"},
-            "status": status,
-            "h1": 'Join the SplitUp <span class="accent">closed test</span>',
-            "lead": (
-                f"Join the splitup-testers group with the Google account on your phone, then install "
-                f"SplitUp {VERSION} (versionCode {VERSION_CODE}) from Google Play when the opt-in link "
-                f"arrives. Google Play asks for {TESTERS} testers who keep the app installed for "
-                f"{TEST_DAYS} days before SplitUp can go public."
-            ),
-            "main_btn": main_btn,
-            "second_btn": second_btn,
-            "steps_title": "How to join",
-            "steps": [
-                (
-                    "Join the Google Group.",
-                    f'Open <a href="{GROUP_URL}" target="_blank" rel="noopener noreferrer">groups.google.com/g/splitup-testers</a> and join. '
-                    "Use the same Google account that is on your Android phone, because Google Play ties the test to that account.",
-                ),
-                (
-                    "Install from Google Play.",
-                    "Open the Play opt-in link shared in the group on your phone with the same Google account, "
-                    'tap "Become a tester", then install SplitUp from Google Play. The test build is '
-                    f"{VERSION} (versionCode {VERSION_CODE}).",
-                ),
-                (
-                    f"Keep it for {TEST_DAYS} days.",
-                    f"Use SplitUp as you normally would. Google Play counts {TESTERS} testers who keep the app "
-                    f"installed for {TEST_DAYS} days; that is the target to reach, and leaving early means that "
-                    "test does not count. You can leave the test at any time on the Play testing page.",
-                ),
-                (
-                    "Tell me what broke.",
-                    f"Send the bug, the screen and your phone model to <a href=\"mailto:{EMAIL}\">"
-                    f"{EMAIL}</a>, use the <a href=\"/report\">report form</a> or open an "
-                    f'<a href="{ISSUES}" target="_blank" rel="noopener noreferrer">issue on GitHub</a>.',
-                ),
-            ],
-            "try_title": f"What to try in {VERSION}",
-            "try": [
-                "Check the new launch: one SplitUp mark on the launcher, splash screen and header, with a clean reveal. Turn off system animations to test the reduced-motion path.",
-                "Add two members with the same display name. Each keeps a separate balance, and only your own row reads \"You\".",
-                "Add an expense in CNY or another currency, then switch off the network. The bill still settles with the saved rate.",
-                "Go offline, delete an expense, then come back online. It should stay deleted.",
-                "Make a backup in Settings → Data & Backups, restore it, and check that groups, budgets and investments come back.",
-                "Open a deep link to Settings and to Personal Expenses on a cold start. The right screen should open after the launch reveal.",
-                "Switch the app theme between Light and Dark, then back to System. The app should follow or keep your choice.",
-            ],
-            "apk_title": "Prefer the APK?",
-            "apk_p1": (
-                f"The Google Play build is {VERSION} (versionCode {VERSION_CODE}). The latest GitHub APK is "
-                f"v{APK_VERSION} ({APK_SIZE}) and needs Android {MIN_ANDROID} or newer. Both share the same code "
-                "base, but they are separate builds."
-            ),
-            "apk_p2": (
-                "<strong>Signing difference:</strong> Google Play may sign its build with a different key from the "
-                "GitHub release key. Android then refuses to install one build over the other. Before you switch, "
-                "back up your data (Settings → Data & Backups) or turn on cloud sync, uninstall the old build, "
-                "then install the other one. Uninstalling removes local data on the phone."
-            ),
-            "apk_btn": f"Download SplitUp v{APK_VERSION} APK",
-            "verify_summary": "Verify the APK",
-            "verify_line": f"Size {APK_SIZE} ({APK['sizeBytes']} bytes) · Android {MIN_ANDROID}+ · package {APP['package']}",
-            "verify_sha": "SHA-256",
-            "verify_cert": "Signing certificate SHA-256",
-            "get_title": "What you get",
-            "get_p": (
-                "Free, no ads and no in-app purchases. Open source under the MIT licence. Your expenses stay on "
-                "your phone unless you turn on sync. With sync on, your data and receipt photos are stored in "
-                "Firebase over HTTPS/TLS. Push notifications use OneSignal, and this website uses Vercel Analytics."
-            ),
-            "get_links": (
-                '<a href="/report">Report a bug</a> · <a href="/privacy">Privacy Policy</a> · '
-                '<a href="/delete-account">Delete your account</a> · '
-                f'<a href="{GITHUB}" target="_blank" rel="noopener noreferrer">GitHub</a>'
-            ),
-        }
+def test_copy():
     status = (
-        f'<p class="badge"><span class="badge-dot" aria-hidden="true"></span>{e(CT["badge"]["de"])}</p>'
+        f'<p class="badge"><span class="badge-dot" aria-hidden="true"></span>{e(CT["badge"])}</p>'
     )
     if PLAY_LIVE:
-        main_btn = f'<a class="btn btn-primary btn-lg" href="{PLAY_OPTIN_URL}" target="_blank" rel="noopener noreferrer">Auf Google Play Tester werden</a>'
-        second_btn = f'<a class="btn btn-secondary btn-lg" href="{GROUP_URL}" target="_blank" rel="noopener noreferrer">Gruppe splitup-testers beitreten</a>'
+        main_btn = f'<a class="btn btn-primary btn-lg" href="{PLAY_OPTIN_URL}" target="_blank" rel="noopener noreferrer">Become a tester on Google Play</a>'
+        second_btn = f'<a class="btn btn-secondary btn-lg" href="{GROUP_URL}" target="_blank" rel="noopener noreferrer">Join the splitup-testers group</a>'
     else:
-        main_btn = f'<a class="btn btn-primary btn-lg" href="{GROUP_URL}" target="_blank" rel="noopener noreferrer">Gruppe splitup-testers beitreten</a>'
-        second_btn = f'<a class="btn btn-secondary btn-lg" href="mailto:{EMAIL}?subject=SplitUp%20geschlossener%20Test">Frage stellen</a>'
+        main_btn = f'<a class="btn btn-primary btn-lg" href="{GROUP_URL}" target="_blank" rel="noopener noreferrer">Join the splitup-testers group</a>'
+        second_btn = f'<a class="btn btn-secondary btn-lg" href="mailto:{EMAIL}?subject=SplitUp%20closed%20test">Ask a question</a>'
     return {
-        "title": "Beim SplitUp geschlossenen Test mitmachen — Google Play, Android",
+        "title": "Join the SplitUp closed test — Google Play, Android",
         "desc": (
-            f"SplitUp {VERSION} ist für den geschlossenen Google-Play-Test gebaut. Tritt der Gruppe "
-            f"splitup-testers bei und hilf SplitUp, {TESTERS} Tester für {TEST_DAYS} Tage zu erreichen."
+            f"SplitUp {VERSION} is built for the Google Play closed test. Join the splitup-testers group "
+            f"and help SplitUp reach {TESTERS} testers for {TEST_DAYS} days."
         ),
-        "path": "/de/test",
-        "alternates": {"en": "/test", "de": "/de/test", "x-default": "/test"},
+        "path": "/test",
         "status": status,
-        "h1": 'Beim SplitUp <span class="accent">geschlossenen Test</span> mitmachen',
+        "h1": 'Join the SplitUp <span class="accent">closed test</span>',
         "lead": (
-            f"Tritt der Gruppe splitup-testers mit dem Google-Konto deines Handys bei und installiere "
-            f"SplitUp {VERSION} (versionCode {VERSION_CODE}) aus Google Play, sobald der Opt-in-Link "
-            f"kommt. Google Play verlangt {TESTERS} Tester, die die App {TEST_DAYS} Tage installiert "
-            f"lassen, bevor SplitUp veröffentlicht werden kann."
+            f"Join the splitup-testers group with the Google account on your phone, then install "
+            f"SplitUp {VERSION} (versionCode {VERSION_CODE}) from Google Play when the opt-in link "
+            f"arrives. Google Play asks for {TESTERS} testers who keep the app installed for "
+            f"{TEST_DAYS} days before SplitUp can go public."
         ),
         "main_btn": main_btn,
         "second_btn": second_btn,
-        "steps_title": "So machst du mit",
+        "steps_title": "How to join",
         "steps": [
             (
-                "Der Google-Gruppe beitreten.",
-                f'Öffne <a href="{GROUP_URL}" target="_blank" rel="noopener noreferrer">groups.google.com/g/splitup-testers</a> und tritt bei. '
-                "Nutze dasselbe Google-Konto wie auf deinem Android-Handy, denn Google Play bindet den Test an dieses Konto.",
+                "Join the Google Group.",
+                f'Open <a href="{GROUP_URL}" target="_blank" rel="noopener noreferrer">groups.google.com/g/splitup-testers</a> and join. '
+                "Use the same Google account that is on your Android phone, because Google Play ties the test to that account.",
             ),
             (
-                "Aus Google Play installieren.",
-                "Öffne den Play-Opt-in-Link aus der Gruppe auf deinem Handy mit demselben Google-Konto, "
-                'tippe auf „Tester werden“ und installiere SplitUp aus Google Play. Der Test-Build ist '
+                "Install from Google Play.",
+                "Open the Play opt-in link shared in the group on your phone with the same Google account, "
+                'tap "Become a tester", then install SplitUp from Google Play. The test build is '
                 f"{VERSION} (versionCode {VERSION_CODE}).",
             ),
             (
-                f"{TEST_DAYS} Tage installiert lassen.",
-                f"Nutze SplitUp wie gewohnt. Google Play zählt {TESTERS} Tester, die die App {TEST_DAYS} Tage "
-                "installiert lassen; das ist das Ziel, und ein früher Ausstieg zählt nicht. Du kannst den Test "
-                "jederzeit auf der Play-Testseite verlassen.",
+                f"Keep it for {TEST_DAYS} days.",
+                f"Use SplitUp as you normally would. Google Play counts {TESTERS} testers who keep the app "
+                f"installed for {TEST_DAYS} days; that is the target to reach, and leaving early means that "
+                "test does not count. You can leave the test at any time on the Play testing page.",
             ),
             (
-                "Sag mir, was kaputt ist.",
-                f"Schick den Fehler, den Bildschirm und dein Handymodell an <a href=\"mailto:{EMAIL}\">"
-                f"{EMAIL}</a>, nutze das <a href=\"/report\">Meldeformular</a> oder öffne ein "
-                f'<a href="{ISSUES}" target="_blank" rel="noopener noreferrer">Issue auf GitHub</a>.',
+                "Tell me what broke.",
+                f"Send the bug, the screen and your phone model to <a href=\"mailto:{EMAIL}\">"
+                f"{EMAIL}</a>, use the <a href=\"/report\">report form</a> or open an "
+                f'<a href="{ISSUES}" target="_blank" rel="noopener noreferrer">issue on GitHub</a>.',
             ),
         ],
-        "try_title": f"Was du in {VERSION} testest",
+        "try_title": f"What to try in {VERSION}",
         "try": [
-            "Prüfe den neuen Start: ein SplitUp-Zeichen auf Launcher, Splashscreen und Kopfzeile, mit klarer Animation. Schalte die Systemanimationen aus, um den Reduced-Motion-Weg zu testen.",
-            "Füge zwei Mitglieder mit demselben Anzeigenamen hinzu. Jedes behält einen eigenen Saldo, und nur deine eigene Zeile zeigt „Du“.",
-            "Füge eine Ausgabe in CNY oder einer anderen Währung hinzu und schalte dann das Netz aus. Die Rechnung gleicht weiterhin mit dem gespeicherten Kurs aus.",
-            "Geh offline, lösche eine Ausgabe und komm dann online zurück. Sie sollte gelöscht bleiben.",
-            "Erstelle ein Backup in Einstellungen → Daten & Backups, stelle es wieder her und prüfe, ob Gruppen, Budgets und Investitionen zurückkommen.",
-            "Öffne einen Deep Link zu Einstellungen und zu Persönliche Ausgaben bei kaltem Start. Der richtige Bildschirm sollte nach der Start-Animation erscheinen.",
-            "Wechsle das App-Design zwischen Hell und Dunkel und zurück auf System. Die App sollte folgen oder deine Wahl behalten.",
+            "Check the new launch: one SplitUp mark on the launcher, splash screen and header, with a clean reveal. Turn off system animations to test the reduced-motion path.",
+            "Add two members with the same display name. Each keeps a separate balance, and only your own row reads \"You\".",
+            "Add an expense in CNY or another currency, then switch off the network. The bill still settles with the saved rate.",
+            "Go offline, delete an expense, then come back online. It should stay deleted.",
+            "Make a backup in Settings → Data & Backups, restore it, and check that groups, budgets and investments come back.",
+            "Open a deep link to Settings and to Personal Expenses on a cold start. The right screen should open after the launch reveal.",
+            "Switch the app theme between Light and Dark, then back to System. The app should follow or keep your choice.",
         ],
-        "apk_title": "Lieber das APK?",
+        "apk_title": "Prefer the APK?",
         "apk_p1": (
-            f"Der Google-Play-Build ist {VERSION} (versionCode {VERSION_CODE}). Das neueste GitHub-APK ist "
-            f"v{APK_VERSION} ({APK_SIZE_DE}) und braucht Android {MIN_ANDROID} oder neuer. Beide nutzen denselben "
-            "Code, sind aber getrennte Builds."
+            f"The Google Play build is {VERSION} (versionCode {VERSION_CODE}). The latest GitHub APK is "
+            f"v{APK_VERSION} ({APK_SIZE}) and needs Android {MIN_ANDROID} or newer. Both share the same code "
+            "base, but they are separate builds."
         ),
         "apk_p2": (
-            "<strong>Unterschied bei der Signatur:</strong> Google Play kann seinen Build mit einem anderen "
-            "Schlüssel als dem GitHub-Release-Schlüssel signieren. Android verweigert dann die Installation "
-            "über die andere Variante. Sichere vor dem Wechsel deine Daten (Einstellungen → Daten & Backups) "
-            "oder schalte Cloud-Sync ein, deinstalliere die alte Version und installiere dann die andere. Beim "
-            "Deinstallieren werden lokale Daten auf dem Handy gelöscht."
+            "<strong>Signing difference:</strong> Google Play may sign its build with a different key from the "
+            "GitHub release key. Android then refuses to install one build over the other. Before you switch, "
+            "back up your data (Settings → Data & Backups) or turn on cloud sync, uninstall the old build, "
+            "then install the other one. Uninstalling removes local data on the phone."
         ),
-        "apk_btn": f"SplitUp v{APK_VERSION} APK herunterladen",
-        "verify_summary": "APK prüfen",
-        "verify_line": f"Größe {APK_SIZE_DE} ({APK['sizeBytes']} Bytes) · Android {MIN_ANDROID}+ · Paket {APP['package']}",
+        "apk_btn": f"Download SplitUp v{APK_VERSION} APK",
+        "verify_summary": "Verify the APK",
+        "verify_line": f"Size {APK_SIZE} ({APK['sizeBytes']} bytes) · Android {MIN_ANDROID}+ · package {APP['package']}",
         "verify_sha": "SHA-256",
-        "verify_cert": "Signaturzertifikat SHA-256",
-        "get_title": "Was du bekommst",
+        "verify_cert": "Signing certificate SHA-256",
+        "get_title": "What you get",
         "get_p": (
-            "Kostenlos, keine Werbung und keine In-App-Käufe. Open Source unter der MIT-Lizenz. Deine Ausgaben "
-            "bleiben auf deinem Handy, bis du Sync einschaltest. Mit Sync liegen Daten und Bon-Fotos in Firebase, "
-            "übertragen über HTTPS/TLS. Push-Mitteilungen nutzen OneSignal, diese Website nutzt Vercel Analytics."
+            "Free, no ads and no in-app purchases. Open source under the MIT licence. Your expenses stay on "
+            "your phone unless you turn on sync. With sync on, your data and receipt photos are stored in "
+            "Firebase over HTTPS/TLS. Push notifications use OneSignal, and this website uses Vercel Analytics."
         ),
         "get_links": (
-            '<a href="/report">Fehler melden</a> · <a href="/privacy">Datenschutz (EN)</a> · '
-            '<a href="/delete-account">Konto löschen (EN)</a> · '
+            '<a href="/report">Report a bug</a> · <a href="/privacy">Privacy Policy</a> · '
+            '<a href="/delete-account">Delete your account</a> · '
             f'<a href="{GITHUB}" target="_blank" rel="noopener noreferrer">GitHub</a>'
         ),
     }
 
 
-def test_page(lang):
-    c = test_copy(lang)
+def test_page():
+    c = test_copy()
     steps_html = "".join(
         f"<li><div><strong>{e(title)}</strong>{body}</div></li>" for title, body in c["steps"]
     )
@@ -1173,7 +830,7 @@ def test_page(lang):
       {c['status']}
       <h1>{c['h1']}</h1>
       <p class="page-lead">{e(c['lead'])}</p>
-      <p class="page-meta">{e(CT['statusLine'][lang])} · {'Stand' if lang == 'de' else 'Updated'} {release_date(lang)}</p>
+      <p class="page-meta">{e(CT['statusLine'])} · Updated {release_date()}</p>
       <div class="actions" style="margin-top: 18px;">
         {c['main_btn']}
         {c['second_btn']}
@@ -1211,7 +868,7 @@ def test_page(lang):
   </div>
 </div>
 """
-    return shell(lang, "test", c["path"], c["title"], c["desc"], body, alternates=c["alternates"])
+    return shell("test", c["path"], c["title"], c["desc"], body)
 
 
 # --------------------------------------------------------------------------- #
@@ -1298,7 +955,7 @@ def report_page():
   </div>
 </div>
 """
-    return shell("en", "report", "/report", title, desc, body)
+    return shell("report", "/report", title, desc, body)
 
 
 # --------------------------------------------------------------------------- #
@@ -1306,7 +963,7 @@ def report_page():
 # --------------------------------------------------------------------------- #
 
 def legal_shell(path, title, desc, body, *, last_updated="16 December 2026"):
-    return shell("en", "legal", path, title, desc, body)
+    return shell("legal", path, title, desc, body)
 
 
 def privacy_page():
@@ -1579,8 +1236,8 @@ def changelog_page():
     blocks = [
         f"""<article class="card changelog-entry">
       <h2>v{VERSION} <span class="version-chip">Current</span></h2>
-      <p class="page-meta">{release_date('en')} · versionCode {VERSION_CODE}</p>
-      <ul>{''.join(f'<li>{e(x)}</li>' for x in WHATSNEW['en'])}</ul>
+      <p class="page-meta">{release_date()} · versionCode {VERSION_CODE}</p>
+      <ul>{''.join(f'<li>{e(x)}</li>' for x in WHATSNEW)}</ul>
     </article>"""
     ]
     shown = 0
@@ -1604,7 +1261,7 @@ def changelog_page():
     <header class="page-header">
       <h1>Changelog</h1>
       <p class="page-lead">What changed in each SplitUp release.</p>
-      <p class="page-meta">Latest: v{VERSION} ({VERSION_CODE}) · {release_date('en')}</p>
+      <p class="page-meta">Latest: v{VERSION} ({VERSION_CODE}) · {release_date()}</p>
     </header>
     {''.join(blocks)}
     <p class="inline-links">
@@ -1615,7 +1272,7 @@ def changelog_page():
   </div>
 </div>
 """
-    return shell("en", "changelog", "/changelog", title, desc, body)
+    return shell("changelog", "/changelog", title, desc, body)
 
 
 def not_found_page():
@@ -1633,7 +1290,7 @@ def not_found_page():
   </div>
 </div>
 """
-    return shell("en", "404", "/404", title, desc, body, noindex=True)
+    return shell("404", "/404", title, desc, body, noindex=True)
 
 
 def redirect_page(kind):
@@ -1673,26 +1330,20 @@ def redirect_page(kind):
 
 def sitemap_xml():
     pages = [
-        ("/", LAST_UPDATED, "1.0", {"en": "/", "de": "/de/"}),
-        ("/de/", LAST_UPDATED, "0.9", {"en": "/", "de": "/de/"}),
-        ("/test", LAST_UPDATED, "0.9", {"en": "/test", "de": "/de/test"}),
-        ("/de/test", LAST_UPDATED, "0.8", {"en": "/test", "de": "/de/test"}),
-        ("/report", LAST_UPDATED, "0.6", None),
-        ("/changelog", LAST_UPDATED, "0.6", None),
-        ("/privacy", LAST_UPDATED, "0.5", None),
-        ("/terms", LAST_UPDATED, "0.5", None),
-        ("/delete-account", LAST_UPDATED, "0.3", None),
+        ("/", LAST_UPDATED, "1.0"),
+        ("/test", LAST_UPDATED, "0.9"),
+        ("/report", LAST_UPDATED, "0.6"),
+        ("/changelog", LAST_UPDATED, "0.6"),
+        ("/privacy", LAST_UPDATED, "0.5"),
+        ("/terms", LAST_UPDATED, "0.5"),
+        ("/delete-account", LAST_UPDATED, "0.3"),
     ]
-    out = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">']
-    for path, lastmod, priority, alts in pages:
+    out = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    for path, lastmod, priority in pages:
         out.append("  <url>")
         out.append(f"    <loc>{SITE_URL}{path}</loc>")
-        if alts:
-            for code, href in alts.items():
-                out.append(f'    <xhtml:link rel="alternate" hreflang="{code}" href="{SITE_URL}{href}"/>')
-            out.append(f'    <xhtml:link rel="alternate" hreflang="x-default" href="{SITE_URL}/"/>')
         out.append(f"    <lastmod>{lastmod}</lastmod>")
-        out.append("    <changefreq>weekly</changefreq>" if path in ("/", "/de/", "/test", "/de/test") else "    <changefreq>monthly</changefreq>")
+        out.append("    <changefreq>weekly</changefreq>" if path in ("/", "/test") else "    <changefreq>monthly</changefreq>")
         out.append(f"    <priority>{priority}</priority>")
         out.append("  </url>")
     out.append("</urlset>")
@@ -1722,10 +1373,8 @@ def manifest_json():
 # --------------------------------------------------------------------------- #
 
 OUTPUT_HTML = [
-    ("index.html", lambda: home_page("en")),
-    ("de/index.html", lambda: home_page("de")),
-    ("test/index.html", lambda: test_page("en")),
-    ("de/test/index.html", lambda: test_page("de")),
+    ("index.html", home_page),
+    ("test/index.html", test_page),
     ("report/index.html", report_page),
     ("privacy.html", privacy_page),
     ("terms.html", terms_page),
@@ -1813,14 +1462,12 @@ def validate(html_paths):
         err("apk.sha256 is not a 64-char hex digest")
     if CT["bundleBuilt"] is not True:
         err("closedTest.bundleBuilt must be true for the current closed-test copy")
-    if len(WHATSNEW["en"]) != len(WHATSNEW["de"]) or not WHATSNEW["en"]:
-        err("whatsNew.en and whatsNew.de must have the same non-zero length")
+    if not isinstance(WHATSNEW, list) or not WHATSNEW:
+        err("whatsNew must be a non-empty list")
 
     # Empty placeholder pages (old ones) must not remain
     home = (LANDING / "index.html").read_text(encoding="utf-8")
-    home_de = (LANDING / "de/index.html").read_text(encoding="utf-8")
     test = (LANDING / "test/index.html").read_text(encoding="utf-8")
-    test_de = (LANDING / "de/test/index.html").read_text(encoding="utf-8")
     report = (LANDING / "report/index.html").read_text(encoding="utf-8")
 
     required_in_home = [
@@ -1832,7 +1479,7 @@ def validate(html_paths):
         APK_CERT,
         f"Download v{APK_VERSION} APK",
         "Join the closed test",
-        CT["badge"]["en"],
+        CT["badge"],
         "versionCode " + str(VERSION_CODE),
         "Data & Backups",
         "Settings → Data & Backups → Delete Account" if False else "Settings → Data & Backups",
@@ -1844,25 +1491,9 @@ def validate(html_paths):
     for item in required_in_home:
         if item not in home:
             err(f"index.html missing required data string: {item}")
-    for item in [
-        CT["badge"]["de"],
-        f"SplitUp {VERSION}",
-        f"APK v{APK_VERSION}",
-        APK_SIZE_DE,
-        APK_URL,
-        f'hreflang="en"',
-        'hreflang="de"',
-        "Beim geschlossenen Test mitmachen",
-        "Daten & Backups",
-    ]:
-        if item not in home_de:
-            err(f"de/index.html missing required string: {item}")
-    for item in [CT["badge"]["en"], VERSION, f"v{APK_VERSION}", APK_SIZE, APK_URL, APK_SHA, APK_CERT, "Signing difference", "/test"]:
+    for item in [CT["badge"], VERSION, f"v{APK_VERSION}", APK_SIZE, APK_URL, APK_SHA, APK_CERT, "Signing difference", "/test"]:
         if item not in test:
             err(f"test/index.html missing required string: {item}")
-    for item in [CT["badge"]["de"], VERSION, f"v{APK_VERSION}", APK_SIZE_DE, APK_URL, APK_SHA, APK_CERT, "/de/test"]:
-        if item not in test_de:
-            err(f"de/test/index.html missing required string: {item}")
     if f'placeholder="{VERSION} ({VERSION_CODE})"' not in report:
         err("report/index.html version placeholder is not derived from site-data.json")
     if HOME_FAQ_COUNT[0] != 12:
@@ -1890,9 +1521,43 @@ def validate(html_paths):
         if bad.lower() in all_text.lower():
             err(f"forbidden stale text found in site: '{bad}'")
 
+    # English-only site: no German page, data fields, URLs or language switcher
+    if (LANDING / "de").exists():
+        err("landing/de still exists; the website is English only")
+
+    def has_de_key(obj):
+        if isinstance(obj, dict):
+            return "de" in obj or any(has_de_key(v) for v in obj.values())
+        if isinstance(obj, list):
+            return any(has_de_key(v) for v in obj)
+        return False
+
+    if has_de_key(DATA):
+        err("site-data.json still has a German (de) field")
+    german_markers = [
+        "/de/",
+        "/de/test",
+        'hreflang="de"',
+        'lang="de"',
+        "nav-lang",
+        "panel-lang",
+        "footer-lang",
+        "Deutsch",
+        "Beim geschlossenen Test mitmachen",
+        "Geschlossener Test",
+        "Sprache",
+    ]
+    for web_file in sorted(LANDING.rglob("*")):
+        if not web_file.is_file() or web_file.suffix not in (".html", ".xml", ".json", ".txt", ".css", ".js"):
+            continue
+        raw_text = web_file.read_text(encoding="utf-8", errors="ignore")
+        for marker in german_markers:
+            if marker in raw_text:
+                err(f"German website reference '{marker}' found in {web_file.relative_to(LANDING)}")
+
     if not PLAY_LIVE:
         for path in html_paths:
-            if path.name in ("index.html", "test/index.html") or path.parent.name == "de":
+            if path.relative_to(LANDING).as_posix() in ("index.html", "test/index.html"):
                 if PLAY_OPTIN_URL in path.read_text(encoding="utf-8"):
                     err(f"{path.relative_to(LANDING)} links the Play opt-in URL while closedTest.playTrackLive is false")
 
@@ -1940,8 +1605,8 @@ def validate(html_paths):
             except Exception as exc:
                 err(f"{rel}: bad JSON-LD: {exc}")
 
-    # FAQ visible count vs JSON-LD on both home pages
-    for rel, lang in (("index.html", "en"), ("de/index.html", "de")):
+    # FAQ visible count vs JSON-LD on the home page
+    for rel in ("index.html",):
         raw = (LANDING / rel).read_text(encoding="utf-8")
         parser = PageParser()
         parser.feed(raw)
@@ -2089,7 +1754,7 @@ def check_contrast():
 
 
 def main():
-    HOME_FAQ_COUNT[0] = len(home_faqs("en"))
+    HOME_FAQ_COUNT[0] = len(home_faqs())
     paths = build()
     ok = validate(paths)
     sys.exit(0 if ok else 1)

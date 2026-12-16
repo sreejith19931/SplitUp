@@ -103,18 +103,13 @@ def fetch_latest_apk_release():
 def update_site_data(version, code):
     data = json.loads(SITE_DATA_PATH.read_text(encoding="utf-8"))
     changelog_version, changelog_date, bullets = read_latest_changelog()
-    old_version = data["app"]["version"]
-
     data["app"]["version"] = version
     data["app"]["versionCode"] = code
     if changelog_version == version and changelog_date:
         data["app"]["releaseDate"] = changelog_date
         data["site"]["lastUpdated"] = changelog_date
         if bullets:
-            data["whatsNew"]["en"] = bullets[:4]
-            if old_version != version:
-                # Do not leave old German bullets under a new version heading.
-                data["whatsNew"]["de"] = bullets[:4]
+            data["whatsNew"] = bullets[:4]
 
     try:
         apk_version, asset = fetch_latest_apk_release()

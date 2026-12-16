@@ -47,6 +47,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -100,11 +102,28 @@ fun DashboardScreen(
     onNavigateToBudgets: () -> Unit = {},
     onNavigateToPaymentReview: () -> Unit = {}
 ) {
-    val expenses by viewModel.expenses.collectAsState()
-    val pendingPayments by viewModel.pendingPayments.collectAsState()
-    val budgets by viewModel.budgets.collectAsState()
-    val groups by viewModel.groups.collectAsState()
-    val recurringExpenses by viewModel.recurringExpenses.collectAsState()
+    val handoffShown = com.finance.splitup.ui.components.LaunchHandoffTarget.handoffShown
+    // Keep Room queries and dashboard data work off the launch frames.
+    val expenses: List<com.finance.splitup.data.Expense> = if (handoffShown) {
+        val state by viewModel.expenses.collectAsState()
+        state
+    } else emptyList()
+    val pendingPayments: List<com.finance.splitup.data.PendingPayment> = if (handoffShown) {
+        val state by viewModel.pendingPayments.collectAsState()
+        state
+    } else emptyList()
+    val budgets: Map<String, Double> = if (handoffShown) {
+        val state by viewModel.budgets.collectAsState()
+        state
+    } else emptyMap()
+    val groups: List<com.finance.splitup.data.Group> = if (handoffShown) {
+        val state by viewModel.groups.collectAsState()
+        state
+    } else emptyList()
+    val recurringExpenses: List<com.finance.splitup.data.db.RecurringExpenseEntity> = if (handoffShown) {
+        val state by viewModel.recurringExpenses.collectAsState()
+        state
+    } else emptyList()
 
     // Sort by real activity, not IDs: expense ids are random UUIDs, so an
     // id-based order reshuffled groups on every edit.
@@ -159,7 +178,10 @@ fun DashboardScreen(
     var showGroupPickerForExpense by remember { mutableStateOf(false) }
     var showNotificationsSheet by remember { mutableStateOf(false) }
 
-    val dismissedNotifications by viewModel.dismissedNotifications.collectAsState()
+    val dismissedNotifications: Set<String> = if (handoffShown) {
+        val state by viewModel.dismissedNotifications.collectAsState()
+        state
+    } else emptySet()
 
     // The texts come from resources; the remember block only fills them in.
     val msgOwe = stringResource(R.string.dashboard_owe_in_group)
@@ -228,7 +250,10 @@ fun DashboardScreen(
         list
     }
 
-    val pendingApprovalRequests by viewModel.pendingApprovalRequests.collectAsState()
+    val pendingApprovalRequests: List<com.finance.splitup.data.db.GroupApprovalRequestEntity> = if (handoffShown) {
+        val state by viewModel.pendingApprovalRequests.collectAsState()
+        state
+    } else emptyList()
     val notificationCount = activeNotificationItems.size + pendingApprovalRequests.size
 
     val currentUser = remember {
@@ -259,7 +284,11 @@ fun DashboardScreen(
     val selectedGreeting = remember(accountName, greetings) { greetings.random() }
 
     var displayedGreeting by remember { mutableStateOf("") }
-    LaunchedEffect(selectedGreeting) {
+    LaunchedEffect(selectedGreeting, handoffShown) {
+        if (!handoffShown) {
+            displayedGreeting = selectedGreeting
+            return@LaunchedEffect
+        }
         displayedGreeting = ""
         for (i in selectedGreeting.indices) {
             displayedGreeting = selectedGreeting.substring(0, i + 1)
@@ -280,7 +309,14 @@ fun DashboardScreen(
                             modifier = Modifier.padding(bottom = 6.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                SplitUpLogo(size = 24.dp, style = LogoStyle.REFINED_CARD_SPLITUP)
+                                SplitUpLogo(
+                                    modifier = Modifier.onGloballyPositioned { coords ->
+                                        val b = coords.boundsInRoot()
+                                        com.finance.splitup.ui.components.LaunchHandoffTarget.headerBounds = b
+                                    },
+                                    size = 24.dp,
+                                    style = LogoStyle.REFINED_CARD_SPLITUP
+                                )
                                 // Finding #13: the alpha badge belongs in test builds only.
                                 if (com.finance.splitup.BuildConfig.DEBUG) {
                                     Surface(
@@ -313,7 +349,13 @@ fun DashboardScreen(
                                     }
                                 }
                             }
-                            Text(text = displayedGreeting, style = SplitUpType.RowTitle, color = MaterialTheme.colorScheme.onSurface)
+                            Text(
+                                text = displayedGreeting,
+                                style = SplitUpType.RowTitle,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
                         }
                     },
                     actions = {
@@ -338,6 +380,9 @@ fun DashboardScreen(
                 )
             }
         ) { innerPadding ->
+            if (!handoffShown) {
+                Box(modifier = Modifier.fillMaxSize().padding(innerPadding))
+            } else {
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
                 onRefresh = {
@@ -1026,6 +1071,7 @@ fun DashboardScreen(
                 }
             }
         }
+            }
       }
 
       // Full-screen dimming scrim when FAB menu is expanded

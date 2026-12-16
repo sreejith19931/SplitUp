@@ -1,6 +1,8 @@
 package com.finance.splitup
 
+import android.os.Build
 import android.os.Bundle
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.fragment.app.FragmentActivity
@@ -22,6 +24,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.text.font.FontWeight
@@ -71,7 +74,32 @@ class MainActivity : FragmentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         currentIntentState.value = intent
         enableEdgeToEdge()
+        val skipHandoff = savedInstanceState != null || com.finance.splitup.ui.components.LaunchHandoffTarget.handoffShown
+        com.finance.splitup.ui.components.LaunchHandoffTarget.skipHandoff = skipHandoff
+        if (skipHandoff) com.finance.splitup.ui.components.LaunchHandoffTarget.handoffShown = true
+        com.finance.splitup.ui.components.LaunchHandoffTarget.splashDismissed = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Remove the system splash as soon as the app's first frame is ready.
+            // The Compose overlay behind it draws the same mark at the same
+            // position, so the swap is invisible and the hand-off starts at once.
+            splashScreen.setOnExitAnimationListener { provider ->
+                provider.remove()
+                com.finance.splitup.ui.components.LaunchHandoffTarget.splashDismissed = true
+            }
+        }
+        var contentLaidOut = false
+        window.decorView.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (!contentLaidOut) return false
+                window.decorView.viewTreeObserver.removeOnPreDrawListener(this)
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                    com.finance.splitup.ui.components.LaunchHandoffTarget.splashDismissed = true
+                }
+                return true
+            }
+        })
         setContent {
+            Box(modifier = Modifier.fillMaxSize().onGloballyPositioned { contentLaidOut = true }) {
             val viewModel: FinanceViewModel = viewModel()
             val authViewModel: com.finance.splitup.viewmodel.AuthViewModel = viewModel()
             val authState by authViewModel.authState.collectAsState()
@@ -164,9 +192,6 @@ class MainActivity : FragmentActivity() {
             var previousAuthState by remember { mutableStateOf<com.finance.splitup.viewmodel.AuthState?>(null) }
             // Gap #7: obey a sign-out marker set on another phone.
             LaunchedEffect(authState) {
-                if (authState is com.finance.splitup.viewmodel.AuthState.Authenticated) {
-                    viewModel.checkRemoteSignOutOnce()
-                }
                 val previous = previousAuthState
                 if (previous is com.finance.splitup.viewmodel.AuthState.LocalDemo &&
                     authState !is com.finance.splitup.viewmodel.AuthState.LocalDemo
@@ -181,8 +206,13 @@ class MainActivity : FragmentActivity() {
                 when (authState) {
                     is com.finance.splitup.viewmodel.AuthState.Authenticated -> {
                         hadAuthenticatedSession = true
-                        viewModel.triggerCloudSync()
-                        com.finance.splitup.data.SplitUpMessagingService.uploadTokenToFirestore()
+                        // Keep Firestore work off the first frames: start it
+                        // after the launch reveal and hand-off are done.
+                        launch {
+                            com.finance.splitup.ui.components.awaitLaunchReady()
+                            viewModel.checkRemoteSignOutOnce()
+                            com.finance.splitup.data.SplitUpMessagingService.uploadTokenToFirestore()
+                        }
                     }
                     is com.finance.splitup.viewmodel.AuthState.Unauthenticated -> {
                         // Only wipe local data for a real sign-out (an authenticated session that
@@ -245,6 +275,7 @@ class MainActivity : FragmentActivity() {
                     }
                 }
             }
+            }
         }
     }
 
@@ -271,8 +302,7 @@ fun SplitUpApp(
     val authState by authViewModel.authState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
-
-    var isSplashFinished by remember { mutableStateOf(false) }
+    var launchHandoffDone by rememberSaveable { mutableStateOf(false) }
     val inviteSignInFirst = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.invite_sign_in_first)
     val inviteExpiredText = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.invite_preview_expired)
     // The error dialog has its own title: a dead link is not a preview, and
@@ -339,27 +369,10 @@ fun SplitUpApp(
                 )
             }
 
-    if (!isSplashFinished) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background
-        ) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                com.finance.splitup.ui.components.AnimatedSplitUpLaunchLogo(
-                    modifier = Modifier.width(260.dp),
-                    onAnimationFinished = {
-                        isSplashFinished = true
-                    }
-                )
-            }
-        }
-        return
-    }
-
     LaunchedEffect(Unit) {
+        // Keep WorkManager, OneSignal and Firestore listeners off the first frames.
+        com.finance.splitup.ui.components.awaitLaunchReady()
+        viewModel.startDeferredLaunchWork()
         val constraints = androidx.work.Constraints.Builder()
             .setRequiredNetworkType(androidx.work.NetworkType.NOT_REQUIRED)
             .build()
@@ -422,6 +435,10 @@ fun SplitUpApp(
         val activity = context as? FragmentActivity
         val intent = currentIntent ?: activity?.intent ?: return@LaunchedEffect
         val data = intent.data
+        // Read these before the deep-link block clears the intent extras.
+        val targetScreen = intent.getStringExtra("extra_target_screen")
+        val targetGroupId = intent.getStringExtra("extra_group_id")
+        val targetCategory = intent.getStringExtra("extra_category")
 
         if (data != null && (data.scheme == "splitup" || ((data.scheme == "https" || data.scheme == "http") && (data.host == "splitupfin.vercel.app" || data.host == "splitup.finance" || data.host == "splitup.app")))) {
             val path = data.path ?: ""
@@ -513,12 +530,11 @@ fun SplitUpApp(
             return@LaunchedEffect
         }
 
-        val targetScreen = intent.getStringExtra("extra_target_screen")
         if (!targetScreen.isNullOrBlank()) {
             intent.removeExtra("extra_target_screen")
             when (targetScreen) {
                 "group_detail" -> {
-                    val gId = intent.getStringExtra("extra_group_id")
+                    val gId = targetGroupId
                     if (!gId.isNullOrBlank()) {
                         backStack.add(GroupDetailRoute(gId))
                     } else {
@@ -533,7 +549,7 @@ fun SplitUpApp(
                     backStack.add(GroupsRoute)
                 }
                 "personal_expenses" -> {
-                    val cat = intent.getStringExtra("extra_category")
+                    val cat = targetCategory
                     backStack.clear()
                     backStack.add(DashboardRoute)
                     backStack.add(PersonalExpensesRoute(initialCategory = cat))
@@ -1408,6 +1424,14 @@ fun SplitUpApp(
             },
             onBack = onTourBack,
             onSkip = onTourSkip
+        )
+    }
+    if (!launchHandoffDone && !com.finance.splitup.ui.components.LaunchHandoffTarget.skipHandoff) {
+        com.finance.splitup.ui.components.LaunchHandoffOverlay(
+            onFinished = {
+                com.finance.splitup.ui.components.LaunchHandoffTarget.handoffShown = true
+                launchHandoffDone = true
+            }
         )
     }
 }

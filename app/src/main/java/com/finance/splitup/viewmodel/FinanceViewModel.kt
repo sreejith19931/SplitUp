@@ -168,11 +168,59 @@ class FinanceViewModel @JvmOverloads constructor(
 
     init {
         loadRecentFriends()
+    }
+
+    private var deferredLaunchWorkStarted = false
+
+    /** Firestore lookups, sync and listeners start after the launch animation. */
+    fun startDeferredLaunchWork() {
+        if (deferredLaunchWorkStarted) return
+        deferredLaunchWorkStarted = true
         fetchRegisteredUsers()
         loadPendingApprovalRequests()
         try {
             com.finance.splitup.data.CategoryDetector.init(getApplication())
         } catch (_: Exception) {}
+        viewModelScope.launch {
+            try {
+                com.finance.splitup.data.CurrencyApiService.updateLiveRates()
+            } catch (e: Exception) {
+                com.finance.splitup.data.AppLog.e("FinanceViewModel", "Failed to update live currency rates", e)
+            }
+            if (repository != null) {
+                try {
+                    com.finance.splitup.data.CloudSyncManager.performCloudSync(repository, getApplication())
+                } catch (e: Exception) {
+                    com.finance.splitup.data.AppLog.e("FinanceViewModel", "Failed to perform initial cloud sync", e)
+                }
+                // After the initial sync completes, drop receipt image files no
+                // longer referenced by any expense.
+                cleanupOrphanedReceipts()
+            }
+        }
+        startRealtimeGroupListeners()
+        checkContactJoinedNotifications()
+
+        try {
+            val connectivityObserver = com.finance.splitup.data.NetworkConnectivityObserver(getApplication())
+            viewModelScope.launch {
+                var initial = true
+                connectivityObserver.isOnline.collect { online ->
+                    if (initial) {
+                        initial = false
+                        return@collect
+                    }
+                    if (online) {
+                        triggerImmediateSync()
+                        if (repository != null) {
+                            com.finance.splitup.data.CloudSyncManager.performCloudSync(repository, getApplication())
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            com.finance.splitup.data.AppLog.w("FinanceViewModel", "Contact-joined notification check failed", e)
+        }
     }
 
     private fun loadPendingApprovalRequests() {
@@ -1006,49 +1054,6 @@ class FinanceViewModel @JvmOverloads constructor(
         }
     }
 
-
-    init {
-        viewModelScope.launch {
-            try {
-                com.finance.splitup.data.CurrencyApiService.updateLiveRates()
-            } catch (e: Exception) {
-                com.finance.splitup.data.AppLog.e("FinanceViewModel", "Failed to update live currency rates", e)
-            }
-            if (repository != null) {
-                try {
-                    com.finance.splitup.data.CloudSyncManager.performCloudSync(repository, getApplication())
-                } catch (e: Exception) {
-                    com.finance.splitup.data.AppLog.e("FinanceViewModel", "Failed to perform initial cloud sync", e)
-                }
-                // After the initial sync completes, drop receipt image files no
-                // longer referenced by any expense.
-                cleanupOrphanedReceipts()
-            }
-        }
-        startRealtimeGroupListeners()
-        checkContactJoinedNotifications()
-
-        try {
-            val connectivityObserver = com.finance.splitup.data.NetworkConnectivityObserver(getApplication())
-            viewModelScope.launch {
-                var initial = true
-                connectivityObserver.isOnline.collect { online ->
-                    if (initial) {
-                        initial = false
-                        return@collect
-                    }
-                    if (online) {
-                        triggerImmediateSync()
-                        if (repository != null) {
-                            com.finance.splitup.data.CloudSyncManager.performCloudSync(repository, getApplication())
-                        }
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            com.finance.splitup.data.AppLog.w("FinanceViewModel", "Contact-joined notification check failed", e)
-        }
-    }
 
     private var realtimeGroupListenerRegistration: com.google.firebase.firestore.ListenerRegistration? = null
     private var realtimeEmailGroupListenerRegistration: com.google.firebase.firestore.ListenerRegistration? = null

@@ -110,19 +110,45 @@ object Currencies {
 
     val all = listOf(EUR, USD, GBP, INR, CAD, AUD, JPY, CHF, SGD, AED, CNY)
 
-    fun getFlag(currencyStr: String): String {
+    /**
+     * ISO code of a currency string: "CNY (¥)" -> "CNY". Used first so the
+     * shared ¥ symbol never sends CNY down the JPY branch.
+     */
+    fun codeOf(currencyStr: String): String {
+        val code = currencyStr.trim().substringBefore(' ').uppercase()
+        if (code == "EUR" || code in setOf("USD", "GBP", "INR", "CAD", "AUD", "JPY", "CHF", "SGD", "AED", "CNY")) {
+            return code
+        }
+        val upper = currencyStr.uppercase()
         return when {
-            currencyStr.contains("EUR") || currencyStr.contains("€") -> "🇪🇺"
-            currencyStr.contains("USD") || (currencyStr.contains("$") && !currencyStr.contains("CA$") && !currencyStr.contains("A$") && !currencyStr.contains("S$")) -> "🇺🇸"
-            currencyStr.contains("GBP") || currencyStr.contains("£") -> "🇬🇧"
-            currencyStr.contains("INR") || currencyStr.contains("₹") -> "🇮🇳"
-            currencyStr.contains("CAD") || currencyStr.contains("CA$") -> "🇨🇦"
-            currencyStr.contains("AUD") || currencyStr.contains("A$") -> "🇦🇺"
-            currencyStr.contains("JPY") || currencyStr.contains("¥") -> "🇯🇵"
-            currencyStr.contains("CHF") -> "🇨🇭"
-            currencyStr.contains("SGD") || currencyStr.contains("S$") -> "🇸🇬"
-            currencyStr.contains("AED") -> "🇦🇪"
-            currencyStr.contains("CNY") -> "🇨🇳"
+            upper.contains("CNY") -> "CNY"
+            upper.contains("JPY") || upper.contains("¥") -> "JPY"
+            upper.contains("CAD") || upper.contains("CA$") -> "CAD"
+            upper.contains("AUD") || upper.contains("A$") -> "AUD"
+            upper.contains("SGD") || upper.contains("S$") -> "SGD"
+            upper.contains("GBP") || upper.contains("£") -> "GBP"
+            upper.contains("INR") || upper.contains("₹") -> "INR"
+            upper.contains("CHF") -> "CHF"
+            upper.contains("AED") -> "AED"
+            upper.contains("EUR") || upper.contains("€") -> "EUR"
+            upper.contains("USD") || upper.contains("$") -> "USD"
+            else -> "EUR"
+        }
+    }
+
+    fun getFlag(currencyStr: String): String {
+        return when (codeOf(currencyStr)) {
+            "EUR" -> "🇪🇺"
+            "USD" -> "🇺🇸"
+            "GBP" -> "🇬🇧"
+            "INR" -> "🇮🇳"
+            "CAD" -> "🇨🇦"
+            "AUD" -> "🇦🇺"
+            "JPY" -> "🇯🇵"
+            "CHF" -> "🇨🇭"
+            "SGD" -> "🇸🇬"
+            "AED" -> "🇦🇪"
+            "CNY" -> "🇨🇳"
             else -> "🇪🇺"
         }
     }
@@ -144,37 +170,35 @@ object Currencies {
         }
     }
 
+    private fun rateFor(code: String): java.math.BigDecimal? = rates[code]?.let {
+        java.math.BigDecimal(it.toString())
+    }
+
+    private fun divide(amount: Double, rate: java.math.BigDecimal): Double =
+        java.math.BigDecimal(amount.toString())
+            .divide(rate, 10, java.math.RoundingMode.HALF_UP)
+            .toDouble()
+
+    private fun multiply(amount: Double, rate: java.math.BigDecimal): Double =
+        java.math.BigDecimal(amount.toString())
+            .multiply(rate)
+            .toDouble()
+
     fun convertToEUR(amount: Double, currencyStr: String): Double {
-        return when {
-            currencyStr.contains("USD") || (currencyStr.contains("$") && !currencyStr.contains("CA$") && !currencyStr.contains("A$") && !currencyStr.contains("S$")) -> amount / liveUsdRate
-            currencyStr.contains("GBP") || currencyStr.contains("£") -> amount / liveGbpRate
-            currencyStr.contains("INR") || currencyStr.contains("₹") -> amount / liveInrRate
-            currencyStr.contains("CAD") || currencyStr.contains("CA$") -> amount / liveCadRate
-            currencyStr.contains("AUD") || currencyStr.contains("A$") -> amount / liveAudRate
-            currencyStr.contains("JPY") || currencyStr.contains("¥") -> amount / liveJpyRate
-            currencyStr.contains("CHF") -> amount / liveChfRate
-            currencyStr.contains("SGD") || currencyStr.contains("S$") -> amount / liveSgdRate
-            currencyStr.contains("AED") -> amount / liveAedRate
-            currencyStr.contains("CNY") -> amount / liveCnyRate
-            else -> amount
-        }
+        val code = codeOf(currencyStr)
+        if (code == "EUR") return amount
+        val rate = rateFor(code) ?: return amount
+        return divide(amount, rate)
     }
 
     fun convert(amount: Double, fromCurrencyStr: String, toCurrencyStr: String): Double {
+        val fromCode = codeOf(fromCurrencyStr)
+        val toCode = codeOf(toCurrencyStr)
+        if (fromCode == toCode) return amount
         val eurAmount = convertToEUR(amount, fromCurrencyStr)
-        return when {
-            toCurrencyStr.contains("USD") || (toCurrencyStr.contains("$") && !toCurrencyStr.contains("CA$") && !toCurrencyStr.contains("A$") && !toCurrencyStr.contains("S$")) -> eurAmount * liveUsdRate
-            toCurrencyStr.contains("GBP") || toCurrencyStr.contains("£") -> eurAmount * liveGbpRate
-            toCurrencyStr.contains("INR") || toCurrencyStr.contains("₹") -> eurAmount * liveInrRate
-            toCurrencyStr.contains("CAD") || toCurrencyStr.contains("CA$") -> eurAmount * liveCadRate
-            toCurrencyStr.contains("AUD") || toCurrencyStr.contains("A$") -> eurAmount * liveAudRate
-            toCurrencyStr.contains("JPY") || toCurrencyStr.contains("¥") -> eurAmount * liveJpyRate
-            toCurrencyStr.contains("CHF") -> eurAmount * liveChfRate
-            toCurrencyStr.contains("SGD") || toCurrencyStr.contains("S$") -> eurAmount * liveSgdRate
-            toCurrencyStr.contains("AED") -> eurAmount * liveAedRate
-            toCurrencyStr.contains("CNY") -> eurAmount * liveCnyRate
-            else -> eurAmount
-        }
+        if (toCode == "EUR") return eurAmount
+        val rate = rateFor(toCode) ?: return eurAmount
+        return multiply(eurAmount, rate)
     }
 }
 

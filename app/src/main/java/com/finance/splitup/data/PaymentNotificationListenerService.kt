@@ -72,7 +72,6 @@ class PaymentNotificationListenerService : NotificationListenerService() {
                 "com.infonow.bofa",
                 "net.one97.paytm",
                 "com.phonepe.app",
-                "com.whatsapp",
                 // German / European banking & wallet apps
                 "com.paypal.android.p2pmobile",
                 "com.revolut.android",
@@ -141,16 +140,17 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         fun parseCurrencyFromSymbolOrCode(raw: String, defaultCurrency: String = Currencies.EUR): String {
             val upper = raw.uppercase(Locale.ROOT)
             return when {
+                // CNY first: it shares ¥ with JPY and must never become JPY.
+                upper.contains("CNY") -> Currencies.CNY
                 upper.contains("€") || upper.contains("EUR") -> Currencies.EUR
-                upper.contains("CA$") || upper.contains("CAD") -> "CAD"
-                upper.contains("A$") || upper.contains("AUD") -> "AUD"
-                upper.contains("S$") || upper.contains("SGD") -> "SGD"
+                upper.contains("CA$") || upper.contains("CAD") -> Currencies.CAD
+                upper.contains("A$") || upper.contains("AUD") -> Currencies.AUD
+                upper.contains("S$") || upper.contains("SGD") -> Currencies.SGD
                 upper.contains("£") || upper.contains("GBP") -> Currencies.GBP
                 upper.contains("₹") || upper.contains("INR") -> Currencies.INR
-                upper.contains("¥") || upper.contains("JPY") -> "JPY"
-                upper.contains("CNY") -> "CNY"
-                upper.contains("CHF") -> "CHF"
-                upper.contains("AED") -> "AED"
+                upper.contains("¥") || upper.contains("JPY") -> Currencies.JPY
+                upper.contains("CHF") -> Currencies.CHF
+                upper.contains("AED") -> Currencies.AED
                 upper.contains("$") || upper.contains("USD") -> Currencies.USD
                 else -> defaultCurrency
             }
@@ -435,6 +435,7 @@ class PaymentNotificationListenerService : NotificationListenerService() {
                     // list yet counted by totalIncome, and deleting the income from
                     // the Income tab left the phantom expense behind forever.
                 } else {
+                    val frozenRate = FxRate.freeze(detected.currency, 0L)
                     database.financeDao().insertExpense(
                         com.finance.splitup.data.db.ExpenseEntity(
                             id = java.util.UUID.randomUUID().toString(),
@@ -445,6 +446,9 @@ class PaymentNotificationListenerService : NotificationListenerService() {
                             description = context.getString(com.finance.splitup.R.string.service_auto_log_description),
                             paidBy = "You",
                             currency = detected.currency,
+                            // Freeze the day's rate like a typed expense.
+                            fxRateToEur = frozenRate.first,
+                            fxRateDate = frozenRate.second,
                             // A stored value, not prose: it is compared as it is.
                             paymentMethod = "Auto Debit",
                             isDirty = true

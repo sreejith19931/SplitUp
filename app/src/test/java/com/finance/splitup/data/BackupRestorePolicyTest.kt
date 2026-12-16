@@ -86,4 +86,32 @@ class BackupRestorePolicyTest {
         assertFalse(kept.any { it.id == "x2" })
         assertTrue(kept.none { it.id == "x3" })
     }
+
+    @Test
+    fun restoreKeepsLocalOnlyAndNewerLocalGroupExpenses() {
+        val backupOld = GroupExpense(id = "a", title = "Backup old", amount = 10.0, updatedAt = 100L)
+        val backupNew = GroupExpense(id = "b", title = "Backup new", amount = 20.0, updatedAt = 500L)
+        val localNewer = GroupExpense(id = "a", title = "Local newer", amount = 12.0, updatedAt = 300L)
+        val localOnly = GroupExpense(id = "c", title = "Local only", amount = 30.0, updatedAt = 50L)
+        val deletedInCloud = GroupExpense(id = "d", title = "Deleted", amount = 5.0, updatedAt = 50L)
+
+        val snapshot = RestoreCloudSnapshot(
+            groupDeletedExpenseIds = mapOf("g1" to setOf("d"))
+        )
+        val merged = BackupRestorePolicy.mergeGroupExpenses(
+            groupId = "g1",
+            backupExpenses = listOf(backupOld, backupNew, deletedInCloud),
+            localExpenses = listOf(localNewer, localOnly, deletedInCloud),
+            snapshot = snapshot
+        )
+        val byId = merged.associateBy { it.id }
+        assertEquals(setOf("a", "b", "c"), byId.keys)
+        // Newer local copy wins over the older backup row.
+        assertEquals("Local newer", byId["a"]!!.title)
+        // Newer backup row is restored.
+        assertEquals("Backup new", byId["b"]!!.title)
+        // Local-only row survives the restore.
+        assertEquals("Local only", byId["c"]!!.title)
+        assertFalse(byId.containsKey("d"))
+    }
 }

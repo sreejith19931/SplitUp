@@ -78,4 +78,34 @@ object BackupRestorePolicy {
             !(cloud != null && cloud > expense.updatedAt)
         }
     }
+
+    /**
+     * The expense list a restored group must end up with: the backup rows
+     * merged with the phone's own rows by id, newest wins, local-only rows are
+     * kept and rows deleted in the cloud stay deleted. Restoring an older file
+     * must never erase a newer or local-only group expense.
+     */
+    fun mergeGroupExpenses(
+        groupId: String,
+        backupExpenses: List<GroupExpense>,
+        localExpenses: List<GroupExpense>,
+        snapshot: RestoreCloudSnapshot?
+    ): List<GroupExpense> {
+        val cloudDeleted = snapshot?.groupDeletedExpenseIds?.get(groupId).orEmpty()
+        val merged = LinkedHashMap<String, GroupExpense>()
+        // Start from local rows that are not tombstoned, so local-only rows survive.
+        for (local in localExpenses) {
+            if (local.id in cloudDeleted) continue
+            merged[local.id] = local
+        }
+        // Only backup rows that may restore (not deleted, not newer locally/cloud).
+        val allowed = groupExpensesToRestore(groupId, backupExpenses, localExpenses, snapshot)
+        for (row in allowed) {
+            val existing = merged[row.id]
+            if (existing == null || row.updatedAt >= existing.updatedAt) {
+                merged[row.id] = row
+            }
+        }
+        return merged.values.toList()
+    }
 }

@@ -493,7 +493,7 @@ object ReceiptProcessor {
                             // Tax-rate rows repeat ("MWST 7%", "MWST 19%") — the
                             // real tax total is their SUM, so accumulate instead of
                             // letting the last row overwrite earlier ones.
-                            extractedTax = kotlin.math.round((extractedTax + price) * 100) / 100.0
+                            extractedTax = com.finance.splitup.domain.MoneyMath.round2(extractedTax + price)
                         }
                     } else {
                         var score = 0
@@ -665,7 +665,7 @@ object ReceiptProcessor {
         }
 
         if (extractedSubtotal == 0.0 && items.isNotEmpty() && extractedTax > 0.0) {
-            extractedSubtotal = kotlin.math.round((extractedTotal - extractedTax - extractedTip) * 100) / 100.0
+            extractedSubtotal = com.finance.splitup.domain.MoneyMath.round2(extractedTotal - extractedTax - extractedTip)
         }
 
         val heuristicConfidence = if (lines.size > 5 && extractedTotal > 0.0 && items.isNotEmpty()) 0.98f else 0.88f

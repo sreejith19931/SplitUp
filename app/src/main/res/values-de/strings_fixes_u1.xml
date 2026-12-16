@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="u1_budget_invalid_limit">Gib einen Betrag größer als 0 ein.</string>
+    <string name="u1_data_local_only_account">Nur lokale Daten – kein Cloud-Konto zum Löschen.</string>
+    <string name="u1_delete_item_title">Diesen Eintrag löschen?</string>
+    <string name="u1_delete_item_body">"%1$s" wird gelöscht.</string>
+    <string name="u1_delete_confirm">Löschen</string>
+    <string name="u1_delete_cancel">Abbrechen</string>
+    <string name="u1_deleting_account">Konto wird gelöscht…</string>
+</resources>

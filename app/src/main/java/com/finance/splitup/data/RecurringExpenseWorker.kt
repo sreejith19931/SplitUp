@@ -64,6 +64,12 @@ class RecurringExpenseWorker(
                                 // totalIncome — and deleting the income from the Income
                                 // tab left the invisible phantom expense behind forever.
                             } else {
+                                val rateDate = try {
+                                    SyncPrefs.ratesUpdatedAt(SyncPrefs.get(applicationContext))
+                                } catch (_: Exception) {
+                                    0L
+                                }
+                                val frozenRate = FxRate.freeze(cursor.currency, rateDate)
                                 val expenseEntity = com.finance.splitup.data.db.ExpenseEntity(
                                     id = UUID.randomUUID().toString(),
                                     title = cursor.title,
@@ -76,6 +82,8 @@ class RecurringExpenseWorker(
                                     ),
                                     paidBy = "You",
                                     currency = cursor.currency,
+                                    fxRateToEur = frozenRate.first,
+                                    fxRateDate = frozenRate.second,
                                     paymentMethod = "Auto Debit",
                                     isDirty = true
                                 )

@@ -75,7 +75,7 @@ Please try these first: make a group with one other person, add a shared bill, c
 
 ## 🔒 Privacy in one line
 
-Your expenses stay on your phone. Nothing leaves it unless you turn on sync with your own Google account. The full policy is at **https://splitupfin.vercel.app/privacy**.
+Your expenses stay on your phone. If you turn on sync with your own Google account, your expenses, groups and receipt photos are stored in Firebase (Firestore and Storage). Push notifications use OneSignal, and the website uses Vercel Analytics. The full policy is at **https://splitupfin.vercel.app/privacy**.
 
 The app asks for three optional permissions: camera (read a receipt photo on the phone), contacts (find friends who already use SplitUp), and notifications. Reading bank alerts is a separate switch and is off by default.
 

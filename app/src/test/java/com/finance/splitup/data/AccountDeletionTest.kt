@@ -98,8 +98,11 @@ class AccountDeletionTest {
         assertTrue(message, message.contains("was not deleted"))
         assertTrue(message, message.contains(AccountDeletion.GROUPS))
         assertTrue(message, message.contains("try again"))
-        // It must not claim that anything was removed.
+        // It must not claim that anything was removed, and must not lie that
+        // nothing was removed either: earlier steps may already have run.
         assertFalse(message, message.contains("deleted successfully"))
+        assertFalse(message, message.contains("Nothing was removed"))
+        assertTrue(message, message.contains("may already have been removed"))
     }
 
     @Test

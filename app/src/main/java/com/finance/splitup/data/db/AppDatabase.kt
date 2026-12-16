@@ -163,6 +163,12 @@ interface FinanceDao {
     @Query("SELECT * FROM group_approval_requests WHERE status = 'PENDING' ORDER BY timestamp DESC")
     fun getPendingApprovalRequestsForOwner(): Flow<List<GroupApprovalRequestEntity>>
 
+    @Query("SELECT * FROM group_approval_requests WHERE status = 'PENDING' AND LOWER(ownerEmail) = :ownerEmail ORDER BY timestamp DESC")
+    fun getPendingApprovalRequestsForOwnerEmail(ownerEmail: String): Flow<List<GroupApprovalRequestEntity>>
+
+    @Query("SELECT updatedAt FROM budgets WHERE category = :category LIMIT 1")
+    suspend fun getBudgetUpdatedAt(category: String): Long?
+
     @Query("SELECT * FROM group_approval_requests WHERE id = :id LIMIT 1")
     suspend fun getApprovalRequestById(id: String): GroupApprovalRequestEntity?
 

@@ -132,7 +132,12 @@ data class Group(
                 !gone(name) && !pairedAddressGone(members.size + i)
             },
             memberEmails = memberEmails.filterNot { gone(it) },
-            memberUids = memberUids.filterNot { gone(it) }
+            memberUids = memberUids.filterNot { gone(it) },
+            // Account rows are identity: a removed account id/email must not
+            // survive here or it can be picked as the next owner.
+            memberAccounts = memberAccounts.filterNot { account ->
+                gone(account.uid) || gone(account.email) || gone(account.name)
+            }
         )
     }
 }
@@ -270,6 +275,153 @@ object GroupIdentity {
  * (QA two-phone test, 10 Dec). The name check stays only for entries that
  * carry no address at all.
  */
+/**
+ * R28: lines up member addresses with the final member rows, in order, even
+ * when "self" is not the first row or a namesake is first.
+ */
+object GroupRename {
+    /**
+     * R23: rename only the signed-in account's own row, account entry and
+     * (when the old name is unique) expense attribution. Returns null when
+     * nothing changes. Never touches a namesake's row, attribution or account.
+     */
+    fun renameSelf(
+        group: Group,
+        oldName: String,
+        newName: String,
+        myEmail: String,
+        myUid: String
+    ): Group? {
+        val me = myEmail.trim().lowercase()
+        val uid = myUid.trim()
+        val rows = group.members
+        val selfIndices = rows.indices.filter { index ->
+            val paired = GroupIdentity.emailOf(group, rows[index], index)
+            if (paired.isNotBlank()) return@filter me.isNotBlank() && paired.equals(me, ignoreCase = true)
+            // Without a paired address, match the account only when its name row
+            // is unambiguous; a shared name must never select both namesakes.
+            val accountMatches = group.memberAccounts.filter { acc ->
+                (uid.isNotBlank() && acc.uid.trim() == uid) ||
+                    (me.isNotBlank() && acc.email.trim().equals(me, ignoreCase = true))
+            }
+            accountMatches.size == 1 &&
+                rows.count { it.trim().equals(accountMatches.first().name.trim(), ignoreCase = true) } == 1 &&
+                accountMatches.first().name.trim().equals(rows[index].trim(), ignoreCase = true)
+        }
+        // No account data at all (a legacy guest group): fall back to the old
+        // exact creator-name row so the existing single-account behaviour stays.
+        val effectiveSelf = if (selfIndices.isNotEmpty()) selfIndices else {
+            if (me.isBlank() && uid.isBlank() && group.createdBy.trim().equals(oldName.trim(), ignoreCase = false)) {
+                rows.indices.filter { rows[it].trim() == oldName.trim() }
+            } else emptyList()
+        }
+        val myRowText = effectiveSelf.map { rows[it].trim() }.firstOrNull() ?: oldName.trim()
+        val otherNamesakes = rows.indices.any { index ->
+            index !in effectiveSelf && rows[index].equals(myRowText, ignoreCase = true)
+        }
+        val ownedAccount = group.memberAccounts.firstOrNull { acc ->
+            (uid.isNotBlank() && acc.uid.trim() == uid) ||
+                (me.isNotBlank() && acc.email.trim().equals(me, ignoreCase = true))
+        }
+        val needsMemberUpdate = effectiveSelf.isNotEmpty()
+        val isOwnerAccount = group.ownerEmail.isBlank() ||
+            (me.isNotBlank() && group.ownerEmail.trim().equals(me, ignoreCase = true))
+        val needsCreatorUpdate = isOwnerAccount && group.createdBy.trim() == myRowText &&
+            (group.createdBy.trim().equals(oldName.trim(), ignoreCase = true) ||
+                (ownedAccount != null && group.createdBy.trim() == ownedAccount.name.trim()))
+        val safeNameRewrite = !otherNamesakes
+        val needsExpenseUpdate = safeNameRewrite && group.expenses.any {
+            it.paidBy.equals(oldName, ignoreCase = true) ||
+                it.splitAmong.any { s -> s.equals(oldName, ignoreCase = true) } ||
+                it.memberSplits.keys.any { k -> k.equals(oldName, ignoreCase = true) }
+        }
+        if (!needsMemberUpdate && !needsCreatorUpdate && !needsExpenseUpdate) return null
+        val updatedMembers = rows.mapIndexed { index, row ->
+            if (index in effectiveSelf) newName else row
+        }
+        val updatedExpenses = if (safeNameRewrite) group.expenses.map { exp ->
+            val updatedPaidBy = if (exp.paidBy.equals(oldName, ignoreCase = true)) newName else exp.paidBy
+            val updatedSplitAmong = exp.splitAmong.map { if (it.equals(oldName, ignoreCase = true)) newName else it }
+            val updatedSplits = exp.memberSplits.mapKeys { if (it.key.equals(oldName, ignoreCase = true)) newName else it.key }
+            val touched = !updatedPaidBy.equals(exp.paidBy) || updatedSplitAmong != exp.splitAmong || updatedSplits.keys != exp.memberSplits.keys
+            exp.copy(
+                paidBy = updatedPaidBy,
+                splitAmong = updatedSplitAmong,
+                memberSplits = updatedSplits,
+                updatedAt = if (touched) System.currentTimeMillis() else exp.updatedAt
+            )
+        } else group.expenses
+        val updatedAccounts = group.memberAccounts.map { acc ->
+            if ((uid.isNotBlank() && acc.uid.trim() == uid) ||
+                (me.isNotBlank() && acc.email.trim().equals(me, ignoreCase = true))
+            ) acc.copy(name = newName) else acc
+        }
+        return group.copy(
+            members = updatedMembers,
+            createdBy = if (needsCreatorUpdate) newName else group.createdBy,
+            memberAccounts = updatedAccounts,
+            expenses = updatedExpenses,
+            updatedAt = System.currentTimeMillis()
+        )
+    }
+}
+
+object GroupEmailAlignment {
+    fun align(
+        finalMembers: List<String>,
+        finalPending: List<String>,
+        selfName: String,
+        selfEmail: String,
+        providedEmails: List<String>
+    ): List<String> {
+        val rows = finalMembers + finalPending
+        val me = selfEmail.trim().lowercase()
+        val inviteEmails = providedEmails.map { it.trim().lowercase() }
+            .filter { it.contains('@') && it != me }
+        val used = mutableSetOf<String>()
+        val result = MutableList(rows.size) { "" }
+        var selfRowPlaced = false
+        // First pass: known addresses and self.
+        rows.forEachIndexed { index, row ->
+            val r = row.trim()
+            when {
+                r.contains('@') -> {
+                    val e = r.lowercase()
+                    result[index] = e
+                    used += e
+                }
+                !selfRowPlaced && me.isNotBlank() && r == selfName.trim() -> {
+                    result[index] = me
+                    used += me
+                    selfRowPlaced = true
+                }
+            }
+        }
+        // Second pass: match a provided address by its local part when unique.
+        val leftovers = inviteEmails.filter { it !in used }
+        rows.forEachIndexed { index, row ->
+            if (result[index].isNotBlank()) return@forEachIndexed
+            val key = row.trim().lowercase().replace(" ", "").replace(".", "").replace("_", "").replace("-", "")
+            val exact = leftovers.filter { email ->
+                email.substringBefore('@').replace(" ", "").replace(".", "").replace("_", "").replace("-", "") == key
+            }
+            if (exact.size == 1 && exact.first() !in used) {
+                result[index] = exact.first()
+                used += exact.first()
+            }
+        }
+        // Third pass: pair the rest in order.
+        val remaining = leftovers.filter { it !in used }
+        var next = 0
+        rows.forEachIndexed { index, _ ->
+            if (result[index].isBlank() && next < remaining.size) {
+                result[index] = remaining[next++]
+            }
+        }
+        return result
+    }
+}
+
 object GroupMembership {
 
     fun isSelf(

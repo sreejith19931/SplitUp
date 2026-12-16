@@ -10,7 +10,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import com.finance.splitup.R
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -28,13 +30,13 @@ fun ProminentDisclosureDialog(
 ) {
     val (title, description, icon) = when (type) {
         is DisclosureType.NotificationAccess -> Triple(
-            "Optional Payment Notification Access",
-            "SplitUp can optionally read incoming bank and payment notifications to automatically suggest and record expenses for you. This feature is 100% optional, safe, runs locally on your device, and you can disable or revoke permission at any time in settings without affecting core app functionality.",
+            stringResource(R.string.u2_disclosure_notification_title),
+            stringResource(R.string.u2_disclosure_notification_desc),
             Icons.Outlined.Notifications
         )
         is DisclosureType.ContactsAccess -> Triple(
-            "Optional Contacts Access",
-            "SplitUp can optionally access your contacts to help you easily add friends and split bills with them. This feature is 100% optional, and contact information is only used locally to match group members.",
+            stringResource(R.string.u2_disclosure_contacts_title),
+            stringResource(R.string.u2_disclosure_contacts_desc),
             Icons.Outlined.Person
         )
     }
@@ -80,7 +82,7 @@ fun ProminentDisclosureDialog(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Text("Continue / Enable")
+                Text(stringResource(R.string.u2_disclosure_continue))
             }
         },
         dismissButton = {
@@ -89,7 +91,7 @@ fun ProminentDisclosureDialog(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Text("Not Now (Optional)")
+                Text(stringResource(R.string.u2_disclosure_not_now))
             }
         }
     )

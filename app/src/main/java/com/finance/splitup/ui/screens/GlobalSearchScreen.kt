@@ -303,7 +303,7 @@ fun GlobalSearchScreen(
                                         Text(
                                             stringResource(
                                                 R.string.search_personal_row,
-                                                expense.category,
+                                                com.finance.splitup.data.ExpenseCategories.getDisplayName(expense.category),
                                                 com.finance.splitup.data.DateUtils.formatDisplayDate(expense.date, expense.updatedAt)
                                             ),
                                             style = MaterialTheme.typography.bodySmall,
@@ -370,7 +370,7 @@ fun GlobalSearchScreen(
                     item {
                         Text(stringResource(R.string.search_group_expenses_header, matchedGroupExpenses.size), style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.primary)
                     }
-                    items(matchedGroupExpenses, key = { "gexp_${it.second.id}" }) { (group, ge) ->
+                    items(matchedGroupExpenses, key = { "gexp_${it.first.id}_${it.second.id}" }) { (group, ge) ->
                         Surface(
                             modifier = Modifier.animateItem().fillMaxWidth().clickable { onNavigateToGroupDetail(group.id) },
                             shape = RoundedCornerShape(12.dp),

@@ -60,8 +60,15 @@ object CsvExportImporter {
         return file
     }
 
+    /** Makes a group name safe to use as one file-name part on every OS. */
+    internal fun sanitizeFileNamePart(name: String): String {
+        val cleaned = name.trim().replace(Regex("[^A-Za-z0-9._-]+"), "_")
+            .trim('_', '.')
+        return cleaned.ifBlank { "Group" }.take(60)
+    }
+
     fun exportGroupToCsv(context: Context, group: Group): File {
-        val fileName = "SplitUp_${group.name.replace("\\s+".toRegex(), "_")}_Expenses_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.csv"
+        val fileName = "SplitUp_${sanitizeFileNamePart(group.name)}_Expenses_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.csv"
         val file = File(context.cacheDir, fileName)
 
         val sb = StringBuilder()

@@ -223,6 +223,25 @@ class PaymentDetectionTest {
     }
 
     @Test
+    fun `whatsapp message is not treated as a payment by package alone`() {
+        val result = PaymentNotificationListenerService.parseNotification(
+            title = "Family",
+            text = "Dinner share €20",
+            packageName = "com.whatsapp"
+        )
+        assertNull(result)
+        assertFalse(PaymentNotificationListenerService.isPaymentApp("com.whatsapp"))
+    }
+
+    @Test
+    fun `cny beats jpy for the shared yen symbol`() {
+        assertEquals(Currencies.CNY, PaymentNotificationListenerService.parseCurrencyFromSymbolOrCode("CNY (¥)"))
+        assertEquals(Currencies.CNY, PaymentNotificationListenerService.parseCurrencyFromSymbolOrCode("CNY ¥"))
+        assertEquals(Currencies.JPY, PaymentNotificationListenerService.parseCurrencyFromSymbolOrCode("JPY (¥)"))
+        assertEquals(Currencies.JPY, PaymentNotificationListenerService.parseCurrencyFromSymbolOrCode("¥"))
+    }
+
+    @Test
     fun `merchant from bank-app title is not the bank name`() {
         val merchant = PaymentNotificationListenerService.extractMerchantName(
             "ING",

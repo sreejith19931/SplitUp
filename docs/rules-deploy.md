@@ -1,31 +1,35 @@
-# Deploy the group read rules in two steps
+# Deploy the group read rules
 
-The new app writes two collections that today's rules refuse: the invite preview
-and join requests. Until step 1 is deployed, nobody can share an invite link.
-Until the new build is on every tester's phone, step 2 must wait.
+Current state: `firestore.rules` already closes group read to members only,
+keeps invite previews and join requests, and has been tested with the rules
+test suite (33 cases in `firestore-tests/rules.test.js`). `firestore.rules.phase1`
+is kept only for the historic two-step rollout (old clients that still read the
+whole group document). New deployments should deploy `firestore.rules` after
+confirming every tester is on a build that reads the invite preview.
 
-## Step 1 — deploy phase 1 now
+## If old testers are still on a pre-preview build
+
+### Step 1 — deploy phase 1
 
 ```
 firebase deploy --only firestore:rules --config firebase.phase1.json
 ```
 
-`firestore.rules.phase1` is today's rules plus the invite preview and the join
-request rules. Group read stays open, so the old app keeps working. This deploy
-can break nobody.
+`firestore.rules.phase1` is the older rules set plus the invite preview and
+join-request rules. Group read stays open so old builds keep working.
 
 Check after step 1:
 
-- New build: open a group, then **Share invite link**. A share sheet opens with a
-  link that has a `token=` part.
+- New build: open a group, then **Share invite link**. A share sheet opens with
+  a link that has a `token=` part.
 - Old build: open a group and one expense. Nothing changed.
 
-## Step 2 — ship the new build to every tester
+### Step 2 — ship the new build to every tester
 
 Give the build to every tester, or wait until the store rollout is at 100%.
 This build reads the invite preview and no longer needs open group read.
 
-## Step 3 — deploy the final rules
+### Step 3 — deploy the final rules
 
 ```
 firebase deploy --only firestore:rules
@@ -48,12 +52,17 @@ are still out, and every invite link fails on those phones.
 
 ## Test the rules before you deploy
 
-```
+```bash
 cd firestore-tests
-bun install
-RULES_FILE=firestore.rules.phase1 bun x firebase emulators:exec --only firestore --project demo-splitup "bun x mocha rules.test.js --timeout 30000"
-bun x firebase emulators:exec --only firestore --project demo-splitup "bun x mocha rules.test.js --timeout 30000"
+npm install
+RULES_FILE=firestore.rules.phase1 npm test
+npm test
 ```
 
 The first run checks phase 1 (17 cases), the second checks the final file
-(16 cases).
+(33 cases). `firestore-tests/README.md` lists what is covered. A rules
+regression has taken the app down twice; always run these before deploying.
+
+Note: the repository has no CI check that the deployed rules equal
+`firestore.rules`. Verify the deploy manually in the Firebase console or with
+`firebase firestore:rules` output.

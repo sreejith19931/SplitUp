@@ -60,12 +60,13 @@ object AccountDeletion {
     }
 
     /**
-     * Plain words for a delete that stopped. The account still exists, so the
-     * message must not suggest that any part of it was removed.
+     * Plain words for a delete that stopped. Every step ran, so some records
+     * may already be gone; the message says the account still exists and names
+     * the failed steps without claiming that nothing changed.
      */
     fun notDeletedMessage(result: AccountDeletionResult): String {
         val where = result.failedSteps.joinToString(" and ")
         return "Your account was not deleted. SplitUp could not remove $where from the cloud. " +
-            "Nothing was removed. Check your internet connection and try again."
+            "Some records may already have been removed. Check your internet connection and try again."
     }
 }

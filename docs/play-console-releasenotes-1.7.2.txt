@@ -1,0 +1,12 @@
+SplitUp 1.7.2 (versionCode 28)
+
+What is new:
+- Dates and amounts follow your phone language on every screen and in the PDF.
+- Your own expenses keep the exchange rate of the day you entered them.
+- A failed upload is listed as not yet uploaded, and it retries.
+- An old expense with a date the app cannot read shows the date as it is, with a note.
+- The dashboard amount counts up from the old value, not from zero.
+- The date field and the spending chart are easier to use with a screen reader.
+- A settled-up member shows 0,00 on a German phone, and PDF rows show their real date.
+
+Known issues fixed in the next release: see docs/ANALYSIS-2026-12-16.md.

@@ -220,21 +220,17 @@
         </div>
 
         <div class="card">
-            <form action="mailto:sreejith19931@gmail.com" method="POST" enctype="text/plain">
-                <div class="form-group">
-                    <label for="email">Account Email Address:</label>
-                    <input type="email" id="email" name="Account Email" required placeholder="user@example.com">
-                </div>
-                <div class="form-group">
-                    <label for="reason">Reason for Deletion (Optional):</label>
-                    <textarea id="reason" name="Reason" rows="3" placeholder="No longer needed..."></textarea>
-                </div>
-                <button type="submit" class="btn-delete">Submit Account Deletion Request</button>
-            </form>
+            <p>To request deletion by email, open this pre-filled email from the account address you use for SplitUp and send it:</p>
+            <p style="margin-top: 1rem;">
+                <a class="btn-delete" style="display:inline-block;text-decoration:none;" href="mailto:sreejith19931@gmail.com?subject=SplitUp%20Account%20Deletion%20Request&amp;body=Please%20delete%20my%20SplitUp%20account.%0AAccount%20email%3A%20%0AOptional%20reason%3A%20">Email the deletion request</a>
+            </p>
+            <p style="margin-top: 1rem; color: var(--text-body); font-size: 0.9rem;">
+                Include the email address of the account you want deleted. Do not include your password or card details.
+            </p>
         </div>
 
         <p style="margin-top: 1.5rem; font-size: 0.85rem; color: var(--text-body); text-align: center;">
-            Upon receiving your request, your authentication credentials, cloud profile, backup records, and group memberships will be permanently deleted from Firebase Cloud Firestore within 30 days.
+            In-app deletion removes your account and cloud records immediately. Requests sent by email are handled within 30 days: your authentication credentials, cloud profile, backup records, and group memberships are permanently deleted from Firebase Cloud Firestore.
         </p>
     </div>
 

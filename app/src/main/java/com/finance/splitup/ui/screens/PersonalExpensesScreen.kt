@@ -42,6 +42,8 @@ import java.util.Locale
 import com.finance.splitup.data.UiMessage
 import com.finance.splitup.ui.theme.SplitUpType
 
+private data class PendingPersonalDelete(val kind: String, val id: String, val title: String)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PersonalExpensesScreen(
@@ -84,6 +86,7 @@ fun PersonalExpensesScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var pendingPersonalDelete by remember { mutableStateOf<PendingPersonalDelete?>(null) }
 
     val filteredExpenses = remember(expenses, selectedCategoryFilter, selectedDateRange) {
         expenses.filter { exp ->
@@ -94,8 +97,10 @@ fun PersonalExpensesScreen(
     }
 
     val totalPersonalSpent = remember(filteredExpenses, viewModel.defaultCurrency) {
-        filteredExpenses.filter { exp -> exp.category != ExpenseCategories.INCOME }
-            .sumOf { Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency) }
+        sumConvertedExpenses(
+            filteredExpenses.filter { exp -> exp.category != ExpenseCategories.INCOME },
+            viewModel.defaultCurrency
+        )
     }
     val currencySymbol = Currencies.getSymbol(viewModel.defaultCurrency)
     val recurringIncomes = recurringExpenses.filter { it.isIncome || it.category == ExpenseCategories.INCOME }
@@ -321,7 +326,10 @@ fun PersonalExpensesScreen(
                                         .padding(14.dp)
                                 ) {
                                     Text(stringResource(R.string.expenses_total_incomes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f))
-                                    val totalIncome = incomes.sumOf { Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency) }
+                                    val totalIncome = sumConvertedAmounts(
+                                        incomes.map { it.amount to it.currency },
+                                        viewModel.defaultCurrency
+                                    )
                                     AnimatedAmountText(
                                         targetAmount = totalIncome,
                                         currencySymbol = currencySymbol,
@@ -427,9 +435,10 @@ fun PersonalExpensesScreen(
                 // INCOMES TAB
                 item {
                     val totalIncomeAmt = remember(incomes, recurringExpenses, viewModel.defaultCurrency) {
-                        val oneTime = incomes.sumOf { Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency) }
-                        val rec = recurringExpenses.filter { it.isIncome || it.category == ExpenseCategories.INCOME }.sumOf { Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency) }
-                        oneTime + rec
+                        val rows = incomes.map { it.amount to it.currency } +
+                            recurringExpenses.filter { it.isIncome || it.category == ExpenseCategories.INCOME }
+                                .map { it.amount to it.currency }
+                        sumConvertedAmounts(rows, viewModel.defaultCurrency)
                     }
 
                     Card(
@@ -531,7 +540,7 @@ fun PersonalExpensesScreen(
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(text = "+${Currencies.getSymbol(income.currency)}${com.finance.splitup.data.LocaleFormats.fixed2(income.amount)}", style = SplitUpType.CardTitle, color = EmeraldSuccess)
-                                    IconButton(onClick = { viewModel.deleteIncome(income.id) }) {
+                                    IconButton(onClick = { pendingPersonalDelete = PendingPersonalDelete("income", income.id, income.title) }) {
                                         Icon(
                                             Icons.Rounded.DeleteOutline,
                                             contentDescription = stringResource(R.string.expenses_cd_delete_income),
@@ -610,7 +619,7 @@ fun PersonalExpensesScreen(
                                         Text(
                                             stringResource(
                                                 R.string.expenses_frequency_next,
-                                                recInc.frequency,
+                                                localizedFrequencyLabel(recInc.frequency),
                                                 com.finance.splitup.data.DateUtils.formatDisplayDate(recInc.nextDueDate, recInc.updatedAt)
                                             ),
                                             style = MaterialTheme.typography.bodySmall,
@@ -622,7 +631,7 @@ fun PersonalExpensesScreen(
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(text = "+${Currencies.getSymbol(recInc.currency)}${com.finance.splitup.data.LocaleFormats.fixed2(recInc.amount)}", style = SplitUpType.CardTitle, color = EmeraldSuccess)
-                                    IconButton(onClick = { viewModel.deleteRecurringExpense(recInc.id) }) {
+                                    IconButton(onClick = { pendingPersonalDelete = PendingPersonalDelete("recurring", recInc.id, recInc.title) }) {
                                         Icon(
                                             Icons.Rounded.DeleteOutline,
                                             contentDescription = stringResource(R.string.expenses_cd_delete_recurring_income),
@@ -640,7 +649,7 @@ fun PersonalExpensesScreen(
                 // INVESTMENTS TAB
                 item {
                     val totalInvestmentAmt = remember(investments, viewModel.defaultCurrency) {
-                        investments.sumOf { Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency) }
+                        sumInvestments(investments, viewModel.defaultCurrency)
                     }
 
                     Card(
@@ -733,13 +742,13 @@ fun PersonalExpensesScreen(
                                     }
                                     Column {
                                         Text(inv.title, style = SplitUpType.CardTitle)
-                                        val subtitle = inv.category + (if (inv.brokerOrPlatform.isNotBlank()) " • ${inv.brokerOrPlatform}" else "")
+                                        val subtitle = com.finance.splitup.data.InvestmentCategories.getDisplayName(inv.category) + (if (inv.brokerOrPlatform.isNotBlank()) " • ${inv.brokerOrPlatform}" else "")
                                         Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                     }
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(text = "${Currencies.getSymbol(inv.currency)}${com.finance.splitup.data.LocaleFormats.fixed2(inv.amount)}", style = SplitUpType.CardTitle, color = MaterialTheme.colorScheme.primary)
-                                    IconButton(onClick = { viewModel.deleteInvestment(inv.id) }) {
+                                    IconButton(onClick = { pendingPersonalDelete = PendingPersonalDelete("investment", inv.id, inv.title) }) {
                                         Icon(
                                             Icons.Rounded.DeleteOutline,
                                             contentDescription = stringResource(R.string.expenses_cd_delete_investment),
@@ -804,7 +813,10 @@ fun PersonalExpensesScreen(
                 item {
                     Spacer(modifier = Modifier.height(4.dp))
                     val recurringSubs = recurringExpenses.filter { !it.isIncome && it.category != ExpenseCategories.INCOME }
-                    val totalSubsAmt = recurringSubs.sumOf { Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency) }
+                    val totalSubsAmt = sumConvertedAmounts(
+                        recurringSubs.map { it.amount to it.currency },
+                        viewModel.defaultCurrency
+                    )
 
                     Card(
                         modifier = Modifier
@@ -886,8 +898,10 @@ fun PersonalExpensesScreen(
 
                     groupedPersonalExpenses.forEach { (date, dateExpenses) ->
                         stickyHeader(key = date) {
-                            val dayTotal = dateExpenses.filter { it.category != ExpenseCategories.INCOME }
-                                .sumOf { Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency) }
+                            val dayTotal = sumConvertedExpenses(
+                                dateExpenses.filter { it.category != ExpenseCategories.INCOME },
+                                viewModel.defaultCurrency
+                            )
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 color = MaterialTheme.colorScheme.background.copy(alpha = 0.95f)
@@ -1040,5 +1054,41 @@ fun PersonalExpensesScreen(
             }
         )
     }
+
+    val deleteTarget = pendingPersonalDelete
+    if (deleteTarget != null) {
+        AlertDialog(
+            onDismissRequest = { pendingPersonalDelete = null },
+            title = { Text(stringResource(R.string.u1_delete_item_title), fontWeight = FontWeight.Bold) },
+            text = { Text(stringResource(R.string.u1_delete_item_body, deleteTarget.title)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        when (deleteTarget.kind) {
+                            "income" -> viewModel.deleteIncome(deleteTarget.id)
+                            "recurring" -> viewModel.deleteRecurringExpense(deleteTarget.id)
+                            "investment" -> viewModel.deleteInvestment(deleteTarget.id)
+                        }
+                        pendingPersonalDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)
+                ) {
+                    Text(stringResource(R.string.u1_delete_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingPersonalDelete = null }) {
+                    Text(stringResource(R.string.u1_delete_cancel))
+                }
+            }
+        )
+    }
 }
+}
+
+@Composable
+private fun localizedFrequencyLabel(frequency: String): String = when (frequency.lowercase(Locale.ROOT)) {
+    "weekly" -> stringResource(R.string.expense_freq_weekly)
+    "yearly", "annually" -> stringResource(R.string.expense_freq_yearly)
+    else -> stringResource(R.string.expense_freq_monthly)
 }

@@ -112,4 +112,31 @@ class MoneyMathTest {
     fun `splitEvenlyInMinorUnits rejects zero parts`() {
         MoneyMath.splitEvenlyInMinorUnits(100L, 0)
     }
+
+    @Test
+    fun `adjustResidualToZero fixes residuals larger than five cents`() {
+        val adjusted = MoneyMath.adjustResidualToZero(
+            mapOf("A" to 10.00, "B" to -10.00, "C" to 0.37) // sum = +0.37
+        )
+        assertEquals(0L, adjusted.values.sumOf { MoneyMath.toMinorUnits(it) })
+        assertEquals(9.63, adjusted["A"]!!, 1e-9)
+        assertEquals(-10.0, adjusted["B"]!!, 1e-9)
+    }
+
+    @Test
+    fun `splitBySharesInMinorUnits keeps the exact total`() {
+        val parts = MoneyMath.splitBySharesInMinorUnits(1000L, listOf(1.0, 1.0, 1.0))
+        assertEquals(1000L, parts.sum())
+        assertEquals(334L, parts.last())
+
+        val uneven = MoneyMath.splitBySharesInMinorUnits(1001L, listOf(0.333, 0.333, 0.334))
+        assertEquals(1001L, uneven.sum())
+        assertTrue(uneven.all { it > 0 })
+    }
+
+    @Test
+    fun `sumRounded adds with BigDecimal and rounds once`() {
+        assertEquals(0.30, MoneyMath.sumRounded(listOf(0.1, 0.2)), 1e-9)
+        assertEquals(30.06, MoneyMath.sumRounded(listOf(10.01, 10.02, 10.03)), 1e-9)
+    }
 }

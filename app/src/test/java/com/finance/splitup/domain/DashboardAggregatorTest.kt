@@ -137,6 +137,45 @@ class DashboardAggregatorTest {
     }
 
     @Test
+    fun `dashboard uses the frozen personal exchange rate`() {
+        val originalUsd = com.finance.splitup.data.Currencies.liveUsdRate
+        try {
+            com.finance.splitup.data.Currencies.liveUsdRate = 1.5
+            val frozen = com.finance.splitup.data.FxRate.freeze(com.finance.splitup.data.Currencies.USD, 1_700_000_000_000L)
+            com.finance.splitup.data.Currencies.liveUsdRate = 3.0
+            val expense = Expense(
+                id = "usd", title = "Hotel", amount = 15.0,
+                category = ExpenseCategories.TRAVEL, date = "Today", paidBy = "You",
+                currency = com.finance.splitup.data.Currencies.USD,
+                fxRateToEur = frozen.first, fxRateDate = frozen.second
+            )
+            val data = aggregator.aggregate(
+                allExpenses = listOf(expense), groups = emptyList(), budgets = emptyMap(),
+                incomes = emptyList(), recurring = emptyList(), investments = emptyList(),
+                range = "This Month", selfName = "You", selfEmail = "", targetCurrency = com.finance.splitup.data.Currencies.EUR
+            )
+            // 15 USD at the frozen 1.5 is 10 EUR, not 5 EUR at today's 3.0.
+            assertEquals(10.0, data.totalSpent, 0.001)
+        } finally {
+            com.finance.splitup.data.Currencies.liveUsdRate = originalUsd
+        }
+    }
+
+    @Test
+    fun `sell investments subtract from the invested total`() {
+        val data = aggregator.aggregate(
+            allExpenses = emptyList(), groups = emptyList(), budgets = emptyMap(),
+            incomes = emptyList(), recurring = emptyList(),
+            investments = listOf(
+                InvestmentEntity(title = "Buy", amount = 1000.0, transactionType = "BUY", date = "Today"),
+                InvestmentEntity(title = "Sell", amount = 400.0, transactionType = "SELL", date = "Today")
+            ),
+            range = "This Month", selfName = "You", selfEmail = "", targetCurrency = "EUR"
+        )
+        assertEquals(600.0, data.totalInvestments, 0.001)
+    }
+
+    @Test
     fun `range filters apply to expenses incomes and investments`() {
         val data = aggregator.aggregate(
             allExpenses = listOf(

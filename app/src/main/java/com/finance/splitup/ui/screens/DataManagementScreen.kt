@@ -57,7 +57,7 @@ fun DataManagementScreen(
     // Finding 59: a guest has no cloud copy, so do not warn about sync.
     val isGuest = currentUser == null || authState is com.finance.splitup.viewmodel.AuthState.LocalDemo
     val firebaseEmail = currentUser?.email
-    val userEmail = if (firebaseEmail.isNullOrBlank()) "user@splitupfin.vercel.app" else firebaseEmail
+    val userEmail = if (isGuest) "" else firebaseEmail.orEmpty()
 
     // Text read at composition, so a click handler or a local function can use
     // it and still follow a language change on the next recomposition.
@@ -82,6 +82,7 @@ fun DataManagementScreen(
     val csvImportFailed = stringResource(R.string.data_csv_import_failed)
     val allCleared = stringResource(R.string.data_all_cleared)
     val accountDeleted = stringResource(R.string.data_account_deleted)
+    val deletingAccountText = stringResource(R.string.u1_deleting_account)
 
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
     var showClearDataDialog by remember { mutableStateOf(false) }
@@ -112,6 +113,7 @@ fun DataManagementScreen(
 
     // The password that proves the account holder before the cloud wipe.
     var deleteAccountPassword by remember { mutableStateOf("") }
+    var isDeletingAccount by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         isCheckingUnsynced = true
@@ -531,6 +533,13 @@ fun DataManagementScreen(
                         Text(stringResource(R.string.data_clear_all), fontWeight = FontWeight.Bold)
                     }
 
+                    if (isGuest) {
+                        Text(
+                            stringResource(R.string.u1_data_local_only_account),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
                     Button(
                         onClick = {
                             val settlementsUseCase = com.finance.splitup.domain.CalculateGroupSettlementsUseCase()
@@ -576,6 +585,7 @@ fun DataManagementScreen(
                         Icon(Icons.Rounded.PersonRemove, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(stringResource(R.string.data_delete_account), fontWeight = FontWeight.Bold)
+                    }
                     }
                 }
             }
@@ -726,12 +736,15 @@ fun DataManagementScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        if (isDeletingAccount) return@Button
+                        isDeletingAccount = true
                         scope.launch {
                             // Every group this account owns is transferred or
                             // deleted first. A group that cannot be handled
                             // stops the delete and names itself.
                             val blocked = viewModel.prepareAccountDeletion()
                             if (blocked.isNotEmpty()) {
+                                isDeletingAccount = false
                                 UiMessage.showLong(blocked.joinToString("\n"))
                                 return@launch
                             }
@@ -741,18 +754,21 @@ fun DataManagementScreen(
                                     scope.launch {
                                         viewModel.clearAllData()
                                     }
+                                    isDeletingAccount = false
                                     UiMessage.showLong(accountDeleted)
                                     showDeleteAccountDialog = false
                                 },
                                 onError = { errorMsg ->
+                                    isDeletingAccount = false
                                     UiMessage.showLong(errorMsg)
                                 }
                             )
                         }
                     },
+                    enabled = !isDeletingAccount,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) {
-                    Text(stringResource(R.string.data_delete_everything), fontWeight = FontWeight.Bold)
+                    Text(if (isDeletingAccount) deletingAccountText else stringResource(R.string.data_delete_everything), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {

@@ -21,11 +21,32 @@ object PdfGenerator {
     private fun pdfDate(date: String, updatedAt: Long = 0L): String =
         LocaleFormats.mediumDate(DateUtils.parseExpenseDate(date, updatedAt))
 
+    /**
+     * Settlement lines for a group in the full-app summary. Extracted so the
+     * same canonical settlement engine and unit tests drive both the screen
+     * and the PDF.
+     */
+    fun summarySettlements(
+        group: Group,
+        currentUserName: String = "You",
+        currentUserEmail: String = ""
+    ): List<Settlement> {
+        val groupCurrency = group.expenses.firstOrNull()?.currency ?: Currencies.EUR
+        return CalculateGroupSettlementsUseCase().calculateSettlements(
+            group = group,
+            targetCurrency = groupCurrency,
+            currentUserName = currentUserName,
+            currentUserEmail = currentUserEmail
+        )
+    }
+
     fun generateFullAppSummaryPdf(
         context: Context,
         expenses: List<Expense>,
         groups: List<Group>,
-        investments: List<com.finance.splitup.data.db.InvestmentEntity> = emptyList()
+        investments: List<com.finance.splitup.data.db.InvestmentEntity> = emptyList(),
+        currentUserName: String = "You",
+        currentUserEmail: String = ""
     ): File? {
         return try {
             val pdfDocument = PdfDocument()
@@ -210,9 +231,8 @@ object PdfGenerator {
 
             for (group in groups) {
                 val groupCurrency = group.expenses.firstOrNull()?.currency ?: Currencies.EUR
-                val netBalances = calculateGroupNetBalances(group, groupCurrency)
-                val debtors = netBalances.filter { it.value < -0.01 }.toMutableMap()
-                val creditors = netBalances.filter { it.value > 0.01 }.toMutableMap()
+                val groupSymbol = Currencies.getSymbol(groupCurrency)
+                val groupSettlements = summarySettlements(group, currentUserName, currentUserEmail)
 
                 if (y > 720f) {
                     pdfDocument.finishPage(page)
@@ -226,28 +246,23 @@ object PdfGenerator {
 
                 canvas.drawText(String.format(groupLineFormat, group.name), 50f, y, bodyPaint)
                 y += 16f
-                if (debtors.isEmpty() || creditors.isEmpty()) {
+                if (groupSettlements.isEmpty()) {
                     canvas.drawText(allSettledText, 70f, y, bodyPaint)
                     y += 18f
                 } else {
-                    for ((debtor, dVal) in debtors) {
-                        for ((creditor, cVal) in creditors) {
-                            val settleAmt = minOf(-dVal, cVal)
-                            if (settleAmt > 0.01) {
-                                if (y > 730f) {
-                                    pdfDocument.finishPage(page)
-                                    pageNumber++
-                                    pageInfo = PdfDocument.PageInfo.Builder(595, 842, pageNumber).create()
-                                    page = pdfDocument.startPage(pageInfo)
-                                    canvas = page.canvas
-                                    drawHeader(canvas)
-                                    y = 100f
-                                }
-                                val money = "€${LocaleFormats.fixed2(settleAmt)}"
-                                canvas.drawText(String.format(paymentFormat, debtor, creditor, money), 70f, y, bodyPaint)
-                                y += 18f
-                            }
+                    for (s in groupSettlements) {
+                        if (y > 730f) {
+                            pdfDocument.finishPage(page)
+                            pageNumber++
+                            pageInfo = PdfDocument.PageInfo.Builder(595, 842, pageNumber).create()
+                            page = pdfDocument.startPage(pageInfo)
+                            canvas = page.canvas
+                            drawHeader(canvas)
+                            y = 100f
                         }
+                        val money = "$groupSymbol${LocaleFormats.fixed2(s.amount)}"
+                        canvas.drawText(String.format(paymentFormat, s.from, s.to, money), 70f, y, bodyPaint)
+                        y += 18f
                     }
                 }
                 y += 10f
@@ -398,6 +413,10 @@ object PdfGenerator {
                 y = 100f
             }
 
+            val statementCurrencySymbol = Currencies.getSymbol(
+                group.expenses.firstOrNull()?.currency ?: Currencies.EUR
+            )
+
             // 2. Member Balances Section
             canvas.drawText(balancesHeading, 40f, y, sectionPaint)
             y += 20f
@@ -413,9 +432,9 @@ object PdfGenerator {
                     y = 100f
                 }
                 val balStr = if (balance > 0.01) {
-                    String.format(owedFormat, "€${LocaleFormats.fixed2(balance)}")
+                    String.format(owedFormat, "$statementCurrencySymbol${LocaleFormats.fixed2(balance)}")
                 } else if (balance < -0.01) {
-                    String.format(owesFormat, "€${LocaleFormats.fixed2(-balance)}")
+                    String.format(owesFormat, "$statementCurrencySymbol${LocaleFormats.fixed2(-balance)}")
                 } else {
                     settledUp
                 }
@@ -451,7 +470,7 @@ object PdfGenerator {
                         drawHeader(canvas)
                         y = 100f
                     }
-                    val money = "€${LocaleFormats.fixed2(s.amount)}"
+                    val money = "$statementCurrencySymbol${LocaleFormats.fixed2(s.amount)}"
                     canvas.drawText(String.format(paymentFormat, s.from, s.to, money), 50f, y, bodyPaint)
                     y += 18f
                 }
@@ -471,10 +490,9 @@ object PdfGenerator {
     }
 
 
-    /** Delegates to the canonical settlement use case — the previous private
-     *  re-implementation drifted from it (no self-canonicalization of "You"/
-     *  emails, naive per-member CUSTOM share conversion), so exported PDFs
-     *  could show different balances than the app screen. */
+    /** Delegates to the canonical settlement use case so exported PDFs match
+     *  the app screen (same identity mapping, frozen FX rates and currencies). */
+    @Suppress("unused")
     private fun calculateGroupNetBalances(group: Group, targetCurrency: String): Map<String, Double> {
         return CalculateGroupSettlementsUseCase().calculateNetBalances(
             group = group,

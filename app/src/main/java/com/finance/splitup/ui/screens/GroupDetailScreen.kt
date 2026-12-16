@@ -171,8 +171,8 @@ fun GroupDetailContent(
     var showEditGroupDialog by remember { mutableStateOf(false) }
     var showDeleteGroupConfirmDialog by remember { mutableStateOf(false) }
     var showLeaveGroupConfirmDialog by remember { mutableStateOf(false) }
-    var editingGroupExpense by remember { mutableStateOf<com.finance.splitup.data.GroupExpense?>(null) }
     var memberToRemove by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var expensePendingDelete by remember { mutableStateOf<com.finance.splitup.data.GroupExpense?>(null) }
     var selectedSettlementForPayment by remember { mutableStateOf<Settlement?>(null) }
     var customMemberForWhatsAppInvite by remember { mutableStateOf<String?>(null) }
     var showExportPreview by remember { mutableStateOf(false) }
@@ -240,12 +240,7 @@ fun GroupDetailContent(
     val groupCurrency = group.expenses.firstOrNull()?.currency ?: viewModel.defaultCurrency
     val netBalances = viewModel.calculateNetBalances(group, groupCurrency)
     val settlements = viewModel.calculateSettlements(group, groupCurrency)
-    val totalSpent = group.expenses
-        .filter { it.category != ExpenseCategories.SETTLEMENT && !it.title.contains("Settlement", ignoreCase = true) }
-        .sumOf { 
-            val amt = Currencies.convert(it.amount, it.currency, groupCurrency)
-            if (it.category == ExpenseCategories.INCOME || it.amount < 0) -kotlin.math.abs(amt) else kotlin.math.abs(amt)
-        }
+    val totalSpent = viewModel.calculateGroupMetricsUseCase.calculateTotalGroupSpent(group, groupCurrency)
     val currencySymbol = Currencies.getSymbol(groupCurrency)
     // Newest first, parsed chronologically (not raw cloud doc order, which
     // follows insertion order).
@@ -312,14 +307,16 @@ fun GroupDetailContent(
                             val csvErrorFormat = stringResource(com.finance.splitup.R.string.group_export_csv_error)
                             val unarchivedFormat = stringResource(com.finance.splitup.R.string.group_unarchived)
                             val archivedFormat = stringResource(com.finance.splitup.R.string.group_archived)
-                            DropdownMenuItem(
-                                text = { Text(stringResource(com.finance.splitup.R.string.group_edit_group)) },
-                                onClick = {
-                                    showMenu = false
-                                    showEditGroupDialog = true
-                                },
-                                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) }
-                            )
+                            if (isOwner) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(com.finance.splitup.R.string.group_edit_group)) },
+                                    onClick = {
+                                        showMenu = false
+                                        showEditGroupDialog = true
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) }
+                                )
+                            }
                             // #22: paying someone other than the next matched
                             // debtor is a secondary action, not a second button.
                             DropdownMenuItem(
@@ -400,28 +397,30 @@ fun GroupDetailContent(
                                 },
                                 leadingIcon = { Icon(Icons.Rounded.PictureAsPdf, contentDescription = null) }
                             )
-                            if (group.isArchived) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(com.finance.splitup.R.string.group_unarchive)) },
-                                    onClick = {
-                                        showMenu = false
-                                        viewModel.unarchiveGroup(group.id)
-                                        UiMessage.show(String.format(unarchivedFormat, group.name))
-                                        onBack?.invoke()
-                                    },
-                                    leadingIcon = { Icon(Icons.Rounded.Unarchive, contentDescription = null) }
-                                )
-                            } else {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(com.finance.splitup.R.string.group_archive)) },
-                                    onClick = {
-                                        showMenu = false
-                                        viewModel.archiveGroup(group.id)
-                                        UiMessage.show(String.format(archivedFormat, group.name))
-                                        onBack?.invoke()
-                                    },
-                                    leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) }
-                                )
+                            if (isOwner) {
+                                if (group.isArchived) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(com.finance.splitup.R.string.group_unarchive)) },
+                                        onClick = {
+                                            showMenu = false
+                                            viewModel.unarchiveGroup(group.id)
+                                            UiMessage.show(String.format(unarchivedFormat, group.name))
+                                            onBack?.invoke()
+                                        },
+                                        leadingIcon = { Icon(Icons.Rounded.Unarchive, contentDescription = null) }
+                                    )
+                                } else {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(com.finance.splitup.R.string.group_archive)) },
+                                        onClick = {
+                                            showMenu = false
+                                            viewModel.archiveGroup(group.id)
+                                            UiMessage.show(String.format(archivedFormat, group.name))
+                                            onBack?.invoke()
+                                        },
+                                        leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) }
+                                    )
+                                }
                             }
 
                             if (!isOwner) {
@@ -864,8 +863,13 @@ fun GroupDetailContent(
                     }
 
                     items(settlements, key = { "${it.from}_${it.to}_${it.amount}" }) { settlement ->
-                        val isMyDebt = settlement.from == "You" || settlement.from.equals(selfName, ignoreCase = true)
-                        val isOwedToMe = settlement.to == "You" || settlement.to.equals(selfName, ignoreCase = true)
+                        fun isSelfParty(party: String): Boolean =
+                            party.equals("You", ignoreCase = true) ||
+                                isSelfDisplayName(party, selfName, selfEmail) ||
+                                (selfEmail.isNotBlank() && party.trim().equals(selfEmail, ignoreCase = true)) ||
+                                com.finance.splitup.data.GroupIdentity.isMe(group, party, selfName, selfEmail)
+                        val isMyDebt = isSelfParty(settlement.from)
+                        val isOwedToMe = isSelfParty(settlement.to)
 
                         Card(
                             modifier = Modifier
@@ -1092,21 +1096,22 @@ fun GroupDetailContent(
 
                         val isPayer = com.finance.splitup.data.GroupIdentity.isMe(group, expense.paidBy, selfName, selfEmail)
 
+                        fun matchesSelfParty(party: String): Boolean =
+                            party.equals("You", ignoreCase = true) ||
+                                isSelfDisplayName(party, selfName, selfEmail) ||
+                                (selfEmail.isNotBlank() && party.trim().equals(selfEmail, ignoreCase = true)) ||
+                                com.finance.splitup.data.GroupIdentity.isMe(group, party, selfName, selfEmail)
                         val myShare: Double = if (isCustomSplit && expense.memberSplits.isNotEmpty()) {
-                            expense.memberSplits.entries.firstOrNull { 
-                                it.key == "You" || it.key.equals("You", ignoreCase = true) || (selfName.isNotBlank() && it.key.equals(selfName, ignoreCase = true)) 
-                            }?.value ?: 0.0
+                            expense.memberSplits.entries.firstOrNull { matchesSelfParty(it.key) }?.value ?: 0.0
                         } else {
-                            val isInSplit = expense.splitAmong.any { 
-                                it == "You" || it.equals("You", ignoreCase = true) || (selfName.isNotBlank() && it.equals(selfName, ignoreCase = true)) 
-                            }
+                            val isInSplit = expense.splitAmong.any { matchesSelfParty(it) }
                             if (isInSplit && expense.splitAmong.isNotEmpty()) expense.amount / expense.splitAmong.size else 0.0
                         }
 
                         val currencySym = Currencies.getSymbol(expense.currency)
 
                         SwipeableItemContainer(
-                            onDelete = { viewModel.deleteGroupExpense(group.id, expense.id) },
+                            onDelete = { expensePendingDelete = expense },
                             onEdit = { onEditGroupExpense(group.id, expense.id) },
                             modifier = Modifier.animateItem()
                         ) {
@@ -1253,7 +1258,7 @@ fun GroupDetailContent(
                                             IconButton(onClick = { onEditGroupExpense(group.id, expense.id) }, modifier = Modifier.size(32.dp)) {
                                                 Icon(Icons.Rounded.Edit, contentDescription = stringResource(com.finance.splitup.R.string.group_edit_cd), tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp))
                                             }
-                                            IconButton(onClick = { viewModel.deleteGroupExpense(group.id, expense.id) }, modifier = Modifier.size(32.dp)) {
+                                            IconButton(onClick = { expensePendingDelete = expense }, modifier = Modifier.size(32.dp)) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.DeleteOutline,
                                                     contentDescription = stringResource(com.finance.splitup.R.string.group_delete_cd),
@@ -1451,12 +1456,25 @@ fun GroupDetailContent(
         )
     }
 
-    if (editingGroupExpense != null) {
-        EditGroupExpenseDialog(
-            group = group,
-            expense = editingGroupExpense!!,
-            viewModel = viewModel,
-            onDismiss = { editingGroupExpense = null }
+    if (expensePendingDelete != null) {
+        val pending = expensePendingDelete!!
+        AlertDialog(
+            onDismissRequest = { expensePendingDelete = null },
+            title = { Text(stringResource(com.finance.splitup.R.string.u2_group_expense_delete_title), fontWeight = FontWeight.Bold) },
+            text = { Text(stringResource(com.finance.splitup.R.string.u2_group_expense_delete_body, pending.title)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.deleteGroupExpense(group.id, pending.id)
+                    expensePendingDelete = null
+                }) {
+                    Text(stringResource(com.finance.splitup.R.string.u2_group_expense_delete_confirm), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { expensePendingDelete = null }) {
+                    Text(stringResource(com.finance.splitup.R.string.group_dialog_cancel))
+                }
+            }
         )
     }
 

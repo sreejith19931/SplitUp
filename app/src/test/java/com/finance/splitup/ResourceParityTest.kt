@@ -8,6 +8,10 @@ import java.io.File
  * Every user-visible string must exist in English and in German, and every
  * string the code asks for must exist in both files. A missing German key now
  * fails the build instead of shipping an English word on a German phone.
+ *
+ * All `strings*.xml` files in values/ and values-de/ are read, so feature
+ * fixes can add their strings in a separate file without editing one giant
+ * table.
  */
 class ResourceParityTest {
 
@@ -23,7 +27,14 @@ class ResourceParityTest {
         error("cannot find src/main/res from ${File("").absolutePath}")
     }
 
-    private fun xml(locale: String) = File(resDir, "$locale/strings.xml")
+    private fun dict(locale: String): List<File> {
+        val dir = File(resDir, locale)
+        val files = dir.listFiles { file ->
+            file.isFile && file.name.startsWith("strings") && file.name.endsWith(".xml")
+        }?.sortedBy { it.name }.orEmpty()
+        assertTrue("missing strings files in $locale", files.isNotEmpty())
+        return files
+    }
 
     /** name -> can be translated. The login client id cannot. */
     private fun keysOf(file: File): Map<String, Boolean> {
@@ -38,13 +49,24 @@ class ResourceParityTest {
             }
     }
 
-    private fun translatableKeys(file: File): Set<String> =
-        keysOf(file).filterValues { it }.keys
+    private fun allKeys(locale: String): Map<String, Boolean> {
+        val merged = linkedMapOf<String, Boolean>()
+        for (file in dict(locale)) {
+            for ((key, translatable) in keysOf(file)) {
+                // noKeyIsDefinedTwiceInOneLanguage catches duplicates.
+                if (key !in merged) merged[key] = translatable
+            }
+        }
+        return merged
+    }
+
+    private fun translatableKeys(locale: String): Set<String> =
+        allKeys(locale).filterValues { it }.keys
 
     @Test
     fun englishAndGermanHoldTheSameKeys() {
-        val english = translatableKeys(xml("values"))
-        val german = translatableKeys(xml("values-de"))
+        val english = translatableKeys("values")
+        val german = translatableKeys("values-de")
 
         val missingInGerman = (english - german).sorted()
         val missingInEnglish = (german - english).sorted()
@@ -60,8 +82,8 @@ class ResourceParityTest {
             .toList()
         assertTrue("no sources found", sources.isNotEmpty())
 
-        val english = keysOf(xml("values"))
-        val german = keysOf(xml("values-de"))
+        val english = allKeys("values")
+        val german = allKeys("values-de")
 
         // A key marked translatable="false" (the login client id) is written by
         // the build and belongs in the English file only.
@@ -81,13 +103,14 @@ class ResourceParityTest {
     @Test
     fun noKeyIsDefinedTwiceInOneLanguage() {
         for (locale in listOf("values", "values-de")) {
-            val text = xml(locale).readText()
-            val names = Regex("""<string\s+name="([^"]+)"""")
-                .findAll(text)
-                .map { it.groupValues[1] }
-                .toList()
+            val names = dict(locale).flatMap { file ->
+                Regex("""<string\s+name="([^"]+)"""")
+                    .findAll(file.readText())
+                    .map { it.groupValues[1] }
+                    .toList()
+            }
             val duplicates = names.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
-            assertTrue("duplicate keys in $locale/strings.xml: $duplicates", duplicates.isEmpty())
+            assertTrue("duplicate keys in $locale: $duplicates", duplicates.isEmpty())
         }
     }
 }

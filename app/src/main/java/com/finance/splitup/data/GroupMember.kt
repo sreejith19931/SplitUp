@@ -36,7 +36,15 @@ object GroupMembers {
      * an empty id, because a name alone cannot prove an account.
      */
     fun of(group: Group): List<GroupMember> {
-        val stored = group.memberAccounts
+        val removed = group.removedMemberKeys
+            .map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        fun isRemoved(account: GroupMember): Boolean {
+            if (removed.isEmpty()) return false
+            return account.uid.trim().lowercase() in removed ||
+                account.email.trim().lowercase() in removed ||
+                account.name.trim().lowercase() in removed
+        }
+        val stored = group.memberAccounts.filterNot(::isRemoved)
         if (stored.isNotEmpty()) {
             val known = stored.map { key(it.name) }.toMutableSet()
             val extra = group.members
@@ -84,6 +92,17 @@ object GroupMembers {
     /** One entry for an account, with its data. */
     fun entry(uid: String, name: String, email: String): GroupMember =
         GroupMember(uid = uid.trim(), name = name.trim(), email = email.trim().lowercase())
+
+    /** Adds/replaces the signed-in account row after accepting an invite (R19). */
+    fun withSelfAccount(group: Group, uid: String, name: String, email: String): Group {
+        val me = email.trim().lowercase()
+        val account = entry(uid, name, me)
+        val rest = of(group).filterNot { existing ->
+            (uid.isNotBlank() && existing.uid.trim() == uid.trim()) ||
+                (me.isNotBlank() && existing.email.trim().equals(me, ignoreCase = true))
+        }
+        return group.copy(memberAccounts = rest + account)
+    }
 
     private fun key(name: String): String = name.trim().lowercase()
 }

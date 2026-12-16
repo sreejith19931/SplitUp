@@ -46,7 +46,9 @@ import com.finance.splitup.viewmodel.FinanceViewModel
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.finance.splitup.data.UiMessage
 import com.finance.splitup.ui.theme.SplitUpType
 
@@ -363,7 +365,7 @@ fun ReceiptScannerScreen(
                                 ) {
                                     Icon(Icons.Rounded.PhotoLibrary, contentDescription = stringResource(R.string.scanner_gallery), tint = MaterialTheme.colorScheme.primary)
                                 }
-                                Text(stringResource(R.string.scanner_gallery), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.surface, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+                                Text(stringResource(R.string.scanner_gallery), style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                             }
 
                             // Center: Capture Camera Shutter Button
@@ -376,34 +378,27 @@ fun ReceiptScannerScreen(
                                             executor,
                                             object : ImageCapture.OnImageCapturedCallback() {
                                                 override fun onCaptureSuccess(image: ImageProxy) {
-                                                    val buffer = image.planes[0].buffer
-                                                    val bytes = ByteArray(buffer.remaining())
-                                                    buffer.get(bytes)
-                                                    val rawBitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                                                    val rotationDegrees = image.imageInfo.rotationDegrees
-                                                    val rotatedBitmap = if (rotationDegrees != 0) {
-                                                        val matrix = android.graphics.Matrix().apply {
-                                                            postRotate(rotationDegrees.toFloat())
+                                                    val bytes: ByteArray
+                                                    val rotationDegrees: Int
+                                                    try {
+                                                        val buffer = image.planes[0].buffer
+                                                        bytes = ByteArray(buffer.remaining())
+                                                        buffer.get(bytes)
+                                                        rotationDegrees = image.imageInfo.rotationDegrees
+                                                    } finally {
+                                                        image.close()
+                                                    }
+                                                    coroutineScope.launch {
+                                                        val finalBitmap = withContext(Dispatchers.Default) {
+                                                            decodeCapturedBitmap(bytes, rotationDegrees)
                                                         }
-                                                        Bitmap.createBitmap(rawBitmap, 0, 0, rawBitmap.width, rawBitmap.height, matrix, true)
-                                                    } else {
-                                                        rawBitmap
+                                                        isProcessing = false
+                                                        if (finalBitmap == null) {
+                                                            UiMessage.show(captureFailedText)
+                                                        } else {
+                                                            capturedBitmap = finalBitmap
+                                                        }
                                                     }
-                                                    image.close()
-
-                                                    // Downsample to max 2048x2048 for memory efficiency
-                                                    val maxDim = 2048
-                                                    val finalBitmap = if (rotatedBitmap.width > maxDim || rotatedBitmap.height > maxDim) {
-                                                        val scale = minOf(maxDim.toFloat() / rotatedBitmap.width, maxDim.toFloat() / rotatedBitmap.height)
-                                                        val targetW = (rotatedBitmap.width * scale).toInt().coerceAtLeast(1)
-                                                        val targetH = (rotatedBitmap.height * scale).toInt().coerceAtLeast(1)
-                                                        Bitmap.createScaledBitmap(rotatedBitmap, targetW, targetH, true)
-                                                    } else {
-                                                        rotatedBitmap
-                                                    }
-
-                                                    isProcessing = false
-                                                    capturedBitmap = finalBitmap
                                                 }
 
                                                 override fun onError(exception: ImageCaptureException) {
@@ -421,7 +416,7 @@ fun ReceiptScannerScreen(
                                 ) {
                                     Icon(Icons.Rounded.CameraAlt, contentDescription = stringResource(R.string.scanner_capture), modifier = Modifier.size(34.dp))
                                 }
-                                Text(stringResource(R.string.scanner_capture), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.surface, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+                                Text(stringResource(R.string.scanner_capture), style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                             }
 
                         }
@@ -807,32 +802,43 @@ fun ReceiptInteractiveCropView(
     }
 }
 
+internal fun decodeCapturedBitmap(bytes: ByteArray, rotationDegrees: Int): Bitmap? {
+    val rawBitmap = try {
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    } catch (_: Exception) {
+        null
+    } ?: return null
+    val rotatedBitmap = if (rotationDegrees != 0) {
+        try {
+            val matrix = android.graphics.Matrix().apply { postRotate(rotationDegrees.toFloat()) }
+            Bitmap.createBitmap(rawBitmap, 0, 0, rawBitmap.width, rawBitmap.height, matrix, true)
+        } catch (_: Exception) {
+            rawBitmap
+        }
+    } else rawBitmap
+    val maxDim = 2048
+    return if (rotatedBitmap.width > maxDim || rotatedBitmap.height > maxDim) {
+        val scale = minOf(maxDim.toFloat() / rotatedBitmap.width, maxDim.toFloat() / rotatedBitmap.height)
+        val targetW = (rotatedBitmap.width * scale).toInt().coerceAtLeast(1)
+        val targetH = (rotatedBitmap.height * scale).toInt().coerceAtLeast(1)
+        Bitmap.createScaledBitmap(rotatedBitmap, targetW, targetH, true)
+    } else rotatedBitmap
+}
+
 private fun decodeSampledBitmapFromUri(context: android.content.Context, uri: Uri, reqWidth: Int = 1024, reqHeight: Int = 1024): Bitmap? {
     try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)?.use { stream ->
-            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeStream(stream, null, options)
+            BitmapFactory.decodeStream(stream, null, bounds)
+        }
+        val sampleSize = calculateInSampleSizeFor(bounds.outWidth, bounds.outHeight, reqWidth, reqHeight)
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inJustDecodeBounds = false
         }
         context.contentResolver.openInputStream(uri)?.use { stream ->
-            val options = BitmapFactory.Options().apply {
-                inSampleSize = calculateInSampleSize(this, reqWidth, reqHeight)
-                inJustDecodeBounds = false
-            }
             return BitmapFactory.decodeStream(stream, null, options)
         }
     } catch (_: Exception) {}
     return null
-}
-
-private fun calculateInSampleSize(options: BitmapFactory.Options, reqWidth: Int, reqHeight: Int): Int {
-    val (height: Int, width: Int) = options.run { outHeight to outWidth }
-    var inSampleSize = 1
-    if (height > reqHeight || width > reqWidth) {
-        val halfHeight: Int = height / 2
-        val halfWidth: Int = width / 2
-        while (halfHeight / inSampleSize >= reqHeight && halfWidth / inSampleSize >= reqWidth) {
-            inSampleSize *= 2
-        }
-    }
-    return inSampleSize
 }

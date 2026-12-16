@@ -40,6 +40,15 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     private val currentUser: FirebaseUser?
         get() = try { auth?.currentUser } catch (_: Exception) { null }
 
+    companion object {
+        // R21: FinanceViewModel fires this when another device signed this phone out.
+        private val _remoteSignOutEvents = MutableStateFlow(0)
+        val remoteSignOutEvents: StateFlow<Int> = _remoteSignOutEvents.asStateFlow()
+        fun notifyRemoteSignOut() {
+            _remoteSignOutEvents.value = _remoteSignOutEvents.value + 1
+        }
+    }
+
     // Finding #16: a guest session survives the app being killed. Without this
     // flag a returning guest landed on the sign-in screen and lost the way back
     // to their local data.
@@ -93,6 +102,19 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         }
     )
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            remoteSignOutEvents.collect { event ->
+                if (event > 0) {
+                    try { stopEmailVerificationPolling() } catch (_: Exception) {}
+                    rememberGuestSession(false)
+                    try { com.onesignal.OneSignal.logout() } catch (_: Exception) {}
+                    _authState.value = AuthState.Unauthenticated
+                }
+            }
+        }
+    }
 
     var errorMessage by mutableStateOf<String?>(
         if (auth == null) "Firebase is not configured." else null
@@ -447,9 +469,10 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     return@launch
                 }
 
-                // 3. Clear local DB.
+                // 3. Clear local DB and all per-user files/prefs.
                 try {
                     val app = getApplication<Application>()
+                    com.finance.splitup.data.LocalDataWipe.wipe(app)
                     val database = com.finance.splitup.data.db.AppDatabase.getDatabase(app)
                     database.financeDao().clearAllLocalData()
                 } catch (e: Exception) {
@@ -549,6 +572,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 } catch (_: Exception) {}
                 try {
                     val app = getApplication<Application>()
+                    com.finance.splitup.data.LocalDataWipe.wipe(app)
                     val database = com.finance.splitup.data.db.AppDatabase.getDatabase(app)
                     database.financeDao().clearAllLocalData()
                 } catch (e: Exception) {

@@ -168,7 +168,10 @@ fun String.parseAmount(): Double {
     } else {
         cleaned
     }
-    return normalized.toDoubleOrNull() ?: 0.0
+    val value = normalized.toDoubleOrNull() ?: return 0.0
+    // Infinity / NaN / absurd overflow must never reach money math.
+    if (!value.isFinite()) return 0.0
+    return value
 }
 
 fun formatInputNumber(value: Double): String {

@@ -412,15 +412,18 @@ Commits: `bc9b7f7` (lock, #1 #2 #3 #4 #6), `ba77915` (groups, #10 #11 #12 #13),
 `d30c7b0` (release, CI and docs, #25 #26 #32 #38 #39 #40 #41 #42 #43 #44 #47 #48),
 `1081cb3` (last sync time, #23).
 
-Top 5 to fix first, in order:
+Top 5 to fix first, in order (all five were fixed in 1.6.3/1.6.4 — see the
+fixed notes above and current code):
 
-1. **#1** Default PIN 1234 — a stranger can open the app.
-2. **#10** Any member can delete the group for everyone.
-3. **#12/#13** Owner matched by display name or a blank creator — the wrong
-   account gets owner rights.
-4. **#17** Backup restore reports success while it fails silently.
-5. **#38** No Firestore rules tests — the failure mode that already took the
-   app down twice.
+1. **#1** Default PIN 1234 — fixed (no built-in PIN remains).
+2. **#10** Any member can delete the group for everyone — fixed (owner-only
+   delete; members leave instead).
+3. **#12/#13** Owner matched by display name or a blank creator — fixed
+   (`ownerEmail` + `GroupOwnership.isOwner`).
+4. **#17** Backup restore reports success while it fails silently — fixed.
+5. **#38** No Firestore rules tests — added; see `firestore-tests/README.md`.
+
+Current open items are tracked in `docs/ANALYSIS-2026-12-16.md`.
 
 What I did: read the app source, the rules, both CI workflows, the build file,
 the README, the roadmap, the Play answers and the QA report; searched for the

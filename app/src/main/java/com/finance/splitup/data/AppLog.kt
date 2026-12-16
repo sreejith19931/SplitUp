@@ -82,6 +82,24 @@ object AppLog {
         null
     }
 
+    /**
+     * Removes the stored crash report after it was shown or shared, so a later
+     * bug report carries current logs instead of the same old crash forever.
+     */
+    fun clearCrashFile(context: Context): Boolean = try {
+        clearCrashFileIn(context.filesDir)
+    } catch (_: Throwable) {
+        false
+    }
+
+    /** Testable core of [clearCrashFile]. */
+    fun clearCrashFileIn(dir: File): Boolean = try {
+        val file = File(dir, CRASH_FILE)
+        !file.exists() || file.delete()
+    } catch (_: Throwable) {
+        false
+    }
+
     private fun write(level: String, tag: String?, msg: String?, tr: Throwable?): Int {
         val line = buildString {
             synchronized(lines) { append(timeFormat.format(Date())) }

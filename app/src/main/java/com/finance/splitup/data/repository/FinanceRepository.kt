@@ -30,8 +30,10 @@ interface FinanceRepository {
     fun getAllBudgets(): Flow<Map<String, Double>>
     suspend fun getBudgetCount(): Int
     suspend fun upsertBudget(category: String, limit: Double)
-    /** Restore path: writes a budget without the dirty flag, so it never pushes. */
-    suspend fun upsertBudgetClean(category: String, limit: Double)
+    /** Restore/pull path: writes a budget without the dirty flag, so it never pushes. */
+    suspend fun upsertBudgetClean(category: String, limit: Double, updatedAt: Long = System.currentTimeMillis())
+    /** Local budget timestamp for LWW on pull; 0 when unknown. */
+    suspend fun getBudgetUpdatedAt(category: String): Long = 0L
 
     fun getUserProfile(): Flow<com.finance.splitup.data.db.UserProfileEntity?>
     suspend fun upsertUserProfile(profile: com.finance.splitup.data.db.UserProfileEntity)
@@ -164,8 +166,12 @@ class OfflineFirstFinanceRepository(private val dao: FinanceDao) : FinanceReposi
         dao.upsertBudget(BudgetEntity(category, limit, updatedAt = System.currentTimeMillis(), isDirty = true))
     }
 
-    override suspend fun upsertBudgetClean(category: String, limit: Double) {
-        dao.upsertBudget(BudgetEntity(category, limit, updatedAt = System.currentTimeMillis(), isDirty = false))
+    override suspend fun upsertBudgetClean(category: String, limit: Double, updatedAt: Long) {
+        dao.upsertBudget(BudgetEntity(category, limit, updatedAt = updatedAt, isDirty = false))
+    }
+
+    override suspend fun getBudgetUpdatedAt(category: String): Long {
+        return dao.getBudgetUpdatedAt(category) ?: 0L
     }
 
     override fun getUserProfile(): Flow<com.finance.splitup.data.db.UserProfileEntity?> {
@@ -193,7 +199,9 @@ class OfflineFirstFinanceRepository(private val dao: FinanceDao) : FinanceReposi
     }
 
     override fun getPendingApprovalRequestsForOwner(ownerEmail: String): Flow<List<com.finance.splitup.data.db.GroupApprovalRequestEntity>> {
-        return dao.getPendingApprovalRequestsForOwner()
+        val wanted = ownerEmail.trim().lowercase()
+        if (wanted.isEmpty()) return dao.getPendingApprovalRequestsForOwner()
+        return dao.getPendingApprovalRequestsForOwnerEmail(wanted)
     }
 
     override fun getPendingApprovalRequestsForGroup(groupId: String): Flow<List<com.finance.splitup.data.db.GroupApprovalRequestEntity>> {

@@ -175,8 +175,8 @@ fun DashboardScreen(
     ) {
         val list = mutableListOf<Pair<String, String>>()
         groups.forEach { g ->
-            val myBal = viewModel.getUserNetBalance(g)
-            val key = "group_bal_${g.id}_${com.finance.splitup.data.LocaleFormats.fixed2(myBal)}"
+            val myBal = viewModel.getUserNetBalance(g, viewModel.defaultCurrency)
+            val key = groupBalanceAlertKey(g.id, myBal)
             val sym = Currencies.getSymbol(viewModel.defaultCurrency)
             if (myBal < -0.01) {
                 val msg = String.format(
@@ -194,7 +194,7 @@ fun DashboardScreen(
         }
         recurringExpenses.forEach { r ->
             val isInc = r.isIncome || r.category == ExpenseCategories.INCOME
-            val key = "recurring_${r.id}"
+            val key = recurringAlertKey(r.id, r.nextDueDate)
             val template = if (isInc) msgUpcomingIncome else msgUpcomingBill
             // The stored date and the raw amount used to show as they are.
             val msg = String.format(
@@ -207,8 +207,7 @@ fun DashboardScreen(
         }
         budgets.forEach { (cat, limit) ->
             val spent = viewModel.getSpendingForCategory(cat)
-            val spentRounded = com.finance.splitup.data.LocaleFormats.fixed0(spent)
-            val key = "budget_${cat}_${limit.toInt()}_${spentRounded}"
+            val key = budgetAlertKey(cat, limit, spent)
             val sym = Currencies.getSymbol(viewModel.defaultCurrency)
             if (limit > 0 && spent >= limit) {
                 val msg = String.format(
@@ -217,7 +216,7 @@ fun DashboardScreen(
                     com.finance.splitup.data.LocaleFormats.fixed2(spent)
                 )
                 if (!dismissedNotifications.contains(key)) list.add(key to msg)
-            } else if (spent >= limit * 0.8) {
+            } else if (limit > 0 && spent >= limit * 0.8) {
                 val percent = ((spent / limit) * 100).toInt()
                 val msg = String.format(
                     java.util.Locale.getDefault(), msgBudgetAlert, cat, percent, sym,
@@ -785,9 +784,12 @@ fun DashboardScreen(
                 // Budgets are monthly: compare this month's spend, not all-time.
                 val exceededBudgetsCount = remember(expenses, budgets, viewModel.defaultCurrency) {
                     budgets.count { (cat, limit) ->
-                        val spent = expenses.filter {
-                            it.category == cat && com.finance.splitup.data.DateUtils.matchesDateRange(it.date, it.updatedAt, "This Month")
-                        }.sumOf { Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency) }
+                        val spent = sumConvertedExpenses(
+                            expenses.filter {
+                                it.category == cat && com.finance.splitup.data.DateUtils.matchesDateRange(it.date, it.updatedAt, "This Month")
+                            },
+                            viewModel.defaultCurrency
+                        )
                         limit > 0.0 && spent >= limit
                     }
                 }

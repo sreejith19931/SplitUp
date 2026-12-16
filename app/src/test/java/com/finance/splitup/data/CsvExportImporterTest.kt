@@ -55,6 +55,15 @@ class CsvExportImporterTest {
     }
 
     @Test
+    fun `group name with reserved path characters becomes a safe file name`() {
+        val safe = CsvExportImporter.sanitizeFileNamePart("Trip / 2026: A\\B*?")
+        assertTrue(safe, safe.isNotBlank())
+        assertTrue(safe, !safe.contains('/') && !safe.contains('\\') && !safe.contains(':'))
+        assertTrue(safe, !safe.contains('*') && !safe.contains('?'))
+        assertEquals("Group", CsvExportImporter.sanitizeFileNamePart(""))
+    }
+
+    @Test
     fun `group export csv round-trips instead of importing zero rows`() {
         val csv = """
             ID,Group,Title,Amount,PaidBy,Date,SplitAmong,Currency,Category

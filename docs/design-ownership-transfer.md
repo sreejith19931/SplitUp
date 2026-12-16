@@ -1,6 +1,6 @@
 # Design note: ownership transfer
 
-Status: proposal only. No code and no rule is changed.
+Status: implemented. Ownership transfer by account id, the owner-leave picker and the account-deletion preparation path exist in the app (`OwnershipTransfer`, `FinanceViewModel`). This note is kept as design background.
 
 ## The problem
 

@@ -1,6 +1,6 @@
 # Design note: group document read rule
 
-Status: proposal only. `firestore.rules` is not changed.
+Status: implemented. `firestore.rules` now restricts group reads to members and serves invite previews through `groups/{groupId}/invite/{token}` with owner-applied join requests. This note is kept as design background.
 
 ## The problem
 

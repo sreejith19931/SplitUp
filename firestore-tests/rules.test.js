@@ -100,6 +100,12 @@ beforeEach(async () => {
       requestedByEmail: "friend@x.com",
     });
     await setDoc(doc(db, "users/uid-owner"), { email: "owner@x.com" });
+    await setDoc(doc(db, "users/uid-friend"), { email: "friend@x.com" });
+    await setDoc(doc(db, "user_lookup/owner@x.com"), {
+      uid: "uid-owner",
+      email: "owner@x.com",
+      name: "Sreejith",
+    });
   });
 });
 
@@ -169,6 +175,61 @@ it("a non-owner member may add their own uid", async () => {
 
 it("the owner may change any owner field", async () => {
   await assertSucceeds(updateDoc(doc(asOwner(), "groups/g1"), { requireApproval: false }));
+});
+
+// ---------- R53: non-owners cannot change shared internals ----------
+
+it("a non-owner member cannot change shared expenses on the group doc", async () => {
+  await assertFails(
+    updateDoc(doc(asFriend(), "groups/g1"), { expenses: [{ id: "e1", amount: 1 }] })
+  );
+});
+
+it("a non-owner member cannot rename or reorder the member list", async () => {
+  await assertFails(updateDoc(doc(asFriend(), "groups/g1"), { members: ["Pooja", "Sreejith"] }));
+  await assertFails(updateDoc(doc(asFriend(), "groups/g1"), { name: "Hijacked" }));
+});
+
+it("a non-owner member cannot change accounts, invites or tombstones", async () => {
+  await assertFails(
+    updateDoc(doc(asFriend(), "groups/g1"), { memberAccounts: [] })
+  );
+  await assertFails(
+    updateDoc(doc(asFriend(), "groups/g1"), { pendingMembers: [] })
+  );
+  await assertFails(
+    updateDoc(doc(asFriend(), "groups/g1"), { removedMemberKeys: ["owner@x.com"] })
+  );
+  await assertFails(
+    updateDoc(doc(asFriend(), "groups/g1"), { deletedExpenseIds: ["e1"] })
+  );
+});
+
+it("a non-owner member cannot remove another member's email", async () => {
+  await assertFails(
+    updateDoc(doc(asFriend(), "groups/g1"), { memberEmails: ["friend@x.com"] })
+  );
+});
+
+it("only the owner can delete a shared group", async () => {
+  await assertFails(deleteDoc(doc(asFriend(), "groups/g1")));
+  await assertSucceeds(deleteDoc(doc(asOwner(), "groups/g1")));
+});
+
+// ---------- R54: profiles and lookup are not enumerable ----------
+
+it("a user cannot read another user's profile", async () => {
+  await assertFails(getDoc(doc(asFriend(), "users/uid-owner")));
+  await assertSucceeds(getDoc(doc(asFriend(), "users/uid-friend")));
+});
+
+it("a signed-in user cannot list every user lookup document", async () => {
+  const { getDocs, collection } = require("firebase/firestore");
+  await assertFails(getDocs(collection(asStranger(), "user_lookup")));
+});
+
+it("a signed-in user can read one lookup document by exact email", async () => {
+  await assertSucceeds(getDoc(doc(asStranger(), "user_lookup/owner@x.com")));
 });
 
 // ---------- Group expenses: the owner alone edits and deletes ----------

@@ -217,7 +217,7 @@ object NotificationHelper {
                 builder.addAction(
                     NotificationCompat.Action(
                         android.R.drawable.ic_input_add,
-                        "Approve",
+                        context.getString(R.string.notification_action_approve),
                         approvePendingIntent
                     )
                 )
@@ -237,7 +237,7 @@ object NotificationHelper {
                 builder.addAction(
                     NotificationCompat.Action(
                         android.R.drawable.ic_delete,
-                        "Decline",
+                        context.getString(R.string.notification_action_decline),
                         declinePendingIntent
                     )
                 )

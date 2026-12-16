@@ -2,6 +2,7 @@ package com.finance.splitup.domain
 
 import com.finance.splitup.data.Currencies
 import com.finance.splitup.data.DateUtils
+import com.finance.splitup.data.FxRate
 import com.finance.splitup.data.Expense
 import com.finance.splitup.data.ExpenseCategories
 import com.finance.splitup.data.Group
@@ -37,19 +38,29 @@ class DashboardAggregator(
         val filteredInc = incomes.filter { DateUtils.matchesDateRange(it.date, it.updatedAt, range) }
         val filteredInv = investments.filter { DateUtils.matchesDateRange(it.date, it.updatedAt, range) }
 
-        val spent = filteredExp
-            .filter { it.category != ExpenseCategories.INCOME }
-            .sumOf { Currencies.convert(it.amount, it.currency, targetCurrency) }
+        val spent = MoneyMath.sumRounded(
+            filteredExp
+                .filter { it.category != ExpenseCategories.INCOME }
+                .map { FxRate.convertExpense(it, targetCurrency) }
+        )
 
-        val expenseIncomes = filteredExp
-            .filter { it.category == ExpenseCategories.INCOME }
-            .sumOf { Currencies.convert(it.amount, it.currency, targetCurrency) }
+        val expenseIncomes = MoneyMath.sumRounded(
+            filteredExp
+                .filter { it.category == ExpenseCategories.INCOME }
+                .map { FxRate.convertExpense(it, targetCurrency) }
+        )
 
-        val registeredIncomes = filteredInc
-            .sumOf { Currencies.convert(it.amount, it.currency, targetCurrency) }
+        val registeredIncomes = MoneyMath.sumRounded(
+            filteredInc.map { Currencies.convert(it.amount, it.currency, targetCurrency) }
+        )
 
-        val registeredInvestments = filteredInv
-            .sumOf { Currencies.convert(it.amount, it.currency, targetCurrency) }
+        // A SELL reduces the invested total; BUY and DIVIDEND_RETURN add to it.
+        val registeredInvestments = MoneyMath.sumRounded(
+            filteredInv.map { inv ->
+                val converted = Currencies.convert(inv.amount, inv.currency, targetCurrency)
+                if (inv.transactionType.equals("SELL", ignoreCase = true)) -converted else converted
+            }
+        )
 
         val income = registeredIncomes + expenseIncomes
         val cashFlow = income - spent
@@ -67,7 +78,7 @@ class DashboardAggregator(
 
         val nonIncomeExp = filteredExp.filter { it.category != ExpenseCategories.INCOME }
         val categoryTotals = nonIncomeExp.groupBy { it.category }.mapValues { entry ->
-            entry.value.sumOf { Currencies.convert(it.amount, it.currency, targetCurrency) }
+            MoneyMath.sumRounded(entry.value.map { FxRate.convertExpense(it, targetCurrency) })
         }
         val categoryBreakdown = categoryTotals.map { (cat, amt) ->
             CategorySpend(
@@ -80,11 +91,13 @@ class DashboardAggregator(
         val subsCount = recurring.count { !it.isIncome && it.category != ExpenseCategories.INCOME }
 
         val exceededCount = budgets.count { (cat, limit) ->
-            val catSpent = allExpenses
-                .filter {
-                    it.category == cat && DateUtils.matchesDateRange(it.date, it.updatedAt, range)
-                }
-                .sumOf { Currencies.convert(it.amount, it.currency, targetCurrency) }
+            val catSpent = MoneyMath.sumRounded(
+                allExpenses
+                    .filter {
+                        it.category == cat && DateUtils.matchesDateRange(it.date, it.updatedAt, range)
+                    }
+                    .map { FxRate.convertExpense(it, targetCurrency) }
+            )
             limit > 0.0 && catSpent >= limit
         }
 

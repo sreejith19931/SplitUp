@@ -74,4 +74,52 @@ object MoneyMath {
             }
         }
     }
+
+    /** Adds money values with BigDecimal and rounds once at the end. */
+    fun sumRounded(values: Iterable<Double>): Double =
+        values.fold(java.math.BigDecimal.ZERO) { acc, value ->
+            acc + java.math.BigDecimal(value.toString())
+        }.setScale(2, java.math.RoundingMode.HALF_UP).toDouble()
+
+    /**
+     * Splits [totalMinor] by raw share values (proportional), putting the
+     * rounding remainder on the last share so the parts always sum exactly to
+     * the total. Uses BigDecimal for the ratio, never floating-point.
+     */
+    fun splitBySharesInMinorUnits(totalMinor: Long, weights: List<Double>): List<Long> {
+        require(weights.isNotEmpty()) { "weights must not be empty" }
+        val absWeights = weights.map { java.math.BigDecimal(it.toString()).abs() }
+        val totalWeight = absWeights.fold(java.math.BigDecimal.ZERO) { acc, w -> acc + w }
+        val totalBd = java.math.BigDecimal.valueOf(totalMinor)
+        var accumulated = 0L
+        return weights.indices.map { index ->
+            val share = if (index == weights.lastIndex) {
+                totalMinor - accumulated
+            } else if (totalWeight.signum() > 0) {
+                totalBd.multiply(absWeights[index])
+                    .divide(totalWeight, 0, java.math.RoundingMode.HALF_UP)
+                    .toLong()
+            } else {
+                totalMinor / weights.size
+            }
+            accumulated += share
+            share
+        }
+    }
+
+    /**
+     * Converts every balance to minor units, removes any cent residual from the
+     * largest balance so the balances sum to exactly zero, and converts back.
+     * Any residual size is corrected (not only a few cents).
+     */
+    fun adjustResidualToZero(balances: Map<String, Double>): Map<String, Double> {
+        if (balances.isEmpty()) return emptyMap()
+        val minor = balances.mapValues { toMinorUnits(it.value) }.toMutableMap()
+        val residual = minor.values.sum()
+        if (residual != 0L) {
+            val key = minor.maxByOrNull { kotlin.math.abs(it.value) }?.key
+            if (key != null) minor[key] = minor.getValue(key) - residual
+        }
+        return minor.mapValues { fromMinorUnits(it.value) }
+    }
 }

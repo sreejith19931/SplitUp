@@ -11,13 +11,15 @@ package com.finance.splitup.data
 object FxRate {
 
     /** "USD ($)" -> "USD"; Currencies.EUR -> "EUR". */
-    fun code(currency: String): String = currency.trim().substringBefore(' ').uppercase()
+    fun code(currency: String): String = Currencies.codeOf(currency)
 
     /** Units of [currency] per one euro, from the live rates. */
     fun liveUnitsPerEur(currency: String): Double {
         if (code(currency) == code(Currencies.EUR)) return 1.0
         val eurPerUnit = Currencies.convertToEUR(1.0, currency)
-        return if (eurPerUnit <= 0.0) 1.0 else 1.0 / eurPerUnit
+        return if (eurPerUnit <= 0.0) 1.0 else java.math.BigDecimal.ONE
+            .divide(java.math.BigDecimal(eurPerUnit.toString()), 10, java.math.RoundingMode.HALF_UP)
+            .toDouble()
     }
 
     /**
@@ -37,7 +39,9 @@ object FxRate {
             return Currencies.convert(amount, fromCurrency, toCurrency)
         }
         if (code(fromCurrency) == code(toCurrency)) return amount
-        val eur = amount / frozenUnitsPerEur
+        val eur = java.math.BigDecimal(amount.toString())
+            .divide(java.math.BigDecimal(frozenUnitsPerEur.toString()), 10, java.math.RoundingMode.HALF_UP)
+            .toDouble()
         if (code(toCurrency) == code(Currencies.EUR)) return eur
         return Currencies.convert(eur, Currencies.EUR, toCurrency)
     }

@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
+   Backup and device-transfer rules for Android 12+.
+   Cloud backup excludes the database (the encrypted prefs key stays in the
+   device Keystore), raw crash logs and receipt photos.
+   Device-to-device transfer keeps the Room database so a new phone does not
+   silently lose all expenses; the encrypted prefs are still excluded because
+   their key does not transfer.
 -->
 <data-extraction-rules>
     <cloud-backup>
@@ -10,12 +13,12 @@
         <exclude domain="database" path="splitup_database" />
         <exclude domain="database" path="splitup_database-wal" />
         <exclude domain="database" path="splitup_database-shm" />
+        <exclude domain="file" path="last_crash.txt" />
+        <exclude domain="file" path="receipts" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="splitup_prefs.xml" />
         <exclude domain="sharedpref" path="splitup_sync_prefs.xml" />
-        <exclude domain="database" path="splitup_database" />
-        <exclude domain="database" path="splitup_database-wal" />
-        <exclude domain="database" path="splitup_database-shm" />
+        <exclude domain="file" path="last_crash.txt" />
     </device-transfer>
 </data-extraction-rules>

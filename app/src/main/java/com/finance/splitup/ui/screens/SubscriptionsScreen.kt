@@ -39,15 +39,10 @@ fun SubscriptionsScreen(
     val subscriptions by viewModel.recurringExpenses.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
     var editingSubscription by remember { mutableStateOf<RecurringExpenseEntity?>(null) }
+    var pendingDeleteSubscription by remember { mutableStateOf<RecurringExpenseEntity?>(null) }
 
-    val totalMonthlyCommitment = remember(subscriptions) {
-        subscriptions.filter { !it.isIncome && it.category != ExpenseCategories.INCOME }.sumOf { item ->
-            when (item.frequency.lowercase(Locale.ROOT)) {
-                "yearly", "annually" -> item.amount / 12.0
-                "weekly" -> item.amount * 4.33
-                else -> item.amount
-            }
-        }
+    val totalMonthlyCommitment = remember(subscriptions, viewModel.defaultCurrency) {
+        monthlyCommitment(subscriptions, viewModel.defaultCurrency)
     }
 
     Scaffold(
@@ -182,7 +177,6 @@ fun SubscriptionsScreen(
             } else {
                 items(expenseSubscriptions, key = { it.id }) { item ->
                     val loggedToast = stringResource(R.string.subscriptions_logged_toast, item.title)
-                    val removedToast = stringResource(R.string.subscriptions_removed_toast)
                     SubscriptionCard(
                         modifier = Modifier.animateItem(),
                         item = item,
@@ -192,10 +186,7 @@ fun SubscriptionsScreen(
                             viewModel.markSubscriptionPaid(item)
                             UiMessage.show(loggedToast)
                         },
-                        onDelete = {
-                            viewModel.deleteRecurringExpense(item.id)
-                            UiMessage.show(removedToast)
-                        }
+                        onDelete = { pendingDeleteSubscription = item }
                     )
                 }
             }
@@ -205,10 +196,37 @@ fun SubscriptionsScreen(
     val updatedToastFormat = stringResource(R.string.subscriptions_updated_toast)
     val addedToastFormat = stringResource(R.string.subscriptions_added_toast)
 
+    // R42: deleting a subscription asks first, like the other delete actions.
+    val toDelete = pendingDeleteSubscription
+    if (toDelete != null) {
+        val removedToast = stringResource(R.string.subscriptions_removed_toast)
+        AlertDialog(
+            onDismissRequest = { pendingDeleteSubscription = null },
+            title = { Text(stringResource(R.string.u1_delete_item_title)) },
+            text = { Text(stringResource(R.string.u1_delete_item_body, toDelete.title)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.deleteRecurringExpense(toDelete.id)
+                    pendingDeleteSubscription = null
+                    UiMessage.show(removedToast)
+                }) {
+                    Text(stringResource(R.string.u1_delete_confirm), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteSubscription = null }) {
+                    Text(stringResource(R.string.u1_delete_cancel))
+                }
+            }
+        )
+    }
+
     if (showAddDialog || editingSubscription != null) {
+        val editCurrency = editingSubscription?.currency?.ifBlank { viewModel.defaultCurrency }
+            ?: viewModel.defaultCurrency
         AddSubscriptionDialog(
             existingItem = editingSubscription,
-            defaultCurrency = viewModel.defaultCurrency,
+            defaultCurrency = editCurrency,
             onDismiss = { showAddDialog = false; editingSubscription = null },
             onConfirm = { title, amount, category, frequency, nextDueDate, autoAdd ->
                 if (editingSubscription != null) {
@@ -219,7 +237,7 @@ fun SubscriptionsScreen(
                         category = category,
                         frequency = frequency,
                         nextDueDate = nextDueDate,
-                        currency = viewModel.defaultCurrency,
+                        currency = editingSubscription!!.currency.ifBlank { viewModel.defaultCurrency },
                         isIncome = false,
                         autoAdd = autoAdd
                     )
@@ -370,30 +388,45 @@ fun AddSubscriptionDialog(
     val todayMillis = remember {
         java.time.LocalDate.now().atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
     }
-    var nextDueDateMillis by remember { mutableStateOf<Long?>(todayMillis) }
+    val existingDueMillis = remember(existingItem) {
+        existingItem?.nextDueDate?.takeIf { it.isNotBlank() }?.let { stored ->
+            runCatching {
+                com.finance.splitup.data.DateUtils.parseExpenseDateOrNull(stored)
+                    ?.atStartOfDay(java.time.ZoneOffset.UTC)?.toInstant()?.toEpochMilli()
+            }.getOrNull()
+        }
+    }
+    var nextDueDateMillis by remember(existingItem) { mutableStateOf<Long?>(existingDueMillis ?: todayMillis) }
+    var dueDateTouched by remember(existingItem) { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
 
-    // The value written to the database keeps one fixed form.
-    val formattedDueDate = remember(nextDueDateMillis) {
-        nextDueDateMillis?.let { millis ->
+    // The value written to the database keeps one fixed form. On edit the
+    // stored date is kept verbatim until the user picks a new day.
+    val formattedDueDate = when {
+        dueDateTouched && nextDueDateMillis != null -> {
             // Material3 DatePicker returns UTC-midnight millis — convert in UTC
             // like the canonical picker in CommonComponents, or the date shifts
             // back a day for users west of UTC.
-            java.time.Instant.ofEpochMilli(millis)
+            java.time.Instant.ofEpochMilli(nextDueDateMillis!!)
                 .atZone(java.time.ZoneId.of("UTC"))
                 .format(java.time.format.DateTimeFormatter.ofPattern("MMM dd, yyyy", Locale.US))
-        } ?: existingItem?.nextDueDate ?: ""
+        }
+        !existingItem?.nextDueDate.isNullOrBlank() -> existingItem!!.nextDueDate
+        nextDueDateMillis != null -> java.time.Instant.ofEpochMilli(nextDueDateMillis!!)
+            .atZone(java.time.ZoneId.of("UTC"))
+            .format(java.time.format.DateTimeFormatter.ofPattern("MMM dd, yyyy", Locale.US))
+        else -> ""
     }
 
     // The field shows the same date in the device form.
     val shownDueDate = when {
+        !dueDateTouched && !existingItem?.nextDueDate.isNullOrBlank() ->
+            com.finance.splitup.data.DateUtils.formatDisplayDate(existingItem!!.nextDueDate)
         nextDueDateMillis != null -> com.finance.splitup.data.LocaleFormats.mediumDate(
             java.time.Instant.ofEpochMilli(nextDueDateMillis!!)
                 .atZone(java.time.ZoneId.of("UTC"))
                 .toLocalDate()
         )
-        !existingItem?.nextDueDate.isNullOrBlank() ->
-            com.finance.splitup.data.DateUtils.formatDisplayDate(existingItem?.nextDueDate.orEmpty())
         else -> stringResource(R.string.subscriptions_select_due_date)
     }
 
@@ -407,6 +440,7 @@ fun AddSubscriptionDialog(
                 TextButton(
                     onClick = {
                         nextDueDateMillis = datePickerState.selectedDateMillis ?: nextDueDateMillis
+                        dueDateTouched = true
                         showDatePicker = false
                     }
                 ) {
@@ -456,7 +490,7 @@ fun AddSubscriptionDialog(
                     onExpandedChange = { expandedCategoryDropdown = it }
                 ) {
                     OutlinedTextField(
-                        value = category,
+                        value = ExpenseCategories.getDisplayName(category),
                         onValueChange = {},
                         readOnly = true,
                         label = { Text(stringResource(R.string.subscriptions_category_label)) },
@@ -472,7 +506,7 @@ fun AddSubscriptionDialog(
                     ) {
                         ExpenseCategories.expenseCategories.forEach { cat ->
                             DropdownMenuItem(
-                                text = { Text(cat) },
+                                text = { Text(ExpenseCategories.getDisplayName(cat)) },
                                 onClick = {
                                     category = cat
                                     expandedCategoryDropdown = false

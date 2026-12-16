@@ -76,7 +76,7 @@ fun OnboardingSetupScreen(
     val pinLength = stringResource(R.string.onboarding_pin_length)
     val pinSaved = stringResource(R.string.onboarding_pin_saved)
 
-    fun completeOnboarding() {
+    fun completeOnboarding(saveProfile: Boolean = true) {
         // Destructive-write guard: if the cloud says this account ALREADY
         // onboarded (reinstall, device switch, or a mistimed check), the setup
         // form holds defaults — writing them would clobber the user's real
@@ -101,21 +101,23 @@ fun OnboardingSetupScreen(
                 return@launch
             }
 
-            viewModel.updateDefaultCurrency(selectedCurrency)
-            viewModel.updateBudget(ExpenseCategories.FOOD, foodBudget.toDoubleOrNull() ?: 400.0)
-            viewModel.updateBudget(ExpenseCategories.TRANSPORT, transportBudget.toDoubleOrNull() ?: 200.0)
-            viewModel.updateBudget(ExpenseCategories.SHOPPING, shoppingBudget.toDoubleOrNull() ?: 300.0)
-            viewModel.updateBudget(ExpenseCategories.BILLS, billsBudget.toDoubleOrNull() ?: 250.0)
-            viewModel.updateBudget(ExpenseCategories.ENTERTAINMENT, entertainmentBudget.toDoubleOrNull() ?: 150.0)
-            viewModel.updateUserProfile(upiVpa, paypalHandle, "", "")
-            viewModel.toggleBiometricLock(enableBiometrics)
+            if (saveProfile) {
+                viewModel.updateDefaultCurrency(selectedCurrency)
+                viewModel.updateBudget(ExpenseCategories.FOOD, parseBudgetLimit(foodBudget) ?: 400.0)
+                viewModel.updateBudget(ExpenseCategories.TRANSPORT, parseBudgetLimit(transportBudget) ?: 200.0)
+                viewModel.updateBudget(ExpenseCategories.SHOPPING, parseBudgetLimit(shoppingBudget) ?: 300.0)
+                viewModel.updateBudget(ExpenseCategories.BILLS, parseBudgetLimit(billsBudget) ?: 250.0)
+                viewModel.updateBudget(ExpenseCategories.ENTERTAINMENT, parseBudgetLimit(entertainmentBudget) ?: 150.0)
+                viewModel.updateUserProfile(upiVpa, paypalHandle, "", "")
+                viewModel.toggleBiometricLock(enableBiometrics)
+            }
             viewModel.setOnboardingCompleted(true)
 
             prefs.edit()
                 .putBoolean("has_completed_onboarding_$currentUserId", true)
                 .putBoolean("has_completed_onboarding", true)
                 .apply()
-            UiMessage.show(setupDoneText)
+            if (saveProfile) UiMessage.show(setupDoneText)
             onSetupComplete()
         }
     }
@@ -152,7 +154,7 @@ fun OnboardingSetupScreen(
                 }
                 TextButton(onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    completeOnboarding()
+                    completeOnboarding(saveProfile = false)
                 }) {
                     Text(
                         text = stringResource(R.string.onboarding_skip),

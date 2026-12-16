@@ -84,14 +84,11 @@ fun ReceiptExtractionScreen(
     val parsedTip = tipAmount.parseAmount()
     val parsedNetto = nettoAmount.parseAmount()
     val itemsSum = lineItems.sumOf { (itemPriceStrings[it.id] ?: formatInputNumber(it.price)).parseAmount() }
-    // The printed NETTO/SUBTOTAL is authoritative when OCR found it — item
-    // rows are noisy (skipped, mis-parsed or truncated). Building expected
-    // total from itemsSum while a stated subtotal exists is what made the
-    // discrepancy screen double-count tax/total rows.
-    val itemsBase = if (parsedNetto > 0.0) parsedNetto else itemsSum
-    val expectedTotal = itemsBase + parsedTax + parsedTip
-    val diff = kotlin.math.abs(parsedTotal - expectedTotal)
-    val isTotalMatched = diff <= 0.01
+    // One shared calculation controls the card, the bottom error and Proceed.
+    val totalStatus = receiptTotalStatus(parsedTotal, parsedNetto, parsedTax, parsedTip, itemsSum)
+    val expectedTotal = totalStatus.expectedTotal
+    val diff = totalStatus.diff
+    val isTotalMatched = totalStatus.isMatched
 
     Scaffold(
         topBar = {
@@ -218,20 +215,7 @@ fun ReceiptExtractionScreen(
                         )
                     }
 
-                    // Total Matching & Recalculate helper (subtotal-first, same
-                    // rule as the top-level match check above)
-                    val parsedTotal = totalAmount.parseAmount()
-                    val parsedTax = taxAmount.parseAmount()
-                    val parsedTip = tipAmount.parseAmount()
-                    val itemsSum = lineItems.sumOf { (itemPriceStrings[it.id] ?: formatInputNumber(it.price)).parseAmount() }
-                    // QA defect #24: the item prices are the source of truth. Using the
-                    // net amount here made "Match Total" write the net value into the
-                    // total and then report a match against it while the items summed
-                    // to a different number.
-                    val expectedTotal = if (itemsSum > 0.0) itemsSum + parsedTax + parsedTip else parsedNetto + parsedTax + parsedTip
-                    val diff = kotlin.math.abs(parsedTotal - expectedTotal)
-                    val isTotalMatched = parsedTotal > 0.0 && expectedTotal > 0.0 && diff <= 0.01
-
+                    // Total Matching: uses the same shared status as the top check.
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = if (isTotalMatched) MaterialTheme.colorScheme.surface.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surfaceVariant,

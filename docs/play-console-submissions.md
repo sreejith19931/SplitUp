@@ -1,7 +1,7 @@
 # Play Console — Closed Testing Submission Answers
 
 Everything below is copy-paste material for Play Console → Policy → App content.
-Project: com.finance.splitup · package verified against `app/build.gradle.kts` (targetSdk 37, versionCode 27, versionName 1.7.1 — update these numbers before each submission).
+Project: com.finance.splitup · package verified against `app/build.gradle.kts` (targetSdk 37, versionCode 28, versionName 1.7.2 — update these numbers before each submission).
 
 ---
 
@@ -17,11 +17,14 @@ Project: com.finance.splitup · package verified against `app/build.gradle.kts` 
 | Email address | Yes | No | Yes | App functionality (account ID, invite delivery, push identity) | Firebase Auth account |
 | User IDs | Yes | No | Yes | App functionality (sync, cloud backup, analytics of own data) | Firebase uid, OneSignal userId |
 | App interactions / Other actions | Yes | No | Yes | App functionality (activity feed, approvals, notifications) | Group activity log entries, approval requests |
-| Crash logs | Yes | No | Yes | Analytics (Play Vitals) | If Firebase Crashlytics enabled |
+| Photos or videos (receipt photos) | Yes (when cloud sync is on) | No | Yes (Firebase Storage) | App functionality (receipt backup/restore) | Stored locally; uploaded only when the user turns on sync |
+| Device or other IDs / push token | Yes (when push is enabled) | Yes (OneSignal) | Yes | App functionality (push notifications) | OneSignal user id and push token, notification title/body (can include group and member names) |
+| Crash logs | No | No | No | — | The app writes a local log for the user-initiated bug report; no Crashlytics or automatic crash upload |
 
 **Data types NOT collected — do NOT declare:**
 - Contacts: `READ_CONTACTS` is used **on-device only** to find registered SplitUp users; contact data is never uploaded. In Data Safety, if the form asks "Contacts collected?", answer **No** (not collected), and in the permission section mark READ_CONTACTS usage as "processed on-device, not collected, not shared".
-- Photos/media: receipt images stay on device (and optional user-chosen cloud backup of their own expenses); camera used on-device only.
+- Photos/media are collected only when cloud sync is on: receipt photos are uploaded to Firebase Storage so they can be restored on another device. Text recognition itself runs on-device with ML Kit.
+- Website analytics: splitupfin.vercel.app loads Vercel Analytics; this is website telemetry, not app data.
 - Financial info: NO bank/UPI/payment data is transmitted — amounts parsed from notifications are processed in memory on-device. Do not declare "Financial info".
 - Precise location, phone number, SMS/call log: not used at all.
 
@@ -48,7 +51,7 @@ Play Console → Policy → App content → "Sensitive app access" / "Notificati
 > a prominent disclosure dialog is shown in-app before the system permission
 > screen (class `ProminentDisclosureDialog`, DisclosureType.NotificationAccess).
 
-**Prominent disclosure (already implemented in-app before the system prompt):**
+**Prominent disclosure (must be shown in-app before the system prompt):**
 
 > "SplitUp can optionally read incoming bank and payment notifications to
 > automatically suggest and record expenses for you. This feature is 100%
@@ -76,11 +79,11 @@ feature toggle.
 
 - [x] targetSdk 37, R8 release build device-tested (no crashes)
 - [x] Account deletion in-app + documented web path (deletion order fixed: cloud wipe before auth delete)
-- [x] Prominent disclosures: camera, contacts, notification access (in-app, before system prompt)
-- [x] Privacy policy URL live: https://splitupfin.vercel.app/privacy (covers CAMERA, READ_CONTACTS, notification listener as on-device-only)
-- [x] Backup rules exclude PIN prefs / expense DB
+- [ ] Prominent disclosures: camera (on-device OCR), contacts (before the system prompt; `DisclosureType.ContactsAccess`, wired to the contacts permission flow), notification access (before the system prompt)
+- [x] Privacy policy URL live: https://splitupfin.vercel.app/privacy (covers CAMERA, receipt upload to Firebase Storage when sync is on, READ_CONTACTS, notification listener, OneSignal, Vercel Analytics)
+- [x] Backup rules exclude PIN prefs, database, raw crash log and receipt photos from cloud backup; device transfer keeps the database
 - [ ] Data Safety form: fill per §1 in Console
 - [ ] Notification access declaration: paste §2 in Console
 - [ ] Reviewer test account credentials into "App access"
 - [ ] Closed testing release notes (list of what testers should try)
-- [ ] versionCode bump + versionName for the next upload (the 1.7.1 build is versionCode 27)
+- [ ] versionCode bump + versionName for the next upload (the 1.7.2 build is versionCode 28)

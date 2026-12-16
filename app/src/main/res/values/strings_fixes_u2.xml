@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="u2_disclosure_notification_title">Optional Payment Notification Access</string>
+    <string name="u2_disclosure_notification_desc">SplitUp can optionally read incoming bank and payment notifications to automatically suggest and record expenses for you. This feature is 100% optional, safe, runs locally on your device, and you can disable or revoke permission at any time in settings without affecting core app functionality.</string>
+    <string name="u2_disclosure_contacts_title">Optional Contacts Access</string>
+    <string name="u2_disclosure_contacts_desc">SplitUp can optionally access your contacts to help you easily add friends and split bills with them. This feature is 100% optional, and contact information is only used locally to match group members.</string>
+    <string name="u2_disclosure_continue">Continue / Enable</string>
+    <string name="u2_disclosure_not_now">Not Now (Optional)</string>
+    <string name="u2_group_expense_delete_title">Delete expense?</string>
+    <string name="u2_group_expense_delete_body">Delete \'%1$s\'? This changes everyone\'s balance and cannot be undone.</string>
+    <string name="u2_group_expense_delete_confirm">Delete expense</string>
+    <string name="service_payment_reader_label">SplitUp Payment Reader</string>
+</resources>

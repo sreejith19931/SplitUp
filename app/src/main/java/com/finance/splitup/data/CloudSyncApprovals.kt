@@ -339,43 +339,22 @@ suspend fun sendGroupActivityNotification(
 
     for (email in candidateEmails) {
         try {
-            val userDocs = db.collection("users")
-                .whereEqualTo("email", email.lowercase().trim())
+            // R54: exact lookup document by email; never scan the users directory.
+            val lookup = db.collection("user_lookup")
+                .document(email.lowercase().trim())
                 .get()
                 .await()
-            for (uDoc in userDocs.documents) {
-                if (uDoc.id != senderUid) {
-                    recipientUids.add(uDoc.id)
-                }
+            val resolvedUid = if (lookup.exists()) lookup.getString("uid") else null
+            if (!resolvedUid.isNullOrBlank() && resolvedUid != senderUid) {
+                recipientUids.add(resolvedUid)
             }
         } catch (e: Exception) {
             AppLog.e(TAG, "Failed resolving user by email: $email", e)
         }
     }
 
-    // 3. Resolve UIDs by name — always needed for an addressed request whose
-    //    email lookup came up empty.
-    val candidateNames = rawNames
-        .filter { it.isNotBlank() && !it.equals("You", ignoreCase = true) && !it.equals(user.displayName, ignoreCase = true) }
-        .distinct()
-
-    if (recipientUids.isEmpty() && !(isAddressed && targetEmail.isNullOrBlank())) {
-        for (name in candidateNames) {
-            try {
-                val userDocs = db.collection("users")
-                    .whereEqualTo("displayName", name)
-                    .get()
-                    .await()
-                for (uDoc in userDocs.documents) {
-                    if (uDoc.id != senderUid) {
-                        recipientUids.add(uDoc.id)
-                    }
-                }
-            } catch (e: Exception) {
-                AppLog.e(TAG, "Failed resolving user by name: $name", e)
-            }
-        }
-    }
+    // 3. Name-only resolution was removed with the users directory scan (R54).
+    //    Requests carry a real email address; unresolved legacy names get no push.
 
     if (recipientUids.isEmpty()) return
 

@@ -133,6 +133,30 @@ class FxRateTest {
     }
 
     @Test
+    fun cnyIsConvertedAsCnyAndNotAsJpy() {
+        // CNY (¥) and JPY (¥) share a symbol. 100 CNY is about 12.82 EUR at
+        // 7.80 CNY per EUR, never 100/162 EUR (the JPY rate). Pin the live
+        // rates so a network refresh in another test cannot change the values.
+        val oldCny = Currencies.liveCnyRate
+        val oldJpy = Currencies.liveJpyRate
+        try {
+            Currencies.liveCnyRate = 7.80
+            Currencies.liveJpyRate = 162.0
+            assertEquals("🇨🇳", Currencies.getFlag(Currencies.CNY))
+            assertEquals("🇯🇵", Currencies.getFlag(Currencies.JPY))
+            assertEquals(100.0 / 7.80, Currencies.convertToEUR(100.0, Currencies.CNY), 0.001)
+            assertTrue(Currencies.convertToEUR(100.0, Currencies.CNY) > 10.0)
+            assertEquals(100.0, Currencies.convert(100.0, Currencies.CNY, Currencies.CNY), 0.0001)
+            // Converting to CNY uses the CNY rate too.
+            val cny = Currencies.convert(1.0, Currencies.EUR, Currencies.CNY)
+            assertEquals(7.80, cny, 0.001)
+        } finally {
+            Currencies.liveCnyRate = oldCny
+            Currencies.liveJpyRate = oldJpy
+        }
+    }
+
+    @Test
     fun theGroupTotalUsesTheFrozenRate() {
         Currencies.liveUsdRate = 2.0
         // The group's own currency comes from its first row, so the euro row is

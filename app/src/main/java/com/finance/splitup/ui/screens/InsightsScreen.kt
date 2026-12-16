@@ -40,38 +40,37 @@ fun InsightsScreen(
     val investments by viewModel.investments.collectAsState()
 
     val totalSpent = remember(expenses, viewModel.defaultCurrency) {
-        expenses.filter { it.amount > 0 && it.category != com.finance.splitup.data.ExpenseCategories.INCOME }
-            .sumOf { Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency) }
+        sumConvertedExpenses(
+            expenses.filter { it.amount > 0 && it.category != com.finance.splitup.data.ExpenseCategories.INCOME },
+            viewModel.defaultCurrency
+        )
     }
 
     // Income = registered income records PLUS legacy INCOME-category expense
     // rows (the Dashboard uses the same formula) — counting only one source
     // made Insights and Dashboard disagree.
     val totalIncome = remember(expenses, incomes, viewModel.defaultCurrency) {
-        expenses.filter { it.amount > 0 && it.category == com.finance.splitup.data.ExpenseCategories.INCOME }
-            .sumOf { Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency) } +
-            incomes.sumOf { Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency) }
+        sumConvertedExpenses(
+            expenses.filter { it.amount > 0 && it.category == com.finance.splitup.data.ExpenseCategories.INCOME },
+            viewModel.defaultCurrency
+        ) + sumConvertedAmounts(incomes.map { it.amount to it.currency }, viewModel.defaultCurrency)
     }
 
     val totalPortfolio = remember(investments, viewModel.defaultCurrency) {
-        investments.sumOf { Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency) }
+        sumInvestments(investments, viewModel.defaultCurrency)
     }
 
     val categoryBreakdown = remember(expenses, viewModel.defaultCurrency) {
         expenses.filter { it.amount > 0 && it.category != com.finance.splitup.data.ExpenseCategories.INCOME }
             .groupBy { it.category }
-            .mapValues { entry ->
-                entry.value.sumOf { Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency) }
-            }
+            .mapValues { entry -> sumConvertedExpenses(entry.value, viewModel.defaultCurrency) }
             .entries.sortedByDescending { it.value }
     }
 
     val investmentBreakdown = remember(investments, viewModel.defaultCurrency) {
         investments
             .groupBy { it.category }
-            .mapValues { entry ->
-                entry.value.sumOf { Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency) }
-            }
+            .mapValues { entry -> sumInvestments(entry.value, viewModel.defaultCurrency) }
             .entries.sortedByDescending { it.value }
     }
 

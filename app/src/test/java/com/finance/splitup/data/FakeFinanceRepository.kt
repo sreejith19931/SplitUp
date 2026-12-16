@@ -19,6 +19,9 @@ class FakeFinanceRepository : FinanceRepository {
     val expenses = linkedMapOf<String, Expense>()
     val groups = linkedMapOf<String, Group>()
     val budgets = linkedMapOf<String, Double>()
+    val budgetUpdatedAt = linkedMapOf<String, Long>()
+    val activityLogs = mutableListOf<ActivityLogEntity>()
+    val approvals = mutableListOf<GroupApprovalRequestEntity>()
     val incomes = linkedMapOf<String, IncomeEntity>()
     val investments = linkedMapOf<String, InvestmentEntity>()
     val recurring = linkedMapOf<String, RecurringExpenseEntity>()
@@ -32,7 +35,7 @@ class FakeFinanceRepository : FinanceRepository {
     override suspend fun getExpenseById(id: String): Expense? = expenses[id]
     override suspend fun insertExpense(expense: Expense) {
         dirtyExpenseIds += expense.id
-        expenses[expense.id] = expense.copy(updatedAt = System.currentTimeMillis())
+        expenses[expense.id] = expense.copy(updatedAt = expense.updatedAt.takeIf { it > 0L } ?: System.currentTimeMillis())
     }
     override suspend fun insertExpenseClean(expense: Expense) {
         cleanExpenseIds += expense.id
@@ -60,27 +63,38 @@ class FakeFinanceRepository : FinanceRepository {
     override suspend fun upsertBudget(category: String, limit: Double) {
         budgets[category] = limit
     }
-    override suspend fun upsertBudgetClean(category: String, limit: Double) {
+    override suspend fun upsertBudgetClean(category: String, limit: Double, updatedAt: Long) {
         budgets[category] = limit
+        budgetUpdatedAt[category] = updatedAt
     }
+    override suspend fun getBudgetUpdatedAt(category: String): Long = budgetUpdatedAt[category] ?: 0L
 
     override fun getUserProfile(): Flow<com.finance.splitup.data.db.UserProfileEntity?> = flowOf(null)
     override suspend fun upsertUserProfile(profile: com.finance.splitup.data.db.UserProfileEntity) = Unit
 
-    override fun getActivityLogsForGroup(groupId: String): Flow<List<ActivityLogEntity>> = flowOf(emptyList())
-    override fun getAllActivityLogs(): Flow<List<ActivityLogEntity>> = flowOf(emptyList())
-    override suspend fun insertActivityLog(log: ActivityLogEntity) = Unit
-    override suspend fun markActivityLogUndone(id: String) = Unit
+    override fun getActivityLogsForGroup(groupId: String): Flow<List<ActivityLogEntity>> = flowOf(activityLogs.filter { it.groupId == groupId })
+    override fun getAllActivityLogs(): Flow<List<ActivityLogEntity>> = flowOf(activityLogs.toList())
+    override suspend fun insertActivityLog(log: ActivityLogEntity) { activityLogs += log }
+    override suspend fun markActivityLogUndone(id: String) {
+        val index = activityLogs.indexOfFirst { it.id == id }
+        if (index >= 0) activityLogs[index] = activityLogs[index].copy(isUndone = true)
+    }
 
     override fun getPendingApprovalRequestsForOwner(ownerEmail: String): Flow<List<GroupApprovalRequestEntity>> =
-        flowOf(emptyList())
+        flowOf(approvals.filter { it.status == "PENDING" && ApprovalOwnerFilter.matches(it.ownerEmail, ownerEmail) })
     override fun getPendingApprovalRequestsForGroup(groupId: String): Flow<List<GroupApprovalRequestEntity>> =
-        flowOf(emptyList())
-    override suspend fun getApprovalRequestById(id: String): GroupApprovalRequestEntity? = null
-    override suspend fun upsertApprovalRequest(request: GroupApprovalRequestEntity) = Unit
-    override suspend fun updateApprovalRequestStatus(id: String, status: String) = Unit
-    override suspend fun getAllApprovalRequests(): List<GroupApprovalRequestEntity> = emptyList()
-    override suspend fun deleteApprovalRequest(id: String) = Unit
+        flowOf(approvals.filter { it.groupId == groupId })
+    override suspend fun getApprovalRequestById(id: String): GroupApprovalRequestEntity? = approvals.find { it.id == id }
+    override suspend fun upsertApprovalRequest(request: GroupApprovalRequestEntity) {
+        approvals.removeAll { it.id == request.id }
+        approvals += request
+    }
+    override suspend fun updateApprovalRequestStatus(id: String, status: String) {
+        val index = approvals.indexOfFirst { it.id == id }
+        if (index >= 0) approvals[index] = approvals[index].copy(status = status)
+    }
+    override suspend fun getAllApprovalRequests(): List<GroupApprovalRequestEntity> = approvals.toList()
+    override suspend fun deleteApprovalRequest(id: String) { approvals.removeAll { it.id == id } }
 
     override fun getAllIncomes(): Flow<List<IncomeEntity>> = flowOf(incomes.values.toList())
     override suspend fun getIncomeCount(): Int = incomes.size

@@ -588,8 +588,10 @@ fun AddExpenseScreen(
                 }
 
                 val currentCategorySpent = remember(expenses, selectedCategory, viewModel.defaultCurrency) {
-                    expenses.filter { it.category == selectedCategory }
-                        .sumOf { Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency) }
+                    sumConvertedExpenses(
+                        expenses.filter { it.category == selectedCategory },
+                        viewModel.defaultCurrency
+                    )
                 }
                 val categoryLimit = budgets[selectedCategory] ?: 0.0
                 val enteredAmt = amount.parseAmount()

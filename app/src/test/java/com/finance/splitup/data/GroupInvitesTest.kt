@@ -116,4 +116,19 @@ class GroupInvitesTest {
         val request = JoinRequest("g1", "uid-2", "pooja@x.com", "Pooja", now)
         assertEquals(listOf("Sreejith", "Pooja"), GroupInvites.membersAfterJoin(group(), request))
     }
+
+    @Test
+    fun aSameNameAccountWithANewEmailJoinsItsOwnRow() {
+        // Same display name as Sreejith, different account email: must join.
+        val request = JoinRequest("g1", "uid-new", "other@x.com", "Sreejith", now)
+        val after = GroupInvites.membersAfterJoin(group(), request)
+        assertEquals(listOf("Sreejith", "Pooja", "Sreejith"), after)
+
+        // Adding the same account again (same email) does not duplicate.
+        val twice = GroupInvites.membersAfterJoin(
+            group().copy(members = after, memberEmails = group().memberEmails + "other@x.com"),
+            request
+        )
+        assertEquals(after, twice)
+    }
 }

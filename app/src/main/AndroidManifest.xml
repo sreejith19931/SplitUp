@@ -53,10 +53,7 @@
                 <data android:host="splitupfin.vercel.app" />
 
                 <data android:pathPrefix="/invite" />
-                <data android:pathPrefix="/group" />
                 <data android:pathPrefix="/user" />
-                <data android:pathPrefix="/join" />
-                <data android:pathPrefix="/pay" />
             </intent-filter>
 
             <!-- Secondary Web Domains (Unverified Fallbacks) -->
@@ -72,9 +69,7 @@
                 <data android:host="splitup.finance" />
 
                 <data android:pathPrefix="/invite" />
-                <data android:pathPrefix="/group" />
                 <data android:pathPrefix="/user" />
-                <data android:pathPrefix="/join" />
             </intent-filter>
         </activity>
 
@@ -90,7 +85,7 @@
 
         <service
             android:name=".data.PaymentNotificationListenerService"
-            android:label="SplitUp Payment Reader"
+            android:label="@string/service_payment_reader_label"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
             android:exported="true">
             <intent-filter>

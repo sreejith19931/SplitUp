@@ -31,7 +31,11 @@ import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
 import androidx.compose.ui.res.stringResource
 import com.finance.splitup.R
+import com.finance.splitup.ui.components.DisclosureType
+import com.finance.splitup.ui.components.ProminentDisclosureDialog
 import com.finance.splitup.ui.theme.SplitUpType
+
+private data class SelectedInvite(val name: String, val email: String, val registered: Boolean)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalPermissionsApi::class)
 @Composable
@@ -46,14 +50,19 @@ fun CreateGroupScreen(
     var selectedEmoji by remember { mutableStateOf("✈️") }
     var selectedColorHex by remember { mutableStateOf("#3B82F6") }
     var memberSearchQuery by remember { mutableStateOf("") }
-    var selectedMembers by remember { mutableStateOf(emptyList<String>()) }
-    var selectedMemberEmails by remember { mutableStateOf(emptyList<String>()) }
+    // Invitees are keyed by email. Two contacts can share a display name, and
+    // a name-keyed chip removed both and kept the wrong email.
+    var selectedInvitees by remember { mutableStateOf(emptyList<SelectedInvite>()) }
+    val selectedMembers = remember(selectedInvitees) { selectedInvitees.map { it.name } }
+    val selectedMemberEmails = remember(selectedInvitees) {
+        selectedInvitees.map { it.email }.filter { it.contains("@") }
+    }
+    val inviteNames = remember(selectedInvitees) {
+        selectedInvitees.filter { !it.registered }.map { it.name }
+    }
+    var showContactsDisclosure by remember { mutableStateOf(false) }
     var requireApproval by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    // Names selected for this group that are not on SplitUp yet. The invite
-    // dialog is shown only after the group exists, so it always carries the
-    // real group id.
-    var inviteNames by remember { mutableStateOf(emptyList<String>()) }
     var createdGroupId by remember { mutableStateOf<String?>(null) }
     // The invite link carries a single-use token, so it is created after the
     // group exists and the owner is signed in.
@@ -68,6 +77,16 @@ fun CreateGroupScreen(
     val contactPermissionState = rememberPermissionState(permission = android.Manifest.permission.READ_CONTACTS)
     val registeredCloudUsers by viewModel.registeredUsers.collectAsState()
     val registeredUserEmails by viewModel.registeredUserEmails.collectAsState()
+    // R54: bounded lookup by email for contacts and typed addresses.
+    LaunchedEffect(contactPermissionState.status.isGranted) {
+        if (contactPermissionState.status.isGranted) {
+            val emails = SampleContacts.loadDeviceContacts(context).map { it.email }
+            viewModel.lookupUsersByEmails(emails)
+        }
+    }
+    LaunchedEffect(memberSearchQuery) {
+        if (memberSearchQuery.contains('@')) viewModel.lookupUsersByEmails(listOf(memberSearchQuery))
+    }
 
     val allContacts = remember(contactPermissionState.status.isGranted, registeredCloudUsers, registeredUserEmails, memberSearchQuery) {
         val deviceList = if (contactPermissionState.status.isGranted) {
@@ -153,17 +172,26 @@ fun CreateGroupScreen(
 
     fun addMember(name: String, email: String, registered: Boolean) {
         val trimmed = name.trim()
-        if (trimmed.isBlank() || selectedMembers.contains(trimmed)) return
-        selectedMembers = selectedMembers + trimmed
-        if (email.contains("@") && !selectedMemberEmails.contains(email)) {
-            selectedMemberEmails = selectedMemberEmails + email
+        if (trimmed.isBlank()) return
+        val cleanEmail = email.trim().lowercase()
+        if (cleanEmail.isNotBlank()) {
+            if (cleanEmail == selfEmail || selectedInvitees.any { it.email.equals(cleanEmail, ignoreCase = true) }) return
+        } else {
+            if (creatorNames.contains(trimmed.lowercase()) || selectedInvitees.any { it.email.isBlank() && it.name == trimmed }) return
         }
-        if (!registered) inviteNames = inviteNames + trimmed
+        selectedInvitees = selectedInvitees + SelectedInvite(trimmed, cleanEmail, registered)
     }
 
-    fun removeMember(name: String) {
-        selectedMembers = selectedMembers.filter { it != name }
-        inviteNames = inviteNames.filter { it != name }
+    fun removeInvite(invite: SelectedInvite) {
+        selectedInvitees = selectedInvitees.filterNot { it == invite }
+    }
+
+    fun removeContact(contact: AppContact) {
+        selectedInvitees = if (contact.email.contains("@")) {
+            selectedInvitees.filterNot { it.email.equals(contact.email, ignoreCase = true) }
+        } else {
+            selectedInvitees.filterNot { it.email.isBlank() && it.name == contact.name }
+        }
     }
 
     Scaffold(
@@ -254,11 +282,13 @@ fun CreateGroupScreen(
                     label = { Text(stringResource(R.string.create_group_you_creator)) },
                     shape = RoundedCornerShape(12.dp)
                 )
-                selectedMembers.forEach { member ->
+                selectedInvitees.forEach { invite ->
+                    val duplicateName = selectedInvitees.count { it.name == invite.name } > 1
+                    val chipText = if (duplicateName && invite.email.contains("@")) "${invite.name} · ${invite.email}" else invite.name
                     FilterChip(
                         selected = true,
-                        onClick = { removeMember(member) },
-                        label = { Text(member) },
+                        onClick = { removeInvite(invite) },
+                        label = { Text(chipText) },
                         trailingIcon = {
                             Icon(
                                 Icons.Rounded.Close,
@@ -288,16 +318,7 @@ fun CreateGroupScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         TextButton(
-                            onClick = {
-                                try {
-                                    contactPermissionState.launchPermissionRequest()
-                                } catch (_: Exception) {
-                                    val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                        data = android.net.Uri.fromParts("package", context.packageName, null)
-                                    }
-                                    context.startActivity(intent)
-                                }
-                            }
+                            onClick = { showContactsDisclosure = true }
                         ) {
                             Text(stringResource(R.string.create_group_grant_contacts))
                         }
@@ -331,8 +352,15 @@ fun CreateGroupScreen(
                     } else {
                         creatorNames.contains(contact.name.lowercase())
                     }
-                    val isAlreadyAdded = isCreator || selectedMembers.contains(contact.name) ||
-                            (contact.email.contains("@") && selectedMemberEmails.contains(contact.email))
+                    val isAlreadyAdded = isCreator ||
+                            if (contact.email.contains("@")) {
+                                selectedInvitees.any { it.email.equals(contact.email, ignoreCase = true) }
+                            } else {
+                                selectedInvitees.any { it.email.isBlank() && it.name == contact.name } ||
+                                    (selectedMembers.contains(contact.name) && !allContacts.any { other ->
+                                        other.name == contact.name && other.email.contains("@") && other.email != contact.email
+                                    })
+                            }
 
                     val backgroundColor = when {
                         isAlreadyAdded -> MaterialTheme.colorScheme.secondaryContainer
@@ -347,7 +375,7 @@ fun CreateGroupScreen(
                                 if (!isAlreadyAdded) {
                                     addMember(contact.name, contact.email, contact.isSplitUpMember)
                                 } else if (!isCreator) {
-                                    removeMember(contact.name)
+                                    removeContact(contact)
                                 }
                                 memberSearchQuery = ""
                             },
@@ -423,7 +451,7 @@ fun CreateGroupScreen(
                                 if (!isAlreadyAdded) {
                                     addMember(contact.name, contact.email, contact.isSplitUpMember)
                                 } else if (!isCreator) {
-                                    removeMember(contact.name)
+                                    removeContact(contact)
                                 }
                                 memberSearchQuery = ""
                             }) {
@@ -499,6 +527,26 @@ fun CreateGroupScreen(
                         }
                     }
                 }
+            }
+
+            if (showContactsDisclosure) {
+                ProminentDisclosureDialog(
+                    type = DisclosureType.ContactsAccess,
+                    onConfirm = {
+                        showContactsDisclosure = false
+                        try {
+                            contactPermissionState.launchPermissionRequest()
+                        } catch (_: Exception) {
+                            try {
+                                val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = android.net.Uri.fromParts("package", context.packageName, null)
+                                }
+                                context.startActivity(intent)
+                            } catch (_: Exception) {}
+                        }
+                    },
+                    onDismiss = { showContactsDisclosure = false }
+                )
             }
 
             val createdId = createdGroupId

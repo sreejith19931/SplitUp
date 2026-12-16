@@ -115,6 +115,25 @@ class GroupSafetyTest {
         assertTrue(pruned.memberEmails.isEmpty())
     }
 
+    @Test
+    fun `a removed member is also dropped from memberAccounts`() {
+        val g = Group(
+            id = "g1",
+            members = listOf("Sreejith", "Akshay"),
+            memberEmails = listOf("sreejith@x.com", "akshay@x.com"),
+            memberUids = listOf("uid-self", "uid-akshay"),
+            memberAccounts = listOf(
+                GroupMember("uid-self", "Sreejith", "sreejith@x.com"),
+                GroupMember("uid-akshay", "Akshay", "akshay@x.com")
+            ),
+            removedMemberKeys = listOf("akshay@x.com", "akshay")
+        )
+        val pruned = g.prunedRemovedMembers()
+        assertEquals(listOf("Sreejith"), pruned.members)
+        assertEquals(listOf("uid-self"), pruned.memberAccounts.map { it.uid })
+        assertEquals(listOf("uid-self"), GroupMembers.of(pruned).map { it.uid })
+    }
+
     // ---------- hasNoOtherMembers ----------
 
     @Test

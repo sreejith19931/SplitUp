@@ -26,6 +26,8 @@ import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
 import com.finance.splitup.data.UiMessage
+import com.finance.splitup.ui.components.DisclosureType
+import com.finance.splitup.ui.components.ProminentDisclosureDialog
 import com.finance.splitup.ui.theme.SplitUpType
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalPermissionsApi::class)
@@ -41,6 +43,17 @@ fun FindFriendsScreen(
     val registeredCloudUsers by viewModel.registeredUsers.collectAsState()
 
     var searchQuery by remember { mutableStateOf("") }
+    var showContactsDisclosure by remember { mutableStateOf(false) }
+    // R54: look up known contacts and typed emails by exact document id.
+    LaunchedEffect(contactPermissionState.status.isGranted) {
+        if (contactPermissionState.status.isGranted) {
+            val emails = SampleContacts.loadDeviceContacts(context).map { it.email }
+            viewModel.lookupUsersByEmails(emails)
+        }
+    }
+    LaunchedEffect(searchQuery) {
+        if (searchQuery.contains('@')) viewModel.lookupUsersByEmails(listOf(searchQuery))
+    }
 
     val allContacts = remember(contactPermissionState.status.isGranted, registeredCloudUsers, searchQuery) {
         val deviceList = if (contactPermissionState.status.isGranted) {
@@ -153,13 +166,24 @@ fun FindFriendsScreen(
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                         )
                         Button(
-                            onClick = { contactPermissionState.launchPermissionRequest() },
+                            onClick = { showContactsDisclosure = true },
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                         ) {
                             Text(stringResource(R.string.friends_allow_contacts))
                         }
                     }
                 }
+            }
+
+            if (showContactsDisclosure) {
+                ProminentDisclosureDialog(
+                    type = DisclosureType.ContactsAccess,
+                    onConfirm = {
+                        showContactsDisclosure = false
+                        try { contactPermissionState.launchPermissionRequest() } catch (_: Exception) {}
+                    },
+                    onDismiss = { showContactsDisclosure = false }
+                )
             }
 
             OutlinedTextField(

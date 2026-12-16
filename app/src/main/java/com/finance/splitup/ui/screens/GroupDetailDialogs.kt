@@ -155,20 +155,22 @@ fun EditGroupDetailsDialog(
                                     )
                                 }
                             }
-                            IconButton(
-                                onClick = {
-                                    // Position in the CURRENT list: row.index is the
-                                    // position when the dialog opened and stays put
-                                    // after a removal.
-                                    val at = memberRows.indexOfFirst { it.index == row.index }
-                                    memberRows = com.finance.splitup.data.GroupMemberRows.removeAt(memberRows, at)
+                            if (!row.isCreator && !row.isSelf) {
+                                IconButton(
+                                    onClick = {
+                                        // Position in the CURRENT list: row.index is the
+                                        // position when the dialog opened and stays put
+                                        // after a removal.
+                                        val at = memberRows.indexOfFirst { it.index == row.index }
+                                        memberRows = com.finance.splitup.data.GroupMemberRows.removeAt(memberRows, at)
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = stringResource(R.string.edit_group_member_remove, row.label),
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
                                 }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = stringResource(R.string.edit_group_member_remove, row.label),
-                                    tint = MaterialTheme.colorScheme.error
-                                )
                             }
                         }
                     }
@@ -261,122 +263,6 @@ fun EditGroupDetailsDialog(
     )
 }
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@Composable
-fun EditGroupExpenseDialog(
-    group: Group,
-    expense: GroupExpense,
-    viewModel: FinanceViewModel,
-    onDismiss: () -> Unit
-) {
-    var editTitle by remember { mutableStateOf(expense.title) }
-    var editAmount by remember { mutableStateOf(formatInputNumber(expense.amount)) }
-    // The payer is one person from a list of taps, never typed text.
-    val payerRows = remember(group, expense.paidBy) {
-        com.finance.splitup.data.GroupMemberRows.joined(
-            com.finance.splitup.data.GroupMemberRows.of(group, viewModel.currentUserName, viewModel.currentUserEmail)
-        )
-    }
-    var selectedPayer by remember(expense.paidBy, payerRows) {
-        mutableStateOf(
-            payerRows.firstOrNull { expense.paidBy.trim().equals("You", ignoreCase = true) && it.isSelf }?.index
-                ?: payerRows.firstOrNull { it.name.trim() == expense.paidBy.trim() }?.index
-                ?: payerRows.firstOrNull()?.index
-        )
-    }
-    var payerMenuOpen by remember { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.group_dialog_edit_expense), fontWeight = FontWeight.SemiBold) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .imePadding(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OutlinedTextField(
-                    value = editTitle,
-                    onValueChange = { editTitle = it },
-                    label = { Text(stringResource(R.string.group_dialog_title)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-                OutlinedTextField(
-                    value = editAmount,
-                    onValueChange = { editAmount = it },
-                    label = { Text(stringResource(R.string.group_dialog_amount)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-                ExposedDropdownMenuBox(
-                    expanded = payerMenuOpen,
-                    onExpandedChange = { payerMenuOpen = it }
-                ) {
-                    OutlinedTextField(
-                        value = payerRows.firstOrNull { it.index == selectedPayer }?.label.orEmpty(),
-                        onValueChange = {},
-                        readOnly = true,
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.edit_expense_paid_by)) },
-                        placeholder = { Text(stringResource(R.string.edit_expense_paid_by_pick)) },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = payerMenuOpen) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true),
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    ExposedDropdownMenu(
-                        expanded = payerMenuOpen,
-                        onDismissRequest = { payerMenuOpen = false }
-                    ) {
-                        payerRows.forEach { row ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (row.isNamesake && row.email.isNotBlank())
-                                            stringResource(R.string.edit_expense_payer_option, row.label, row.email)
-                                        else row.label
-                                    )
-                                },
-                                onClick = {
-                                    selectedPayer = row.index
-                                    payerMenuOpen = false
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = {
-                val amt = editAmount.parseAmount()
-                val payerName = payerRows.firstOrNull { it.index == selectedPayer }?.name ?: expense.paidBy
-                if (editTitle.isNotBlank() && amt > 0.0) {
-                    val updated = expense.copy(
-                        title = editTitle,
-                        amount = amt,
-                        paidBy = payerName.ifBlank { "You" }
-                    )
-                    viewModel.updateGroupExpense(group.id, updated)
-                    onDismiss()
-                }
-            }) {
-                Text(stringResource(R.string.group_dialog_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.group_dialog_cancel))
-            }
-        }
-    )
-}
-
 @Composable
 fun DeleteGroupConfirmDialog(
     group: Group,
@@ -444,6 +330,21 @@ private fun memberDisplayForViewer(member: String, viewModel: com.finance.splitu
     return if (m == viewModel.currentUserName.trim()) "You" else member
 }
 
+internal fun memberEmailFor(
+    group: Group,
+    member: String,
+    selfName: String,
+    selfEmail: String
+): String {
+    val m = member.trim()
+    if (m.contains("@")) return m.lowercase()
+    if (m.equals("You", ignoreCase = true) || m == selfName.trim()) {
+        if (selfEmail.isNotBlank()) return selfEmail.trim().lowercase()
+    }
+    val index = (group.members + group.invitedMembers).indexOfFirst { it.trim() == m }
+    return if (index >= 0) com.finance.splitup.data.GroupIdentity.emailOf(group, m, index) else ""
+}
+
 private fun payerDisplayName(payer: String, viewModel: com.finance.splitup.viewmodel.FinanceViewModel): String =
     memberDisplayForViewer(payer, viewModel)
 
@@ -470,8 +371,15 @@ fun SettlementPaymentDialog(
     // flag would be lost along with the confirmation.
     var paypalHandleInput by remember(settlement) { mutableStateOf("") }
 
-    // The recorded payment must always connect two different people.
-    fun samePerson(a: String, b: String): Boolean = a.trim() == b.trim()
+    // The recorded payment must always connect two different people. Compare
+    // account identity (paired email) when the group stores one, so two
+    // same-name members are not treated as one person or blocked.
+    fun samePerson(a: String, b: String): Boolean {
+        val ae = memberEmailFor(group, a, viewModel.currentUserName, viewModel.currentUserEmail)
+        val be = memberEmailFor(group, b, viewModel.currentUserName, viewModel.currentUserEmail)
+        if (ae.isNotBlank() && be.isNotBlank()) return ae.equals(be, ignoreCase = true)
+        return a.trim() == b.trim()
+    }
 
     // The payment options are taller than one screen at 2.0x font scale, so
     // this dialog scrolls its body and keeps the Close row pinned. Before, the
@@ -535,7 +443,9 @@ fun SettlementPaymentDialog(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        group.allMembers.forEach { member ->
+                        group.allMembers.forEachIndexed { index, member ->
+                            val namesake = com.finance.splitup.data.GroupMemberEmails.sharedName(group, member)
+                            val mail = com.finance.splitup.data.GroupIdentity.emailOf(group, member, index)
                             FilterChip(
                                 selected = customPayer == member,
                                 onClick = {
@@ -547,7 +457,13 @@ fun SettlementPaymentDialog(
                                 },
                                 // Underlying value stays the stored member name —
                                 // only the label shows the viewer as "You".
-                                label = { Text(memberDisplayForViewer(member, viewModel), style = SplitUpType.Caption) }
+                                label = {
+                                    Text(
+                                        if (namesake && mail.contains("@")) "${memberDisplayForViewer(member, viewModel)} · $mail"
+                                        else memberDisplayForViewer(member, viewModel),
+                                        style = SplitUpType.Caption
+                                    )
+                                }
                             )
                         }
                     }
@@ -560,13 +476,21 @@ fun SettlementPaymentDialog(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        group.allMembers.forEach { member ->
+                        group.allMembers.forEachIndexed { index, member ->
+                            val namesake = com.finance.splitup.data.GroupMemberEmails.sharedName(group, member)
+                            val mail = com.finance.splitup.data.GroupIdentity.emailOf(group, member, index)
                             FilterChip(
                                 selected = customPayee == member,
                                 onClick = {
                                     if (!samePerson(member, customPayer)) customPayee = member
                                 },
-                                label = { Text(memberDisplayForViewer(member, viewModel), style = SplitUpType.Caption) }
+                                label = {
+                                    Text(
+                                        if (namesake && mail.contains("@")) "${memberDisplayForViewer(member, viewModel)} · $mail"
+                                        else memberDisplayForViewer(member, viewModel),
+                                        style = SplitUpType.Caption
+                                    )
+                                }
                             )
                         }
                     }
@@ -661,9 +585,15 @@ fun SettlementPaymentDialog(
                 // the case-insensitive lookup returned the OTHER account's
                 // contact, so the dialog prefilled and labelled the wrong
                 // PayPal handle.
-                val payeeContact = registeredUsersList.find { it.name.trim() == customPayee.trim() }
+                val payeeEmail = memberEmailFor(group, customPayee, viewModel.currentUserName, viewModel.currentUserEmail)
+                // Look the payee up by paired account email first; a display
+                // name is not unique and returned the other namesake's handle.
+                val payeeContact = if (payeeEmail.isNotBlank()) {
+                    registeredUsersList.find { it.email.equals(payeeEmail, ignoreCase = true) }
+                } else null ?: registeredUsersList.find { it.name.trim() == customPayee.trim() }
                     ?: registeredUsersList.find { it.name.trim().equals(customPayee.trim(), ignoreCase = true) }
-                val isSelfPayee = customPayee.trim() == viewModel.currentUserName.trim() || customPayee.trim().equals("You", ignoreCase = true)
+                val isSelfPayee = payeeEmail.isNotBlank() && payeeEmail.equals(viewModel.currentUserEmail, ignoreCase = true) ||
+                    customPayee.trim() == viewModel.currentUserName.trim() || customPayee.trim().equals("You", ignoreCase = true)
 
                 val paypalHandle = if (isSelfPayee) userProfile.paypalHandle.trim().removePrefix("@") else payeeContact?.paypalHandle?.trim()?.removePrefix("@") ?: ""
                 val venmoHandle = if (isSelfPayee) userProfile.venmoHandle.trim().removePrefix("@") else payeeContact?.venmoHandle?.trim()?.removePrefix("@") ?: ""
@@ -752,6 +682,10 @@ fun SettlementPaymentDialog(
                     OutlinedButton(
                         onClick = {
                             val paidAmt = cashAmountInput.parseAmount()
+                            if (paidAmt <= 0.0) {
+                                UiMessage.show(errAmountFirstText)
+                                return@OutlinedButton
+                            }
                             val launched = PaymentDeepLinkHelper.launchVenmoPayment(
                                 context = context,
                                 venmoHandle = venmoHandle,
@@ -767,7 +701,7 @@ fun SettlementPaymentDialog(
                                         groupName = group.name,
                                         payer = customPayer,
                                         payee = customPayee,
-                                        amount = cashAmountInput.parseAmount(),
+                                        amount = paidAmt,
                                         currency = groupCurr
                                     )
                                 )
@@ -787,6 +721,11 @@ fun SettlementPaymentDialog(
 
                     OutlinedButton(
                         onClick = {
+                            val paidAmt = cashAmountInput.parseAmount()
+                            if (paidAmt <= 0.0) {
+                                UiMessage.show(errAmountFirstText)
+                                return@OutlinedButton
+                            }
                             val launched = PaymentDeepLinkHelper.launchRevolutPayment(
                                 context = context,
                                 revolutTag = revolutHandle,
@@ -800,7 +739,7 @@ fun SettlementPaymentDialog(
                                         groupName = group.name,
                                         payer = customPayer,
                                         payee = customPayee,
-                                        amount = 0.0,
+                                        amount = paidAmt,
                                         currency = groupCurr
                                     )
                                 )
@@ -821,6 +760,10 @@ fun SettlementPaymentDialog(
                     OutlinedButton(
                         onClick = {
                             val paidAmt = cashAmountInput.parseAmount()
+                            if (paidAmt <= 0.0) {
+                                UiMessage.show(errAmountFirstText)
+                                return@OutlinedButton
+                            }
                             val launched = PaymentDeepLinkHelper.launchUpiPayment(
                                 context = context,
                                 vpa = upiVpa,

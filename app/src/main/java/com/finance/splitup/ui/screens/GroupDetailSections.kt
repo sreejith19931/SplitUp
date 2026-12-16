@@ -72,7 +72,16 @@ import com.finance.splitup.viewmodel.withdrawApprovalRequests
 import com.finance.splitup.viewmodel.sendSampleApprovalRequest
 import java.util.Locale
 import com.finance.splitup.data.UiMessage
+import com.finance.splitup.ui.components.DisclosureType
+import com.finance.splitup.ui.components.ProminentDisclosureDialog
 import com.finance.splitup.ui.theme.SplitUpType
+
+/** A typed custom name without an email is stored as an empty address, never
+ *  a fabricated `@splitup.app` address that looks like a real account. */
+internal fun customMemberEmail(input: String): String {
+    val trimmed = input.trim()
+    return if (trimmed.contains('@')) trimmed else ""
+}
 
 @Composable
 @OptIn(ExperimentalPermissionsApi::class)
@@ -88,6 +97,7 @@ fun MemberSearchAndAddDialog(
     val recentFriends by viewModel.recentFriends.collectAsState()
     var cloudSearchedContact by remember { mutableStateOf<com.finance.splitup.data.AppContact?>(null) }
     var isSearchingCloud by remember { mutableStateOf(false) }
+    var showContactsDisclosure by remember { mutableStateOf(false) }
 
     LaunchedEffect(searchQuery) {
         if (searchQuery.contains("@") && searchQuery.length > 3) {
@@ -102,6 +112,16 @@ fun MemberSearchAndAddDialog(
 
     val registeredCloudUsers by viewModel.registeredUsers.collectAsState()
     val registeredUserEmails by viewModel.registeredUserEmails.collectAsState()
+    // R54: resolve contacts through exact lookup documents only.
+    LaunchedEffect(contactPermissionState.status.isGranted) {
+        if (contactPermissionState.status.isGranted) {
+            val emails = SampleContacts.loadDeviceContacts(context).map { it.email }
+            viewModel.lookupUsersByEmails(emails)
+        }
+    }
+    LaunchedEffect(searchQuery) {
+        if (searchQuery.contains('@')) viewModel.lookupUsersByEmails(listOf(searchQuery))
+    }
 
     val allContacts = remember(contactPermissionState.status.isGranted, registeredCloudUsers, registeredUserEmails, searchQuery) {
         val deviceList = if (contactPermissionState.status.isGranted) {
@@ -208,6 +228,26 @@ fun MemberSearchAndAddDialog(
         (searchQuery.contains("@") && searchQuery.trim().lowercase() == selfEmail)
     )
 
+    if (showContactsDisclosure) {
+        ProminentDisclosureDialog(
+            type = DisclosureType.ContactsAccess,
+            onConfirm = {
+                showContactsDisclosure = false
+                try {
+                    contactPermissionState.launchPermissionRequest()
+                } catch (_: Exception) {
+                    try {
+                        val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = android.net.Uri.fromParts("package", context.packageName, null)
+                        }
+                        context.startActivity(intent)
+                    } catch (_: Exception) {}
+                }
+            },
+            onDismiss = { showContactsDisclosure = false }
+        )
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
@@ -247,8 +287,7 @@ fun MemberSearchAndAddDialog(
                                     .fillMaxWidth()
                                     .clickable {
                                         val name = searchQuery.trim()
-                                        val email = if (name.contains("@")) name else "$name@splitup.app"
-                                        onAddMember(name, email, false, false)
+                                        onAddMember(name, customMemberEmail(name), true, true)
                                     },
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -266,8 +305,7 @@ fun MemberSearchAndAddDialog(
                                     Button(
                                         onClick = {
                                             val name = searchQuery.trim()
-                                            val email = if (name.contains("@")) name else "$name@splitup.app"
-                                            onAddMember(name, email, false, false)
+                                            onAddMember(name, customMemberEmail(name), true, true)
                                         },
                                         modifier = Modifier.height(36.dp),
                                         shape = RoundedCornerShape(8.dp)
@@ -335,16 +373,7 @@ fun MemberSearchAndAddDialog(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         TextButton(
-                                            onClick = {
-                                                try {
-                                                    contactPermissionState.launchPermissionRequest()
-                                                } catch (_: Exception) {
-                                                    val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                                        data = android.net.Uri.fromParts("package", context.packageName, null)
-                                                    }
-                                                    context.startActivity(intent)
-                                                }
-                                            }
+                                            onClick = { showContactsDisclosure = true }
                                         ) {
                                             Text(stringResource(R.string.group_section_contacts_grant))
                                         }
@@ -512,8 +541,7 @@ fun MemberSearchAndAddDialog(
                                     .fillMaxWidth()
                                     .clickable {
                                         if (!isCustomSelfOrExisting) {
-                                            val customEmail = if (searchQuery.contains("@")) searchQuery.trim() else ""
-                                            onAddMember(searchQuery.trim(), customEmail, true, true)
+                                            onAddMember(searchQuery.trim(), customMemberEmail(searchQuery), true, true)
                                         }
                                     },
                                 shape = RoundedCornerShape(12.dp),
@@ -533,8 +561,7 @@ fun MemberSearchAndAddDialog(
                                     if (!isCustomSelfOrExisting) {
                                         Button(
                                             onClick = {
-                                                val customEmail = if (searchQuery.contains("@")) searchQuery.trim() else ""
-                                                onAddMember(searchQuery.trim(), customEmail, true, true)
+                                                onAddMember(searchQuery.trim(), customMemberEmail(searchQuery), true, true)
                                             },
                                             modifier = Modifier.height(36.dp),
                                             shape = RoundedCornerShape(8.dp)

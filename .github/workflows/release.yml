@@ -13,6 +13,21 @@ jobs:
       contents: write
 
     steps:
+      - name: Require a release tag that matches the app version
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF_TYPE}" != "tag" ]; then
+            echo "::error::Release workflow must run from a version tag (vX.Y.Z). workflow_dispatch on a branch is refused."
+            exit 1
+          fi
+          TAG="${GITHUB_REF_NAME#v}"
+          VERSION=$(sed -n 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"\([^"]*\)"/\1/p' app/build.gradle.kts | head -1)
+          if [ "$TAG" != "$VERSION" ]; then
+            echo "::error::Tag v${TAG} does not match versionName ${VERSION} in app/build.gradle.kts"
+            exit 1
+          fi
+          echo "Tag v${TAG} matches versionName ${VERSION}"
+
       - name: Checkout Code
         uses: actions/checkout@v4
 
@@ -33,10 +48,10 @@ jobs:
           python scripts/sync_release_version.py
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          git add README.md landing/index.html
+          git add README.md landing/index.html landing/test/index.html landing/report/index.html
           # Only react to changes the sync itself made — unrelated worktree
           # noise (e.g. chmod on gradlew) must not trigger a bogus commit.
-          if ! git diff --quiet -- README.md landing/index.html || ! git diff --staged --quiet -- README.md landing/index.html; then
+          if ! git diff --quiet -- README.md landing/index.html landing/test/index.html landing/report/index.html || ! git diff --staged --quiet -- README.md landing/index.html landing/test/index.html landing/report/index.html; then
             git commit -m "chore: auto-sync version and changelogs [skip ci]"
             git push origin HEAD:main || echo "sync commit could not be pushed (non-branch checkout); release continues"
           else
@@ -72,6 +87,10 @@ jobs:
             exit 1
           fi
 
+      - name: Run unit tests and lint before the release build
+        run: |
+          ./gradlew test lintDebug --no-daemon
+
       - name: Build Signed Release APK & AAB
         run: |
           ./gradlew assembleRelease bundleRelease --no-daemon
@@ -99,6 +118,21 @@ jobs:
               fi
             done
             echo "OK: $APK is signed with the release key ($EXPECTED)"
+          done
+
+          # The AAB is what goes to Play. Verify it carries the same release key.
+          for AAB in app/build/outputs/bundle/release/*.aab; do
+            echo "Checking $AAB"
+            GOT_AAB=$(keytool -printcert -jarfile "$AAB" 2>/dev/null | sed -n 's/.*SHA256: //p' | tr -d ':' | tr 'A-F' 'a-f' | sort -u | head -1)
+            if [ -z "$GOT_AAB" ]; then
+              echo "::error::$AAB has no signer certificate"
+              exit 1
+            fi
+            if [ "$GOT_AAB" != "$WANT" ]; then
+              echo "::error::$AAB is signed with $GOT_AAB, not the release key $EXPECTED"
+              exit 1
+            fi
+            echo "OK: $AAB is signed with the release key ($EXPECTED)"
           done
 
       # R8 can strip a constructor that Android needs to build a class by

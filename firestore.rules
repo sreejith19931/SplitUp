@@ -59,17 +59,15 @@ service cloud.firestore {
         && groupData(groupId).ownerEmail.lower() == userEmail();
     }
 
-    // A member other than the owner may change only their own row: their own
-    // uid in memberUids, their own address in memberEmails, and no other member
-    // row. Owner fields and the member list belong to the owner alone.
+    // R53: a member other than the owner may change ONLY their own uid/email
+    // entry (add or remove themselves) and updatedAt. Every other field on the
+    // group document — expenses, member lists, tombstones, accounts, name,
+    // requireApproval — belongs to the owner.
     function onlyOwnRowChanged(old, new) {
-      return !('ownerEmail' in new.diff(old).affectedKeys())
-        && !('approvalMode' in new.diff(old).affectedKeys())
-        && !('requireApproval' in new.diff(old).affectedKeys())
-        && (!('members' in new.diff(old).affectedKeys())
-            || new.members.size() == old.members.size())
+      return new.diff(old).affectedKeys().hasOnly(['memberEmails', 'memberUids', 'updatedAt'])
         && (!('memberEmails' in new.diff(old).affectedKeys())
-            || new.memberEmails.removeAll(old.memberEmails).removeAll([userEmail()]).size() == 0)
+            || (old.memberEmails.removeAll(new.memberEmails).removeAll([userEmail()]).size() == 0
+                && new.memberEmails.removeAll(old.memberEmails).removeAll([userEmail()]).size() == 0))
         && (!('memberUids' in new.diff(old).affectedKeys())
             || (old.memberUids.removeAll(new.memberUids).removeAll([uid()]).size() == 0
                 && new.memberUids.removeAll(old.memberUids).removeAll([uid()]).size() == 0));
@@ -85,9 +83,10 @@ service cloud.firestore {
 
     // ---------- User profiles & private data ----------
 
-    // Profiles are readable by any signed-in user for contact matching / Find Friends.
+    // R54: only the owner reads a profile. Other clients resolve contacts by
+    // exact email through user_lookup documents (get by id only, no list).
     match /users/{userId} {
-      allow read: if isSignedIn();
+      allow read: if isSignedIn() && uid() == userId;
       allow write: if isSignedIn() && uid() == userId;
     }
 
@@ -101,7 +100,9 @@ service cloud.firestore {
     // keyed by the user's lowercase email. Bounded public surface (name, email,
     // payment handles) so clients never need to scan the users collection.
     match /user_lookup/{emailId} {
-      allow read: if isSignedIn();
+      // Exact document get by id is allowed; enumerating the collection is not.
+      allow get: if isSignedIn();
+      allow list: if false;
       allow write: if isSignedIn()
         && request.auth.token.email != null
         && request.auth.token.email.lower() == emailId;
@@ -122,7 +123,8 @@ service cloud.firestore {
       // change their own row (see onlyOwnRowChanged).
       allow update: if (isMemberIn(resource.data) || isMemberIn(request.resource.data))
         && (isGroupOwner(groupId) || onlyOwnRowChanged(resource.data, request.resource.data));
-      allow delete: if isMemberIn(resource.data);
+      // R53: only the owner may delete the shared group.
+      allow delete: if isGroupOwner(groupId);
 
       // Invite preview. The only document a non-member may read. It holds the
       // group name, the owner's display name, the member count, the token

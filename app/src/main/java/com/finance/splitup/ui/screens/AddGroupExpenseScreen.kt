@@ -15,6 +15,8 @@ import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +48,28 @@ import com.finance.splitup.ui.theme.SplitUpType
  * text setting, and the scale is capped here in case the labels still do not
  * fit (the same fix as the bottom-bar labels).
  */
+internal data class ExpenseMember(
+    val key: String,
+    val name: String,
+    val email: String,
+    val isSelf: Boolean,
+    val isPending: Boolean
+)
+
+/** One key per member row. Same-name accounts get an email-qualified key so
+ *  the payer and split checkboxes/amounts stay separate. */
+internal fun expenseMemberRows(
+    group: com.finance.splitup.data.Group?,
+    selfName: String,
+    selfEmail: String
+): List<ExpenseMember> {
+    if (group == null) return emptyList()
+    return com.finance.splitup.data.GroupMemberRows.of(group, selfName, selfEmail).map { row ->
+        val key = if (row.isNamesake && row.email.isNotBlank()) "${row.name} (${row.email})" else row.name
+        ExpenseMember(key, row.name, row.email, row.isSelf, row.isPending)
+    }
+}
+
 internal const val SPLIT_SEGMENT_MAX_TEXT_SCALE = 1.2f
 
 internal fun splitSegmentTextScale(fontScale: Float): Float =
@@ -64,29 +88,29 @@ fun AddGroupExpenseScreen(
     val group = groups.find { it.id == groupId }
     val existingExpense = remember(group, expenseId) { group?.expenses?.find { it.id == expenseId } }
 
-    var title by remember { mutableStateOf(existingExpense?.title ?: "") }
-    var amount by remember { mutableStateOf(existingExpense?.amount?.let { com.finance.splitup.data.LocaleFormats.fixed2(it) } ?: "") }
-    var selectedCategory by remember { mutableStateOf(existingExpense?.category ?: ExpenseCategories.FOOD) }
-    var selectedCurrency by remember { mutableStateOf(existingExpense?.currency ?: group?.expenses?.firstOrNull()?.currency ?: viewModel.defaultCurrency) }
+    var title by rememberSaveable(groupId, expenseId) { mutableStateOf(existingExpense?.title ?: "") }
+    var amount by rememberSaveable(groupId, expenseId) { mutableStateOf(existingExpense?.amount?.let { com.finance.splitup.data.LocaleFormats.fixed2(it) } ?: "") }
+    var selectedCategory by rememberSaveable(groupId, expenseId) { mutableStateOf(existingExpense?.category ?: ExpenseCategories.FOOD) }
+    var selectedCurrency by rememberSaveable(groupId, expenseId) { mutableStateOf(existingExpense?.currency ?: group?.expenses?.firstOrNull()?.currency ?: viewModel.defaultCurrency) }
     var expandedCurrencyDropdown by remember { mutableStateOf(false) }
     var expandedCategoryDropdown by remember { mutableStateOf(false) }
     val currentUserName = viewModel.currentUserName
-    var paidBy by remember(group, existingExpense) {
+    // One row per member account. A namesake row gets an email-qualified key
+    // so the payer and split checkboxes/amounts stay separate.
+    val memberRows = remember(group, currentUserName, viewModel.currentUserEmail) {
+        expenseMemberRows(group, currentUserName, viewModel.currentUserEmail)
+    }
+    fun keyForLegacyMember(text: String): String =
+        memberRows.firstOrNull { it.key == text || it.name == text || (it.email.isNotBlank() && it.email.equals(text, true)) }?.key ?: text
+    var paidBy by rememberSaveable(groupId, expenseId) {
         mutableStateOf(
-            existingExpense?.paidBy
-                ?: group?.allMembers?.withIndex()?.find { (index, member) ->
-                    // Row-based: two accounts can share a display name (the
-                    // two-phone accounts differ only in one letter's case), so a
-                    // name match picked the other account as the payer.
-                    com.finance.splitup.data.GroupIdentity.isMe(
-                        group, member, currentUserName, viewModel.currentUserEmail, index
-                    )
-                }?.value
+            existingExpense?.paidBy?.let { keyForLegacyMember(it) }
+                ?: memberRows.firstOrNull { it.isSelf && !it.isPending }?.key
                 ?: currentUserName
         )
     }
-    var expenseDate by remember { mutableStateOf(existingExpense?.date ?: "Today") }
-    var splitMode by remember { mutableStateOf(existingExpense?.splitMode ?: "EQUAL") } // "EQUAL" or "CUSTOM"
+    var expenseDate by rememberSaveable(groupId, expenseId) { mutableStateOf(existingExpense?.date ?: "Today") }
+    var splitMode by rememberSaveable(groupId, expenseId) { mutableStateOf(existingExpense?.splitMode ?: "EQUAL") } // "EQUAL" or "CUSTOM"
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
     var showSingleParticipantWarning by remember { mutableStateOf(false) }
@@ -95,25 +119,41 @@ fun AddGroupExpenseScreen(
 
     val currencySymbol = Currencies.getSymbol(selectedCurrency)
 
-    val splitAmong = remember(group, existingExpense) {
+    val splitAmong = rememberSaveable(
+        groupId, expenseId,
+        saver = listSaver(
+            save = { state -> state.entries.flatMap { listOf(it.key, it.value) } },
+            restore = { flat -> mutableStateMapOf<String, Boolean>().apply { for (i in flat.indices step 2) put(flat[i] as String, flat[i + 1] as Boolean) } }
+        )
+    ) {
         mutableStateMapOf<String, Boolean>().apply {
             val defaultMembers = existingExpense?.splitAmong?.ifEmpty { null }
                 ?: existingExpense?.memberSplits?.keys?.toList()
                 ?: group?.members
                 ?: emptyList()
-            group?.allMembers?.forEach { member ->
+            memberRows.forEach { member ->
                 // #29: a new shared expense starts split among everyone. The old
                 // default ticked only "You", so a "shared" amount silently
                 // became 100% the creator's debt.
-                this[member] = if (existingExpense != null) defaultMembers.contains(member) else true
+                this[member.key] = if (existingExpense != null) {
+                    defaultMembers.any { it == member.key || it == member.name }
+                } else true
             }
         }
     }
 
-    val customAmounts = remember(group, existingExpense) {
+    val customAmounts = rememberSaveable(
+        groupId, expenseId,
+        saver = listSaver(
+            save = { state -> state.entries.flatMap { listOf(it.key, it.value) } },
+            restore = { flat -> mutableStateMapOf<String, String>().apply { for (i in flat.indices step 2) put(flat[i] as String, flat[i + 1] as String) } }
+        )
+    ) {
         mutableStateMapOf<String, String>().apply {
-            group?.allMembers?.forEach { member ->
-                this[member] = existingExpense?.memberSplits?.get(member)?.let { com.finance.splitup.data.LocaleFormats.fixed2(it) } ?: ""
+            memberRows.forEach { member ->
+                this[member.key] = existingExpense?.memberSplits?.get(member.key)?.let { com.finance.splitup.data.LocaleFormats.fixed2(it) }
+                    ?: existingExpense?.memberSplits?.get(member.name)?.let { com.finance.splitup.data.LocaleFormats.fixed2(it) }
+                    ?: ""
             }
         }
     }
@@ -132,7 +172,7 @@ fun AddGroupExpenseScreen(
     // instead of saving it as today.
     val finalDate = com.finance.splitup.data.DateUtils.normalizeExpenseDate(expenseDate) ?: expenseDate
     val activeSplit = splitAmong.filter { it.value }.keys.toList()
-    val customSum = group?.allMembers?.filter { splitAmong[it] == true }?.sumOf { customAmounts[it]?.parseAmount() ?: 0.0 } ?: 0.0
+    val customSum = memberRows.filter { splitAmong[it.key] == true }.sumOf { customAmounts[it.key]?.parseAmount() ?: 0.0 }
     val diffCent = rawAmount - customSum
     val isSplitValid = if (splitMode == "EQUAL") {
         activeSplit.isNotEmpty()
@@ -259,7 +299,7 @@ fun AddGroupExpenseScreen(
                                     )
                                 } else {
                                     isSubmitting = true
-                                    val initialSplitsMap = group?.allMembers?.filter { splitAmong[it] == true }?.associateWith { customAmounts[it]?.parseAmount() ?: 0.0 }?.toMutableMap() ?: mutableMapOf()
+                                    val initialSplitsMap = memberRows.filter { splitAmong[it.key] == true }.associate { it.key to (customAmounts[it.key]?.parseAmount() ?: 0.0) }.toMutableMap()
                                     if (abs(diffCent) > 0.0001) {
                                         // Round the remainder onto the payer, or onto
                                         // the first split member when the payer isn't
@@ -438,7 +478,9 @@ fun AddGroupExpenseScreen(
                 OutlinedTextField(
                     value = amount,
                     onValueChange = {
-                        amount = it.filter { c -> c.isDigit() || c == '.' }
+                        // Keep one decimal separator (comma or dot) so 12,50 is
+                        // parsed as 12.50 instead of being joined into 1250.
+                        amount = filterPriceInput(it)
                         errorMessage = null
                         showSingleParticipantWarning = false
                     },
@@ -538,12 +580,7 @@ fun AddGroupExpenseScreen(
             // One person from a list of taps: a drop-down, never typed text. The
             // rows follow the member list, so two accounts with the same name keep
             // their own row (two-phone QA, 11 Dec).
-            val payerRows = remember(group, paidBy, currentUserName) {
-                if (group == null) emptyList()
-                else com.finance.splitup.data.GroupMemberRows.joined(
-                    com.finance.splitup.data.GroupMemberRows.of(group, currentUserName, viewModel.currentUserEmail)
-                )
-            }
+            val payerRows = remember(memberRows) { memberRows.filter { !it.isPending } }
             var payerMenuOpen by remember { mutableStateOf(false) }
             if (group != null) {
                 ExposedDropdownMenuBox(
@@ -551,8 +588,9 @@ fun AddGroupExpenseScreen(
                     onExpandedChange = { payerMenuOpen = it }
                 ) {
                     OutlinedTextField(
-                        value = payerRows.firstOrNull { it.name.trim() == paidBy.trim() }?.label
-                            ?: if (paidBy == "You") "You" else paidBy,
+                        value = payerRows.firstOrNull { it.key == paidBy }?.let { row ->
+                            if (row.isSelf) "You" else row.name
+                        } ?: if (paidBy == "You") "You" else paidBy,
                         onValueChange = {},
                         readOnly = true,
                         singleLine = true,
@@ -571,14 +609,14 @@ fun AddGroupExpenseScreen(
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        if (row.isNamesake && row.email.isNotBlank())
-                                            "${row.label} · ${row.email}"
-                                        else row.label
+                                        if (row.email.isNotBlank() && memberRows.count { it.name == row.name } > 1)
+                                            "${if (row.isSelf) "You" else row.name} · ${row.email}"
+                                        else if (row.isSelf) "You" else row.name
                                     )
                                 },
                                 leadingIcon = { MemberAvatar(name = row.name, size = 22.dp) },
                                 onClick = {
-                                    paidBy = row.name
+                                    paidBy = row.key
                                     payerMenuOpen = false
                                 }
                             )
@@ -629,7 +667,7 @@ fun AddGroupExpenseScreen(
 
             if (splitMode == "EQUAL") {
                 Text(stringResource(R.string.add_group_expense_split_among), style = SplitUpType.SectionTitle)
-                val participantCount = group?.allMembers?.count { splitAmong[it] == true } ?: 0
+                val participantCount = memberRows.count { splitAmong[it.key] == true }
                 if (group != null && participantCount == 1) {
                     // #29: say out loud that a one-person "split" is not shared.
                     Surface(
@@ -645,7 +683,7 @@ fun AddGroupExpenseScreen(
                         )
                     }
                 }
-                group?.allMembers?.forEach { member ->
+                memberRows.forEach { member ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -663,13 +701,16 @@ fun AddGroupExpenseScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                MemberAvatar(name = member, size = 32.dp)
-                                Text(member, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                MemberAvatar(name = member.name, size = 32.dp)
+                                Text(
+                                    if (member.isSelf) "You" else member.name,
+                                    fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
                             }
                             Checkbox(
-                                checked = splitAmong[member] == true,
+                                checked = splitAmong[member.key] == true,
                                 onCheckedChange = { checked ->
-                                    splitAmong[member] = checked
+                                    splitAmong[member.key] = checked
                                     showSingleParticipantWarning = false
                                     errorMessage = null
                                 }
@@ -690,17 +731,15 @@ fun AddGroupExpenseScreen(
                                 val allKeys = splitAmong.keys.toList()
                                 val selectedMembers = allKeys.filter { splitAmong[it] == true }
                                 if (total > 0.0 && selectedMembers.isNotEmpty()) {
-                                    val share = kotlin.math.round((total / selectedMembers.size) * 100) / 100.0
+                                    val shares = com.finance.splitup.domain.MoneyMath.splitEvenlyInMinorUnits(
+                                        com.finance.splitup.domain.MoneyMath.toMinorUnits(total), selectedMembers.size
+                                    )
                                     allKeys.forEach { member ->
-                                        if (selectedMembers.contains(member)) {
-                                            val index = selectedMembers.indexOf(member)
-                                            val amountToAssign = if (index == selectedMembers.size - 1) {
-                                                val runningSum = share * (selectedMembers.size - 1)
-                                                kotlin.math.round((total - runningSum) * 100) / 100.0
-                                            } else {
-                                                share
-                                            }
-                                            customAmounts[member] = com.finance.splitup.data.LocaleFormats.fixed2(amountToAssign)
+                                        val index = selectedMembers.indexOf(member)
+                                        if (index >= 0) {
+                                            customAmounts[member] = com.finance.splitup.data.LocaleFormats.fixed2(
+                                                com.finance.splitup.domain.MoneyMath.fromMinorUnits(shares[index])
+                                            )
                                         } else {
                                             customAmounts[member] = "0.00"
                                         }
@@ -739,8 +778,8 @@ fun AddGroupExpenseScreen(
                         }
                     }
                 }
-                group?.allMembers?.forEach { member ->
-                    val isChecked = splitAmong[member] == true
+                memberRows.forEach { member ->
+                    val isChecked = splitAmong[member.key] == true
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -761,20 +800,20 @@ fun AddGroupExpenseScreen(
                                 Checkbox(
                                     checked = isChecked,
                                     onCheckedChange = { checked ->
-                                        splitAmong[member] = checked
+                                        splitAmong[member.key] = checked
                                         if (!checked) {
-                                            customAmounts[member] = "0.00"
+                                            customAmounts[member.key] = "0.00"
                                         }
                                     }
                                 )
-                                MemberAvatar(name = member, size = 32.dp)
-                                Text(member, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                MemberAvatar(name = member.name, size = 32.dp)
+                                Text(if (member.isSelf) "You" else member.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             }
                             if (isChecked) {
                                 OutlinedTextField(
-                                    value = customAmounts[member] ?: "",
+                                    value = customAmounts[member.key] ?: "",
                                     onValueChange = { newVal ->
-                                        customAmounts[member] = newVal.filter { c -> c.isDigit() || c == '.' }
+                                        customAmounts[member.key] = filterPriceInput(newVal)
                                         errorMessage = null
                                     },
                                     label = { Text(stringResource(R.string.add_group_expense_amount_label, currencySymbol)) },
@@ -791,7 +830,7 @@ fun AddGroupExpenseScreen(
                 }
 
                 val totalAmt = amount.parseAmount()
-                val customSum = group?.allMembers?.filter { splitAmong[it] == true }?.sumOf { customAmounts[it]?.parseAmount() ?: 0.0 } ?: 0.0
+                val customSum = memberRows.filter { splitAmong[it.key] == true }.sumOf { customAmounts[it.key]?.parseAmount() ?: 0.0 }
                 val diff = totalAmt - customSum
                 val isFullyAllocated = abs(diff) < 0.01 && totalAmt > 0.0
                 val allocProgress = if (totalAmt > 0) (customSum / totalAmt).coerceIn(0.0, 1.0).toFloat() else 0f

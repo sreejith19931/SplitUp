@@ -116,6 +116,14 @@ internal fun alertsNeedingAttention(count: Int): String =
 internal fun clearAllConfirmTitle(count: Int): String =
     if (count == 1) "Clear this alert?" else "Clear all $count alerts?"
 
+@Composable
+internal fun approvalRequestTypeLabel(type: String): String = when (type) {
+    "EXPENSE_EDIT", "EXPENSE_ADD" -> stringResource(R.string.group_request_edit)
+    "EXPENSE_DELETE" -> stringResource(R.string.group_request_delete)
+    "SETTLEMENT_RECORD" -> stringResource(R.string.group_request_settlement)
+    else -> stringResource(R.string.group_request_change)
+}
+
 internal fun clearAllConfirmBody(pendingCount: Int): String = when {
     pendingCount == 1 -> "1 pending approval request will be declined. This cannot be undone."
     pendingCount > 1 -> "$pendingCount pending approval requests will be declined. This cannot be undone."
@@ -182,10 +190,10 @@ fun NotificationsScreen(
     ) {
         val list = mutableListOf<AlertItem>()
         groups.forEach { g ->
-            val myBal = viewModel.getUserNetBalance(g)
+            val myBal = viewModel.getUserNetBalance(g, viewModel.defaultCurrency)
             // The key must not follow the language, or a language change would
             // make every dismissed alert come back.
-            val key = "group_bal_${g.id}_${Math.round(myBal * 100)}"
+            val key = groupBalanceAlertKey(g.id, myBal)
             val sym = com.finance.splitup.data.Currencies.getSymbol(viewModel.defaultCurrency)
             // Recency of the balance is the newest change to the group or its
             // expenses, so the alert shows a real age instead of none.
@@ -230,7 +238,7 @@ fun NotificationsScreen(
             val isInc = r.isIncome || r.category == com.finance.splitup.data.ExpenseCategories.INCOME
             // Key includes the due date: dismissing one cycle's reminder must
             // not silence the next cycle's reminder for the same item.
-            val key = "recurring_${r.id}_${r.nextDueDate}"
+            val key = recurringAlertKey(r.id, r.nextDueDate)
             // The stored date is a fixed form; the screen shows the device form.
             val dueText = com.finance.splitup.data.DateUtils.formatDisplayDate(r.nextDueDate)
             val msg = String.format(
@@ -255,7 +263,7 @@ fun NotificationsScreen(
         }
         budgets.forEach { (cat, limit) ->
             val spent = viewModel.getSpendingForCategory(cat)
-            val key = "budget_${cat}_${limit.toInt()}_${Math.round(spent * 100)}"
+            val key = budgetAlertKey(cat, limit, spent)
             val sym = com.finance.splitup.data.Currencies.getSymbol(viewModel.defaultCurrency)
             val lastSpentAt = expenses.filter { it.category == cat }.maxOfOrNull { it.updatedAt } ?: 0L
             val ageLabel = relativeTime(lastSpentAt, context)
@@ -581,7 +589,7 @@ fun NotificationsScreen(
                                         color = MaterialTheme.colorScheme.primary
                                     ) {
                                         Text(
-                                            req.requestType.replace("_", " "),
+                                            approvalRequestTypeLabel(req.requestType),
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                             fontSize = 11.sp,
                                             color = MaterialTheme.colorScheme.onPrimary,
@@ -594,7 +602,7 @@ fun NotificationsScreen(
                                     stringResource(
                                         R.string.notifications_request_message,
                                         req.requestedBy,
-                                        req.requestType.lowercase().replace("_", " "),
+                                        approvalRequestTypeLabel(req.requestType),
                                         req.groupName
                                     ),
                                     style = MaterialTheme.typography.bodyMedium,

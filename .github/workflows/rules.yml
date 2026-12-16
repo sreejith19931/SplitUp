@@ -5,10 +5,16 @@ on:
     branches: [ main ]
     paths:
       - 'firestore.rules'
+      - 'firestore.rules.phase1'
+      - 'firebase.phase1.json'
+      - 'storage.rules'
       - 'firestore-tests/**'
   pull_request:
     paths:
       - 'firestore.rules'
+      - 'firestore.rules.phase1'
+      - 'firebase.phase1.json'
+      - 'storage.rules'
       - 'firestore-tests/**'
   workflow_dispatch:
 

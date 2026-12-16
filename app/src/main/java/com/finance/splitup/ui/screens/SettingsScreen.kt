@@ -80,12 +80,6 @@ fun SettingsScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
-        try {
-            com.finance.splitup.data.CurrencyApiService.updateLiveRates()
-        } catch (_: Exception) {}
-    }
-
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
         topBar = {

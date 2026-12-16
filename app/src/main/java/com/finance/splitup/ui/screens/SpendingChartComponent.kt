@@ -54,14 +54,13 @@ fun SpendingDonutChart(
 ) {
     val spendingExpenses = remember(expenses) { expenses.filter { it.category != ExpenseCategories.INCOME } }
     val totalSpent = remember(spendingExpenses, defaultCurrency) {
-        spendingExpenses.sumOf { Currencies.convert(it.amount, it.currency, defaultCurrency) }
+        sumConvertedExpenses(spendingExpenses, defaultCurrency)
     }
     val currencySymbol = Currencies.getSymbol(defaultCurrency)
     val spendingCategories = remember { ExpenseCategories.all.filter { it != ExpenseCategories.INCOME } }
     val categoryAmounts = remember(spendingExpenses, defaultCurrency) {
         spendingCategories.associateWith { category ->
-            spendingExpenses.filter { it.category == category }
-                .sumOf { Currencies.convert(it.amount, it.currency, defaultCurrency) }
+            sumConvertedExpenses(spendingExpenses.filter { it.category == category }, defaultCurrency)
         }
     }
 
@@ -175,7 +174,7 @@ fun SpendingDonutChart(
 fun SpendingVelocityInsightCard(expenses: List<Expense>, defaultCurrency: String = Currencies.EUR, onClick: () -> Unit = {}) {
     val spendingExpenses = remember(expenses) { expenses.filter { it.category != ExpenseCategories.INCOME } }
     val totalSpent = remember(spendingExpenses, defaultCurrency) {
-        spendingExpenses.sumOf { Currencies.convert(it.amount, it.currency, defaultCurrency) }
+        sumConvertedExpenses(spendingExpenses, defaultCurrency)
     }
     val insightText = when {
         totalSpent < 100.0 -> stringResource(R.string.chart_insight_excellent)
@@ -287,7 +286,7 @@ fun BudgetAndCategoryAnalyticsCard(
 
     val spendingExpenses = remember(expenses) { expenses.filter { it.category != ExpenseCategories.INCOME } }
     val totalSpent = remember(spendingExpenses, defaultCurrency) {
-        spendingExpenses.sumOf { Currencies.convert(it.amount, it.currency, defaultCurrency) }
+        sumConvertedExpenses(spendingExpenses, defaultCurrency)
     }
     val totalLimit = remember(budgets) { budgets.values.sum() }
     val currencySymbol = Currencies.getSymbol(defaultCurrency)
@@ -380,8 +379,7 @@ fun BudgetAndCategoryAnalyticsCard(
 
                     val categoryAmounts = remember(spendingExpenses, defaultCurrency, spendingCategories) {
                         spendingCategories.associateWith { category ->
-                            spendingExpenses.filter { it.category == category }
-                                .sumOf { Currencies.convert(it.amount, it.currency, defaultCurrency) }
+                            sumConvertedExpenses(spendingExpenses.filter { it.category == category }, defaultCurrency)
                         }
                     }
 
@@ -409,7 +407,7 @@ fun BudgetAndCategoryAnalyticsCard(
                                 spendingExpenses.filter { it.category == category }
                             }
                             val spent = remember(categoryExpenses, defaultCurrency) {
-                                categoryExpenses.sumOf { Currencies.convert(it.amount, it.currency, defaultCurrency) }
+                                sumConvertedExpenses(categoryExpenses, defaultCurrency)
                             }
                             // Unset budget: no progress bar rather than a
                             // phantom default limit.
@@ -438,6 +436,7 @@ fun BudgetAndCategoryAnalyticsCard(
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable {
                                         selectedCategoryFilter = if (selectedCategoryFilter == category) null else category
+                                        expandedCategoryAccordion = if (expandedCategoryAccordion == category) null else category
                                         onCategoryClick(category)
                                     },
                                 shape = RoundedCornerShape(12.dp),

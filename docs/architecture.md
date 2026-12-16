@@ -13,7 +13,7 @@ Short notes on the parts that are easy to break. Gap #47.
 
 ## Local data
 
-- Room `AppDatabase`, version 26. Schemas are exported to `app/schemas`; keep
+- Room `AppDatabase`, version 29. Schemas are exported to `app/schemas`; keep
   them in git and bump the version with a migration for every column change.
 - A row has `updatedAt` and `isDirty`. Dirty rows are pushed, then marked clean.
 
@@ -44,6 +44,8 @@ Short notes on the parts that are easy to break. Gap #47.
 
 ## Tests
 
-- `./gradlew testDebugUnitTest` — 200+ unit tests, runs in CI.
+- `./gradlew testDebugUnitTest` — unit tests, run in CI. Cloud sync, restore,
+  ownership, approvals and Play policy notes need the latest fixes tracked in
+  `docs/ANALYSIS-2026-12-16.md`.
 - Firestore rules tests: see `firestore-tests/README.md`.
 - Instrumented tests live in `app/src/androidTest` and are not in CI yet.

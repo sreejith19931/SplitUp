@@ -113,7 +113,9 @@ fun FinanceViewModel.recordSettlementPayment(
     val actualPayer = payer.ifBlank { "You" }
     val actualPayee = payee.ifBlank { "You" }
     val selfName = currentUserName
-    val isSelfPayee = actualPayee.equals(selfName, ignoreCase = true) || actualPayee.equals("You", ignoreCase = true)
+    // R26: identify the payee by account row identity, not only by name.
+    val isSelfPayee = actualPayee.trim().equals("You", ignoreCase = true) ||
+        isPayerSelfFor(actualPayee, group, selfName, currentUserEmail)
 
     val requiresApproval = group.requireApproval && !isSelfPayee
 
@@ -136,8 +138,12 @@ fun FinanceViewModel.recordSettlementPayment(
         // never be delivered or approved — in that case record it directly.
         // Paired by member name, never by list position: members and
         // memberEmails differ in length and order (see GroupMemberEmails).
-        val payeeEmail = com.finance.splitup.data.GroupMemberEmails.of(group, actualPayee)
-            .takeIf { it.isNotBlank() }
+        val payeeRowIndex = group.members.indexOfFirst { it.trim() == actualPayee.trim() }
+        val payeeEmail = (if (payeeRowIndex >= 0) {
+            com.finance.splitup.data.GroupIdentity.emailOf(group, actualPayee, payeeRowIndex)
+        } else {
+            com.finance.splitup.data.GroupMemberEmails.of(group, actualPayee)
+        }).takeIf { it.contains('@') }
 
         if (payeeEmail == null) {
             addGroupExpense(

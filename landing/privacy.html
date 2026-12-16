@@ -183,7 +183,7 @@
 
     <div class="container">
         <h1>Privacy Policy</h1>
-        <p class="subtitle">Effective Date: October 24, 2024 &bull; Last Revised: October 2024</p>
+        <p class="subtitle">Effective Date: October 24, 2024 &bull; Last Revised: December 16, 2026</p>
 
         <div class="card">
             <h2>1. Introduction & Overview</h2>
@@ -198,8 +198,8 @@
                 <li><strong>Financial & Transaction Records:</strong> Individual personal expenses, group expense records, custom split ratios, settlement records, category budgets, and recurring subscriptions created by you.</li>
                 <li><strong>Device Permission Data (Processed Locally):</strong>
                     <ul>
-                        <li><strong>Camera Access (<code>CAMERA</code>):</strong> Used exclusively for real-time, on-device Optical Character Recognition (OCR) receipt parsing via Google ML Kit. Captured image bitmaps are processed in temporary sandbox memory (<code>cacheDir</code>) and are not transmitted to external servers.</li>
-                        <li><strong>Contacts Access (<code>READ_CONTACTS</code>):</strong> Read strictly in-memory on your device to discover which of your phone contacts are registered SplitUp users. Your contact list is never uploaded, stored remotely, or shared with third-party marketers.</li>
+                        <li><strong>Camera Access (<code>CAMERA</code>) and Receipt Photos:</strong> Used for on-device Optical Character Recognition (OCR) receipt parsing via Google ML Kit. Text recognition runs on the phone. The scanned receipt image is stored on the device with the expense. If you turn on cloud sync, that receipt image is uploaded to <strong>Google Firebase Storage</strong> so it can be restored on your other devices; if cloud sync is off, the photo stays on your phone and is not uploaded. Receipt images are deleted when their expense is deleted.</li>
+                        <li><strong>Contacts Access (<code>READ_CONTACTS</code>):</strong> Read strictly in-memory on your device to discover which of your phone contacts are registered SplitUp users. Your contact list is never uploaded, stored remotely, or shared with third-party marketers. A prominent disclosure is shown before the contacts permission is requested.</li>
                         <li><strong>Notification Access (<code>BIND_NOTIFICATION_LISTENER_SERVICE</code>):</strong> Parsed strictly locally on-device to extract monetary figures from incoming bank and wallet application alerts. Notification text is processed in memory and is never logged or transmitted off-device.</li>
                     </ul>
                 </li>
@@ -220,8 +220,10 @@
             <h2>4. Third-Party Service Providers & Sub-Processors</h2>
             <p>We restrict data processing to essential enterprise infrastructure providers operating under strict confidentiality and security standards:</p>
             <ul>
-                <li><strong>Google Firebase (Authentication & Cloud Firestore):</strong> Manages user authentication and encrypted database cloud sync. Data in transit is encrypted using TLS/HTTPS.</li>
-                <li><strong>Google ML Kit (On-Device Vision):</strong> Executes local machine learning text recognition without sending receipt imagery to cloud APIs.</li>
+                <li><strong>Google Firebase (Authentication, Cloud Firestore &amp; Firebase Storage):</strong> Manages user authentication, encrypted database cloud sync, and optional storage of receipt photos when cloud sync is on. Data in transit is encrypted using TLS/HTTPS.</li>
+                <li><strong>Google ML Kit (On-Device Vision):</strong> Executes local machine learning text recognition on the phone without sending receipt imagery to cloud OCR APIs.</li>
+                <li><strong>OneSignal (Push Notifications):</strong> Delivers optional push notifications for group activity and approvals. OneSignal receives the user identifier and push token, plus the notification title and body (which can include a group name and a member's display name). Push notifications can be turned off in Android settings.</li>
+                <li><strong>Vercel Inc. (Website &amp; Push Relay Hosting):</strong> Hosts splitupfin.vercel.app and the push relay endpoint. The website loads Vercel Analytics/Insights, which records page views and basic usage telemetry (such as page path, referrer, and device/browser details). The push relay receives a Firebase ID token and the notification request to forward it to OneSignal.</li>
             </ul>
         </div>
 
@@ -239,7 +241,7 @@
             <p>In accordance with global privacy regulations, including GDPR and CCPA, you retain full ownership and control over your personal data:</p>
             <ul>
                 <li><strong>Right to Data Portability (GDPR Art. 20):</strong> You can export complete copies of your data as encrypted JSON database backups, CSV transactions, or PDF statements directly inside the app.</li>
-                <li><strong>Right to Erasure / Account Deletion (GDPR Art. 17):</strong> You can instantly delete your account and wipe all cloud records inside the app under <em>Settings &gt; Data Management &amp; Backups &gt; Delete Account</em>. Alternatively, you can submit an external request on our <a href="/delete-account" style="color: var(--brand-cyan);">Web Account Deletion Request Portal</a>.</li>
+                <li><strong>Right to Erasure / Account Deletion (GDPR Art. 17):</strong> You can delete your account and cloud records immediately inside the app under <em>Settings &gt; Data Management &amp; Backups &gt; Delete Account</em>. Alternatively, you can send an email request from our <a href="/delete-account" style="color: var(--brand-cyan);">Web Account Deletion page</a>; email requests are handled within 30 days.</li>
             </ul>
         </div>
 

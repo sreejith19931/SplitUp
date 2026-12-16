@@ -235,7 +235,9 @@ fun BugReportScreen(
                         try {
                             val dir = File(context.cacheDir, "bug_report").apply { mkdirs() }
                             val logFile = File(dir, "splitup-log.txt")
-                            logFile.writeText(redacted.text)
+                            // The edited preview is what the user approved: attach
+                            // it, not the unedited redacted log.
+                            logFile.writeText(preview.ifBlank { redacted.text })
                             val uri = FileProvider.getUriForFile(
                                 context,
                                 "${context.packageName}.fileprovider",
@@ -251,6 +253,9 @@ fun BugReportScreen(
                             val chooser = Intent.createChooser(send, shareChooser)
                             chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             context.startActivity(chooser)
+                            if (crashText != null) {
+                                AppLog.clearCrashFile(context)
+                            }
                         } catch (_: Exception) {
                             UiMessage.show(shareFailedText)
                         }

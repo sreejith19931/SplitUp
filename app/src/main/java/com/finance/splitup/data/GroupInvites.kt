@@ -99,10 +99,28 @@ object GroupInvites {
         return request.uid.isNotBlank() && request.email.isNotBlank()
     }
 
-    /** The member list after the owner applies a request, without duplicates. */
+    /**
+     * The member list after the owner applies a request, without duplicates.
+     * Deduplication is by account (email/uid), never by display name: two
+     * accounts can share a name and both must keep their own row.
+     */
     fun membersAfterJoin(group: Group, request: JoinRequest): List<String> {
         val name = request.name.ifBlank { request.email.substringBefore("@") }
-        if (group.members.any { it.equals(name, ignoreCase = true) }) return group.members
+        val email = request.email.trim().lowercase()
+        val uid = request.uid.trim()
+        val alreadyMemberByAccount =
+            (email.isNotBlank() && group.memberEmails.any { it.trim().lowercase() == email }) ||
+                (email.isNotBlank() && group.memberAccounts.any { it.email.trim().lowercase() == email }) ||
+                (uid.isNotBlank() && group.memberAccounts.any { it.uid.trim() == uid }) ||
+                (uid.isNotBlank() && group.memberUids.any { it.trim() == uid })
+        if (alreadyMemberByAccount) return group.members
+        // A member row with this exact name and no known different address is
+        // the same already-added row (covers a list without an email entry).
+        val sameName = group.members.firstOrNull { it.trim().equals(name, ignoreCase = true) }
+        if (sameName != null) {
+            val paired = GroupIdentity.emailOf(group, sameName)
+            if (paired.isBlank() || paired.equals(email, ignoreCase = true)) return group.members
+        }
         return group.members + name
     }
 }

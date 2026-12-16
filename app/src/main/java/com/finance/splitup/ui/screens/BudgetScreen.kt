@@ -82,7 +82,7 @@ fun BudgetScreen(
         }
             .groupBy { it.category }
             .mapValues { entry ->
-                entry.value.sumOf { Currencies.convert(it.amount, it.currency, defaultCurrency) }
+                sumConvertedExpenses(entry.value, defaultCurrency)
             }
     }
 
@@ -269,26 +269,32 @@ fun BudgetScreen(
 
     if (editingCategory != null) {
         val cat = editingCategory!!
+        val parsedLimit = parseBudgetLimit(budgetInput)
         AlertDialog(
             onDismissRequest = { editingCategory = null },
             title = { Text(stringResource(R.string.budget_edit_title, ExpenseCategories.getDisplayName(cat))) },
             text = {
                 OutlinedTextField(
                     value = budgetInput,
-                    onValueChange = { budgetInput = it },
+                    onValueChange = { budgetInput = filterPriceInput(it) },
                     label = { Text(stringResource(R.string.budget_monthly_limit, currencySymbol)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
+                    isError = parsedLimit == null,
+                    supportingText = if (parsedLimit == null) {
+                        { Text(stringResource(R.string.u1_budget_invalid_limit)) }
+                    } else null,
                     shape = RoundedCornerShape(12.dp)
                 )
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        val newLimit = budgetInput.toDoubleOrNull() ?: 200.0
+                        val newLimit = parseBudgetLimit(budgetInput) ?: return@Button
                         onUpdateBudget(cat, newLimit)
                         editingCategory = null
-                    }
+                    },
+                    enabled = parsedLimit != null
                 ) {
                     Text(stringResource(R.string.budget_save))
                 }

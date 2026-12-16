@@ -261,7 +261,10 @@ fun SplitUpApp(
     authViewModel: com.finance.splitup.viewmodel.AuthViewModel = viewModel(),
     currentIntent: android.content.Intent? = null
 ) {
-    var isAppUnlocked by rememberSaveable { mutableStateOf(false) }
+    // R22: never restore the unlocked flag across process death.
+    var isAppUnlocked by remember {
+        mutableStateOf(com.finance.splitup.data.AppLockPolicy.unlockedAfterFreshProcess(viewModel.isBiometricLockEnabled))
+    }
     val backStack = rememberNavBackStack(DashboardRoute)
     val currentRoute = backStack.lastOrNull()
     // Finding #50: Security settings needs to know a guest never signed in.

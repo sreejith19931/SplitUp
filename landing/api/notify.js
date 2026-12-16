@@ -3,10 +3,12 @@
 // The Android app cannot hold the OneSignal REST API key (it would be
 // extractable from the APK). Instead it calls this endpoint with the
 // *sender's own Firebase ID token*; we verify the token against Google's
-// public certs (no service account needed), sanity-check the payload, and
-// only then forward the push to OneSignal with the key from env vars.
+// public certs (no service account needed), sanity-check the payload, check
+// that the sender is a member of the named group (using the sender's own
+// Firestore access), apply a simple per-user rate limit, and only then
+// forward the push to OneSignal with the key from env vars.
 //
-// Required env var: ONESIGNAL_REST_KEY (Vercel → Settings → Environment Variables).
+// Required env var: ONESIGNAL_REST_KEY (Vercel -> Settings -> Environment Variables).
 
 const ONESIGNAL_APP_ID = process.env.ONESIGNAL_APP_ID || "607e86ec-f74c-4419-ab95-2e420c912bde";
 const FIREBASE_PROJECT_ID = "splitup-8b56a";
@@ -15,6 +17,32 @@ const CERTS_URL =
 
 let cachedCerts = null;
 let cachedCertsAt = 0;
+
+// Simple per-instance sliding-window rate limit. Serverless instances are not
+// shared, so this is best-effort protection; a shared store (Redis/Firestore)
+// would be needed for a hard global limit.
+const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
+const RATE_LIMIT_MAX = 60;
+const rateBuckets = new Map();
+
+function isRateLimited(uid) {
+  const now = Date.now();
+  const recent = (rateBuckets.get(uid) || []).filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
+  if (recent.length >= RATE_LIMIT_MAX) {
+    rateBuckets.set(uid, recent);
+    return true;
+  }
+  recent.push(now);
+  rateBuckets.set(uid, recent);
+  if (rateBuckets.size > 1000) {
+    for (const [key, times] of rateBuckets) {
+      if (!times.length || now - times[times.length - 1] >= RATE_LIMIT_WINDOW_MS) {
+        rateBuckets.delete(key);
+      }
+    }
+  }
+  return false;
+}
 
 async function getFirebasePublicCerts() {
   const now = Date.now();
@@ -59,6 +87,45 @@ async function verifyFirebaseIdToken(idToken) {
   return claims; // { sub: uid, email?, name?, ... }
 }
 
+// Reads the group through the sender's own Firestore access (rules still
+// apply) and checks that the sender is a member or the owner. Returns true
+// only when the relationship is proven.
+async function isSenderGroupMember(idToken, groupId, sender) {
+  if (!groupId || groupId.length > 200 || /[/\\]/.test(groupId)) return false;
+  const url =
+    `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}` +
+    `/databases/(default)/documents/groups/${encodeURIComponent(groupId)}`;
+  let res;
+  try {
+    res = await fetch(url, {
+      headers: { Authorization: `Bearer ${idToken}` },
+    });
+  } catch (_e) {
+    return false;
+  }
+  if (!res.ok) return false;
+  let doc;
+  try {
+    doc = await res.json();
+  } catch (_e) {
+    return false;
+  }
+  const fields = doc && doc.fields ? doc.fields : {};
+  const stringArray = (field) => {
+    const values = field?.arrayValue?.values;
+    return Array.isArray(values) ? values.map((v) => String(v.stringValue || "").toLowerCase()) : [];
+  };
+  const uid = String(sender.sub || "").toLowerCase();
+  const email = String(sender.email || "").toLowerCase();
+  const memberUids = stringArray(fields.memberUids);
+  const memberEmails = stringArray(fields.memberEmails);
+  const ownerEmail = String(fields.ownerEmail?.stringValue || "").toLowerCase();
+  if (uid && memberUids.includes(uid)) return true;
+  if (email && memberEmails.includes(email)) return true;
+  if (email && ownerEmail && ownerEmail === email) return true;
+  return false;
+}
+
 function badRequest(res, msg) {
   res.statusCode = 400;
   res.setHeader("Content-Type", "application/json");
@@ -77,12 +144,18 @@ module.exports = async (req, res) => {
     return res.end(JSON.stringify({ error: "Missing Bearer token" }));
   }
 
+  const idToken = authHeader.slice(7);
   let sender;
   try {
-    sender = await verifyFirebaseIdToken(authHeader.slice(7));
+    sender = await verifyFirebaseIdToken(idToken);
   } catch (e) {
     res.statusCode = 401;
     return res.end(JSON.stringify({ error: `Invalid token: ${e.message}` }));
+  }
+
+  if (isRateLimited(sender.sub)) {
+    res.statusCode = 429;
+    return res.end(JSON.stringify({ error: "Too many requests" }));
   }
 
   let body;
@@ -99,16 +172,23 @@ module.exports = async (req, res) => {
 
   if (!title || title.length > 120) return badRequest(res, "Invalid title");
   if (!contents || contents.length > 400) return badRequest(res, "Invalid body");
+  if (!groupId) return badRequest(res, "Missing groupId");
   if (targetUids.length === 0 || targetUids.length > 50) return badRequest(res, "Invalid targetUids");
   if (targetUids.some((u) => !/^[A-Za-z0-9_-]{1,128}$/.test(u))) {
     return badRequest(res, "Invalid target uid format");
+  }
+
+  if (!(await isSenderGroupMember(idToken, groupId, sender))) {
+    res.statusCode = 403;
+    res.setHeader("Content-Type", "application/json");
+    return res.end(JSON.stringify({ error: "Sender is not a member of this group" }));
   }
 
   // Whitelisted, bounded passthrough data for deep-link / dedupe on the client.
   const extraData = {};
   const src = body?.data && typeof body.data === "object" ? body.data : {};
   for (const [k, v] of Object.entries(src)) {
-    if (extraData.length >= 10) break;
+    if (Object.keys(extraData).length >= 10) break;
     if (
       /^(groupId|requestId|requestType|targetId|senderUid|groupName)$/.test(k) &&
       typeof v === "string" &&
@@ -147,7 +227,7 @@ module.exports = async (req, res) => {
     if (!osRes.ok) {
       console.error(`OneSignal rejected notification: ${osRes.status} ${text.slice(0, 300)}`);
       res.statusCode = 502;
-      return res.end(JSON.stringify({ error: "OneSignal rejected the notification" }));
+      return res.end(JSON.stringify({ error: "OneSignal rejected notification" }));
     }
     res.setHeader("Content-Type", "application/json");
     return res.end(JSON.stringify({ ok: true }));

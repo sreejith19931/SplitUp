@@ -179,7 +179,7 @@ class FinanceViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             if (repository != null) {
                 try {
-                    repository.getPendingApprovalRequestsForOwner().collect { list ->
+                    repository.getPendingApprovalRequestsForOwner(currentUserEmail).collect { list ->
                         _pendingApprovalRequestsFallback.value = list.filter { req ->
                             isApprovalActionableByMe(req)
                         }
@@ -228,15 +228,7 @@ class FinanceViewModel @JvmOverloads constructor(
                 return toAppContact(lookupDoc.getString("name"), email, lookupDoc)
             }
 
-            // Fallback: legacy scan over users collection (for members who
-            // haven't written a lookup doc yet).
-            val snapshot = db.collection("users").get().await()
-            for (doc in snapshot.documents) {
-                val email = doc.getString("email") ?: continue
-                if (email.equals(emailQuery.trim(), ignoreCase = true)) {
-                    return toAppContact(doc.getString("name") ?: doc.getString("displayName"), email, doc)
-                }
-            }
+            // R54: no directory scan. Unknown emails simply have no lookup doc yet.
             null
         } catch (_: Exception) {
             null
@@ -265,6 +257,29 @@ class FinanceViewModel @JvmOverloads constructor(
             venmoHandle = doc.getString("venmoHandle") ?: "",
             revolutHandle = doc.getString("revolutHandle") ?: ""
         )
+    }
+
+    /** R54: bounded lookup by exact email document id (allowed by rules). */
+    fun lookupUsersByEmails(emails: Collection<String>) {
+        val wanted = emails.map { it.trim().lowercase() }
+            .filter { it.contains('@') }.distinct().take(200)
+        if (wanted.isEmpty()) return
+        viewModelScope.launch {
+            val found = mutableListOf<com.finance.splitup.data.AppContact>()
+            for (email in wanted) {
+                try {
+                    val db = try { com.google.firebase.firestore.FirebaseFirestore.getInstance() } catch (_: Exception) { null } ?: return@launch
+                    val doc = db.collection("user_lookup").document(email).get().await()
+                    if (doc.exists()) {
+                        found += toAppContact(doc.getString("name"), doc.getString("email") ?: email, doc)
+                    }
+                } catch (_: Exception) {}
+            }
+            if (found.isNotEmpty()) {
+                _registeredUsers.value = (found + _registeredUsers.value).distinctBy { it.email.lowercase() }
+                _registeredUserEmails.value = _registeredUserEmails.value + found.map { it.email.lowercase() }
+            }
+        }
     }
 
     fun fetchRegisteredUsers() {
@@ -341,47 +356,23 @@ class FinanceViewModel @JvmOverloads constructor(
     fun syncUserDisplayNameChange(oldName: String, newName: String) {
         if (oldName.isBlank() || newName.isBlank() || oldName.equals(newName, ignoreCase = true)) return
         viewModelScope.launch {
+            val myEmail = try {
+                com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.email?.lowercase()
+            } catch (_: Exception) { null } ?: currentUserEmail.lowercase()
+            val myUid = try {
+                com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+            } catch (_: Exception) { null } ?: currentUid
             val currentGroups = groups.value
             for (group in currentGroups) {
-                val needsMemberUpdate = group.members.any { it.equals(oldName, ignoreCase = true) }
-                // QA defect #2: a rename used to rewrite createdBy on every group whose
-                // creator name matched, including groups created by the other account when
-                // both accounts share a display name. Only touch createdBy when this is a
-                // single-account group, i.e. every stored member email is mine.
-                val myEmail = try {
-                    com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.email?.lowercase()
-                } catch (_: Exception) { null }
-                val needsCreatorUpdate = shouldRenameGroupCreator(group.createdBy, oldName, group.memberEmails, myEmail)
-                val needsExpenseUpdate = group.expenses.any { 
-                    it.paidBy.equals(oldName, ignoreCase = true) || 
-                    it.splitAmong.any { s -> s.equals(oldName, ignoreCase = true) } ||
-                    it.memberSplits.keys.any { k -> k.equals(oldName, ignoreCase = true) }
-                }
-
-                if (needsMemberUpdate || needsExpenseUpdate || needsCreatorUpdate) {
-                    val updatedMembers = group.members.map { if (it.equals(oldName, ignoreCase = true)) newName else it }
-                    val updatedCreator = if (needsCreatorUpdate) newName else group.createdBy
-                    val updatedExpenses = group.expenses.map { exp ->
-                        val updatedPaidBy = if (exp.paidBy.equals(oldName, ignoreCase = true)) newName else exp.paidBy
-                        val updatedSplitAmong = exp.splitAmong.map { if (it.equals(oldName, ignoreCase = true)) newName else it }
-                        val updatedMemberSplits = exp.memberSplits.mapKeys { if (it.key.equals(oldName, ignoreCase = true)) newName else it.key }
-                        val touched = !updatedPaidBy.equals(exp.paidBy) || updatedSplitAmong != exp.splitAmong || updatedMemberSplits.keys != exp.memberSplits.keys
-                        exp.copy(
-                            paidBy = updatedPaidBy,
-                            splitAmong = updatedSplitAmong,
-                            memberSplits = updatedMemberSplits,
-                            // A rename is a real edit: stamp it so the per-expense
-                            // LWW cloud merge treats it as newer than a remote
-                            // copy that still carries the old name.
-                            updatedAt = if (touched) System.currentTimeMillis() else exp.updatedAt
-                        )
-                    }
-                    val updatedGroup = group.copy(
-                        members = updatedMembers,
-                        createdBy = updatedCreator,
-                        expenses = updatedExpenses,
-                        updatedAt = System.currentTimeMillis()
-                    )
+                // R23: identify self by paired account/email, never by name.
+                val updatedGroup = com.finance.splitup.data.GroupRename.renameSelf(
+                    group = group,
+                    oldName = oldName,
+                    newName = newName,
+                    myEmail = myEmail,
+                    myUid = myUid
+                )
+                if (updatedGroup != null) {
                     persistAndSyncGroup(group.id, updatedGroup)
                 }
             }
@@ -394,8 +385,34 @@ class FinanceViewModel @JvmOverloads constructor(
 
     fun updateDefaultCurrencyAndConvert(newCurrency: String) {
         val oldCurrency = defaultCurrency
+        if (oldCurrency == newCurrency) return
         defaultCurrency = newCurrency
         prefs?.edit()?.putString("default_currency", newCurrency)?.apply()
+        // R3: budgets are stored in the old default currency. Convert the
+        // limits so an unchanged budget does not jump to a wrong scale.
+        val convertLimit: (Double) -> Double = { limit ->
+            if (limit > 0.0) {
+                com.finance.splitup.domain.MoneyMath.round2(
+                    Currencies.convert(limit, oldCurrency, newCurrency)
+                )
+            } else limit
+        }
+        _budgetsFallback.update { budgets ->
+            budgets.mapValues { (_, limit) -> convertLimit(limit) }
+        }
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch {
+                try {
+                    val current = repo.getAllBudgets().first()
+                    current.forEach { (category, limit) ->
+                        if (limit > 0.0) repo.upsertBudget(category, convertLimit(limit))
+                    }
+                } catch (e: Exception) {
+                    com.finance.splitup.data.AppLog.w("FinanceViewModel", "Budget currency conversion failed", e)
+                }
+            }
+        }
         val currentUser = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
         if (currentUser != null) {
             viewModelScope.launch {
@@ -430,12 +447,25 @@ class FinanceViewModel @JvmOverloads constructor(
         _userProfileFallback.value = com.finance.splitup.data.db.UserProfileEntity()
         budgetWarningMessage = null
         currentExtractedReceipt = null
+        currentReceiptImagePath = null
         targetGroupIdForReceipt = null
+        _pendingPayments.value = emptyList()
+        _pendingApprovalRequestsFallback.value = emptyList()
+        _registeredUsers.value = emptyList()
+        _registeredUserEmails.value = emptySet()
+        _recentFriends.value = emptyList()
         clearDismissedNotifications()
         try {
-            val app = getApplication<Application>()
-            com.finance.splitup.data.SyncPrefs.clear(com.finance.splitup.data.SyncPrefs.get(app))
-        } catch (_: Exception) {}
+            // R20: full wipe of pending payments, receipts and per-user prefs.
+            com.finance.splitup.data.LocalDataWipe.wipe(getApplication())
+            resetUiPrefsAfterWipe()
+        } catch (e: Exception) {
+            com.finance.splitup.data.AppLog.w("FinanceViewModel", "Local wipe failed", e)
+            try {
+                val app = getApplication<Application>()
+                com.finance.splitup.data.SyncPrefs.clear(com.finance.splitup.data.SyncPrefs.get(app))
+            } catch (_: Exception) {}
+        }
         if (repository != null) {
             viewModelScope.launch {
                 try {
@@ -445,6 +475,14 @@ class FinanceViewModel @JvmOverloads constructor(
                 }
             }
         }
+    }
+
+    private fun resetUiPrefsAfterWipe() {
+        defaultCurrency = Currencies.EUR
+        themeMode = com.finance.splitup.ui.theme.ThemeMode.SYSTEM
+        isBiometricLockEnabled = false
+        biometricLockTimeoutMins = 0
+        _pendingPortalPayment.value = null
     }
 
     suspend fun clearAllData() {
@@ -648,6 +686,8 @@ class FinanceViewModel @JvmOverloads constructor(
                     }
                 }
             }
+        } else {
+            _activityLogsFallback.update { listOf(log) + it }
         }
     }
 
@@ -665,20 +705,23 @@ class FinanceViewModel @JvmOverloads constructor(
         }
     }
 
+    private val _activityLogsFallback = MutableStateFlow<List<com.finance.splitup.data.db.ActivityLogEntity>>(emptyList())
+
     fun getActivityLogs(groupId: String): kotlinx.coroutines.flow.Flow<List<com.finance.splitup.data.db.ActivityLogEntity>> {
-        return repository?.getActivityLogsForGroup(groupId) ?: kotlinx.coroutines.flow.flowOf(emptyList())
+        return repository?.getActivityLogsForGroup(groupId)
+            ?: kotlinx.coroutines.flow.flowOf(_activityLogsFallback.value.filter { it.groupId == groupId })
     }
 
     val allActivityLogs: StateFlow<List<com.finance.splitup.data.db.ActivityLogEntity>> = if (repository != null) {
         repository.getAllActivityLogs()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     } else {
-        MutableStateFlow<List<com.finance.splitup.data.db.ActivityLogEntity>>(emptyList()).asStateFlow()
+        _activityLogsFallback.asStateFlow()
     }
 
     internal val _pendingApprovalRequestsFallback = MutableStateFlow<List<com.finance.splitup.data.db.GroupApprovalRequestEntity>>(emptyList())
     val pendingApprovalRequests: StateFlow<List<com.finance.splitup.data.db.GroupApprovalRequestEntity>> = if (repository != null) {
-        repository.getPendingApprovalRequestsForOwner()
+        repository.getPendingApprovalRequestsForOwner(currentUserEmail)
             .map { list ->
                 list.filter { req ->
                     isApprovalActionableByMe(req)
@@ -692,7 +735,7 @@ class FinanceViewModel @JvmOverloads constructor(
     /** The signed-in user's OWN pending requests — powers the "approval
      *  pending" badge so a requester can see why their change hasn't applied. */
     val myPendingApprovalRequests: StateFlow<List<com.finance.splitup.data.db.GroupApprovalRequestEntity>> = if (repository != null) {
-        repository.getPendingApprovalRequestsForOwner()
+        repository.getPendingApprovalRequestsForOwner(currentUserEmail)
             .map { list ->
                 list.filter { req ->
                     req.status == "PENDING" && isApprovalSenderMe(req)
@@ -777,8 +820,10 @@ class FinanceViewModel @JvmOverloads constructor(
     fun deleteIncome(id: String) {
         if (repository != null) {
             viewModelScope.launch {
+                val context = try { getApplication<Application>() } catch (_: Exception) { null }
+                com.finance.splitup.data.CloudSyncManager.recordPendingDelete(context, com.finance.splitup.data.PersonalDeletePolicy.keyFor("income", id))
                 repository.deleteIncome(id)
-                com.finance.splitup.data.CloudSyncManager.deleteIncomeFromCloud(id)
+                com.finance.splitup.data.CloudSyncManager.deleteIncomeFromCloud(id, context)
                 triggerImmediateSync()
             }
         } else {
@@ -826,8 +871,10 @@ class FinanceViewModel @JvmOverloads constructor(
     fun deleteInvestment(id: String) {
         if (repository != null) {
             viewModelScope.launch {
+                val context = try { getApplication<Application>() } catch (_: Exception) { null }
+                com.finance.splitup.data.CloudSyncManager.recordPendingDelete(context, com.finance.splitup.data.PersonalDeletePolicy.keyFor("investment", id))
                 repository.deleteInvestment(id)
-                com.finance.splitup.data.CloudSyncManager.deleteInvestmentFromCloud(id)
+                com.finance.splitup.data.CloudSyncManager.deleteInvestmentFromCloud(id, context)
                 triggerImmediateSync()
             }
         } else {
@@ -903,6 +950,17 @@ class FinanceViewModel @JvmOverloads constructor(
      * reminding immediately (previously only the auto-add worker advanced dates).
      */
     fun markSubscriptionPaid(item: com.finance.splitup.data.db.RecurringExpenseEntity) {
+        // R27: validate amount and due date before logging anything.
+        if (!item.amount.isFinite() || item.amount <= 0.0) {
+            com.finance.splitup.data.UiMessage.show("Enter an amount greater than zero before marking this item paid.")
+            return
+        }
+        if (com.finance.splitup.data.DateUtils.normalizeExpenseDate(item.nextDueDate) == null) {
+            com.finance.splitup.data.UiMessage.show(
+                com.finance.splitup.data.DateUtils.unreadableDateMessage(item.nextDueDate)
+            )
+            return
+        }
         addExpense(
             title = item.title,
             amount = item.amount,
@@ -946,8 +1004,10 @@ class FinanceViewModel @JvmOverloads constructor(
     fun deleteRecurringExpense(id: String) {
         if (repository != null) {
             viewModelScope.launch {
+                val context = try { getApplication<Application>() } catch (_: Exception) { null }
+                com.finance.splitup.data.CloudSyncManager.recordPendingDelete(context, com.finance.splitup.data.PersonalDeletePolicy.keyFor("recurring", id))
                 repository.deleteRecurringExpense(id)
-                com.finance.splitup.data.CloudSyncManager.deleteRecurringExpenseFromCloud(id)
+                com.finance.splitup.data.CloudSyncManager.deleteRecurringExpenseFromCloud(id, context)
                 triggerImmediateSync()
             }
         } else {
@@ -1406,7 +1466,7 @@ class FinanceViewModel @JvmOverloads constructor(
         // Budgets are monthly, so alerts compare this month's spend only.
         return expenses.value.asSequence()
             .filter { it.category == category && com.finance.splitup.data.DateUtils.matchesDateRange(it.date, it.updatedAt, "This Month") }
-            .sumOf { Currencies.convert(it.amount, it.currency, defaultCurrency) }
+            .sumOf { com.finance.splitup.data.FxRate.convertExpense(it, defaultCurrency) }
     }
 
     fun getBudgetForCategory(category: String): Double {
@@ -1481,6 +1541,14 @@ class FinanceViewModel @JvmOverloads constructor(
         receiptImagePath: String? = null,
         lineItems: List<com.finance.splitup.data.ReceiptLineItem> = emptyList()
     ) {
+        // R27: validate the date BEFORE any budget warning or notification.
+        val normalizedDate = com.finance.splitup.data.DateUtils.normalizeExpenseDate(date)
+        if (normalizedDate == null) {
+            com.finance.splitup.data.UiMessage.show(
+                com.finance.splitup.data.DateUtils.unreadableDateMessage(date)
+            )
+            return
+        }
         if (!category.equals(ExpenseCategories.INCOME, ignoreCase = true)) {
             val limit = getBudgetForCategory(category)
             if (limit > 0) {
@@ -1516,13 +1584,6 @@ class FinanceViewModel @JvmOverloads constructor(
             }
         }
 
-        val normalizedDate = com.finance.splitup.data.DateUtils.normalizeExpenseDate(date)
-        if (normalizedDate == null) {
-            com.finance.splitup.data.UiMessage.show(
-                com.finance.splitup.data.DateUtils.unreadableDateMessage(date)
-            )
-            return
-        }
         // Freeze the rate of the day, as a group row does.
         val frozenRate = com.finance.splitup.data.FxRate.freeze(currency, lastRateDate())
         val newExpense = Expense(
@@ -1630,8 +1691,10 @@ class FinanceViewModel @JvmOverloads constructor(
     fun deleteExpense(id: String) {
         if (repository != null) {
             viewModelScope.launch {
+                val context = try { getApplication<Application>() } catch (_: Exception) { null }
+                com.finance.splitup.data.CloudSyncManager.recordPendingDelete(context, com.finance.splitup.data.PersonalDeletePolicy.keyFor("expense", id))
                 repository.deleteExpense(id)
-                com.finance.splitup.data.CloudSyncManager.deleteExpenseFromCloud(id)
+                com.finance.splitup.data.CloudSyncManager.deleteExpenseFromCloud(id, context)
                 triggerImmediateSync()
             }
         } else {
@@ -1659,7 +1722,9 @@ class FinanceViewModel @JvmOverloads constructor(
         val normalizedExpense = expense.copy(
             date = expenseDate,
             fxRateToEur = frozenRate.first,
-            fxRateDate = frozenRate.second
+            fxRateDate = frozenRate.second,
+            // R12: an edit is a new version and must win the cloud LWW merge.
+            updatedAt = System.currentTimeMillis()
         )
         if (repository != null) {
             viewModelScope.launch {
@@ -1761,15 +1826,15 @@ class FinanceViewModel @JvmOverloads constructor(
             val e = entry.trim()
             if (e.contains('@')) e.equals(selfEmail, ignoreCase = true) else e == selfName.trim()
         }.distinct()
-        // memberEmails must line up with members ++ pendingMembers. The screen
-        // sends only the invite addresses, so my own address went missing and an
-        // invite could not be paired to its account: a namesake invite then
-        // could not be removed (two-phone QA, 11 Dec).
-        val inviteEmails = memberEmails.map { it.trim().lowercase() }
-            .filter { it.contains('@') && it != selfEmail }
-        val alignedEmails = (listOf(selfEmail) + inviteEmails)
-            .takeIf { selfEmail.isNotBlank() && it.size == finalMembers.size + finalPending.size }
-            ?: memberEmails
+        // R28: align addresses in finalMembers + finalPending order, not by
+        // assuming self is the first row. Same-name contacts stay separate.
+        val alignedEmails = com.finance.splitup.data.GroupEmailAlignment.align(
+            finalMembers = finalMembers,
+            finalPending = finalPending,
+            selfName = selfName,
+            selfEmail = selfEmail,
+            providedEmails = memberEmails
+        )
 
         val newGroup = Group(
             name = name.ifBlank { "New Group" },
@@ -1781,7 +1846,7 @@ class FinanceViewModel @JvmOverloads constructor(
             memberEmails = alignedEmails,
             // The identity of each member, written from the first save. The
             // creator has an account id; the others get one when they join.
-            memberAccounts = finalMembers.mapIndexed { index, memberName ->
+            memberAccounts = (finalMembers + finalPending).mapIndexed { index, memberName ->
                 if (memberName == selfName) {
                     com.finance.splitup.data.GroupMembers.entry(currentUid, selfName, selfEmail)
                 } else {
@@ -1950,20 +2015,42 @@ class FinanceViewModel @JvmOverloads constructor(
             val userAuth = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
             val currentUid = userAuth?.uid ?: ""
 
+            fun pendingIsMe(index: Int, name: String): Boolean {
+                val paired = com.finance.splitup.data.GroupIdentity.emailOf(
+                    group, name, group.members.size + index
+                )
+                if (paired.isNotBlank() && selfEmail.isNotBlank()) return paired == selfEmail
+                return name.trim().equals(selfName.trim(), ignoreCase = true) && selfEmail.isBlank()
+            }
+            val freshInvite = group.pendingMembers.withIndex().any { (i, n) -> pendingIsMe(i, n) }
             // A removed member's invite is revoked; only a new invite can add them.
-            if (com.finance.splitup.data.CloudSyncManager.isRemovedMember(group, selfEmail)) {
+            if (com.finance.splitup.data.CloudSyncManager.isRemovedMember(group, selfEmail) && !freshInvite) {
                 com.finance.splitup.data.UiMessage.show("The owner removed you from this group. Ask them for a new invite.")
                 return@launch
             }
 
-            val updatedMembers = if (!group.members.contains(selfName)) group.members + selfName else group.members
-            val updatedPending = group.pendingMembers.filter { !isUserMatch(it, selfName, selfEmail) }
+            val alreadyJoined = com.finance.splitup.data.GroupIdentity.isJoinedMember(group, selfName, selfEmail)
+            val updatedMembers = if (!alreadyJoined) group.members + selfName else group.members
+            val updatedPending = group.pendingMembers.filterIndexed { i, n -> !pendingIsMe(i, n) }
             val updatedUids = if (currentUid.isNotBlank() && !group.memberUids.contains(currentUid)) group.memberUids + currentUid else group.memberUids
             val updatedEmails = if (selfEmail.isNotBlank() && !group.memberEmails.map { it.lowercase() }.contains(selfEmail)) {
                 group.memberEmails + selfEmail
             } else group.memberEmails
+            val clearedRemoved = group.removedMemberKeys.filterNot { key ->
+                val k = key.trim().lowercase()
+                k == selfEmail || k == selfName.trim().lowercase() || k == currentUid.trim().lowercase()
+            }
 
-            val updatedGroup = group.copy(members = updatedMembers, pendingMembers = updatedPending, memberUids = updatedUids, memberEmails = updatedEmails)
+            val updatedGroup = com.finance.splitup.data.GroupMembers.withSelfAccount(
+                group.copy(
+                    members = updatedMembers,
+                    pendingMembers = updatedPending,
+                    memberUids = updatedUids,
+                    memberEmails = updatedEmails,
+                    removedMemberKeys = clearedRemoved
+                ),
+                currentUid, selfName, selfEmail
+            )
             logActivity(groupId, selfName, "MEMBER_JOINED", "Accepted group invitation")
             postSystemNotification("Invitation Accepted!", "You joined the group '${group.name}'.", CHANNEL_GROUP_ACTIVITY)
 
@@ -1979,14 +2066,31 @@ class FinanceViewModel @JvmOverloads constructor(
             val userAuth = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
             val currentUid = userAuth?.uid ?: ""
 
-            val updatedMembers = group.members.filter { !isUserMatch(it, selfName, selfEmail) }
-            val updatedPending = group.pendingMembers.filter { !isUserMatch(it, selfName, selfEmail) }
+            // R26: remove only my own row by paired account, never a namesake.
+            val updatedMembers = group.members.filterIndexed { index, name ->
+                !com.finance.splitup.data.GroupIdentity.isMe(group, name, selfName, selfEmail, index)
+            }
+            val updatedPending = group.pendingMembers.filterIndexed { index, name ->
+                val paired = com.finance.splitup.data.GroupIdentity.emailOf(group, name, group.members.size + index)
+                if (paired.isNotBlank() && selfEmail.isNotBlank()) paired != selfEmail
+                else !(selfEmail.isBlank() && name.trim().equals(selfName.trim(), ignoreCase = true))
+            }
             val updatedEmails = group.memberEmails.filter { e ->
                 val eLower = e.lowercase().trim()
                 eLower != selfEmail
             }
             val updatedUids = group.memberUids.filter { it != currentUid }
-            val updatedGroup = group.copy(members = updatedMembers, pendingMembers = updatedPending, memberEmails = updatedEmails, memberUids = updatedUids)
+            val updatedAccounts = group.memberAccounts.filterNot { acc ->
+                (currentUid.isNotBlank() && acc.uid.trim() == currentUid.trim()) ||
+                    (selfEmail.isNotBlank() && acc.email.trim().equals(selfEmail, ignoreCase = true))
+            }
+            val updatedGroup = group.copy(
+                members = updatedMembers,
+                pendingMembers = updatedPending,
+                memberEmails = updatedEmails,
+                memberUids = updatedUids,
+                memberAccounts = updatedAccounts
+            )
 
             logActivity(groupId, selfName, "MEMBER_DECLINED", "$selfName declined the invitation to join ${group.name}")
             postSystemNotification("Invitation Declined", "You declined the invitation to join '${group.name}'.", CHANNEL_GROUP_ACTIVITY)
@@ -2346,11 +2450,18 @@ class FinanceViewModel @JvmOverloads constructor(
                     com.finance.splitup.data.GroupMembers.entry(
                         request.uid, name, request.email
                     )
+                val clearedRemoved = group.removedMemberKeys.filterNot { key ->
+                    val k = key.trim().lowercase()
+                    k == request.email.trim().lowercase() ||
+                        k == name.trim().lowercase() ||
+                        (request.uid.isNotBlank() && k == request.uid.trim().lowercase())
+                }
                 val updated = group.copy(
                     members = members,
                     memberEmails = emails,
                     memberUids = uids,
                     memberAccounts = accounts,
+                    removedMemberKeys = clearedRemoved,
                     updatedAt = System.currentTimeMillis()
                 )
                 persistAndSyncGroup(group.id, updated)
@@ -2565,7 +2676,25 @@ class FinanceViewModel @JvmOverloads constructor(
             } else group.memberEmails
 
             if (updatedMembers != group.members || updatedPending != group.pendingMembers || updatedEmails != group.memberEmails) {
-                val updatedGroup = group.copy(members = updatedMembers, pendingMembers = updatedPending, memberEmails = updatedEmails)
+                // R18: a new invite clears the old removal tombstone for this person.
+                val clearedRemoved = group.removedMemberKeys.filterNot { key ->
+                    val k = key.trim().lowercase()
+                    (memberEmail.isNotBlank() && k == memberEmail.trim().lowercase()) ||
+                        k == resolvedName.trim().lowercase()
+                }
+                val accountsNow = com.finance.splitup.data.GroupMembers.of(group)
+                val withPendingAccount = if (memberEmail.isNotBlank() && accountsNow.none {
+                        it.email.trim().equals(memberEmail.trim(), ignoreCase = true)
+                    }
+                ) accountsNow + com.finance.splitup.data.GroupMembers.entry("", resolvedName, memberEmail)
+                else accountsNow
+                val updatedGroup = group.copy(
+                    members = updatedMembers,
+                    pendingMembers = updatedPending,
+                    memberEmails = updatedEmails,
+                    memberAccounts = withPendingAccount,
+                    removedMemberKeys = clearedRemoved
+                )
                 logActivity(groupId, selfName, "MEMBER_ADDED", "Invited member '$resolvedName'")
                 if (isPending) {
                     postSystemNotification("Group Invitation Sent", "Invitation sent to $resolvedName for ${group.name}.", CHANNEL_GROUP_ACTIVITY)
@@ -2607,18 +2736,33 @@ class FinanceViewModel @JvmOverloads constructor(
             val targetNameLower = memberName.lowercase().trim()
             val targetClean = targetNameLower.replace(" ", "").replace(".", "")
             
+            // R24: use the row email from the dialog/identity pairing; never guess a
+            // different same-name account from the registered-users list.
+            val memberIndex = group.members.indexOfFirst { it.trim().equals(memberName.trim(), ignoreCase = true) }
+            val pendingIndex = group.pendingMembers.indexOfFirst { it.trim().equals(memberName.trim(), ignoreCase = true) }
+            val rowIndex = when {
+                memberIndex >= 0 -> memberIndex
+                pendingIndex >= 0 -> group.members.size + pendingIndex
+                else -> -1
+            }
+            val pairedEmail = if (rowIndex >= 0) {
+                com.finance.splitup.data.GroupIdentity.emailOf(group, memberName, rowIndex).lowercase().trim()
+            } else ""
             val resolvedEmail = if (memberEmail.isNotBlank()) {
                 memberEmail.lowercase().trim()
-            } else {
-                _registeredUsers.value.find { it.name.equals(memberName, ignoreCase = true) }?.email?.lowercase()?.trim() ?: ""
-            }
+            } else pairedEmail
 
-            var removedUid = ""
-            if (resolvedEmail.isNotBlank()) {
+            val matchedAccount = group.memberAccounts.firstOrNull { acc ->
+                (resolvedEmail.isNotBlank() && acc.email.trim().equals(resolvedEmail, ignoreCase = true)) ||
+                    (resolvedEmail.isBlank() && acc.name.trim().equals(memberName.trim(), ignoreCase = true) &&
+                        group.memberAccounts.count { it.name.trim().equals(memberName.trim(), ignoreCase = true) } == 1)
+            }
+            var removedUid = matchedAccount?.uid?.trim().orEmpty()
+            if (removedUid.isBlank() && resolvedEmail.isNotBlank()) {
                 try {
                     val db = com.google.firebase.firestore.FirebaseFirestore.getInstance()
-                    val userSnap = db.collection("users").whereEqualTo("email", resolvedEmail).get().await()
-                    removedUid = userSnap.documents.firstOrNull()?.id ?: ""
+                    val lookup = db.collection("user_lookup").document(resolvedEmail).get().await()
+                    removedUid = lookup.getString("uid")?.trim().orEmpty()
                 } catch (_: Exception) {}
             }
 
@@ -2634,26 +2778,29 @@ class FinanceViewModel @JvmOverloads constructor(
 
             // Remove the row that belongs to that account, never every row that
             // shares its name.
-            fun isTargetRow(row: String): Boolean = if (resolvedEmail.isNotBlank()) {
-                com.finance.splitup.data.GroupIdentity.emailOf(group, row) == resolvedEmail
+            fun isTargetRow(row: String, index: Int): Boolean = if (resolvedEmail.isNotBlank()) {
+                com.finance.splitup.data.GroupIdentity.emailOf(group, row, index) == resolvedEmail
             } else {
                 row.trim().equals(memberName.trim(), ignoreCase = true)
             }
-            val updatedMembers = group.members.filterNot { isTargetRow(it) || it.trim().lowercase() == resolvedEmail }
-            val updatedPending = group.pendingMembers.filterNot { isTargetRow(it) || it.trim().lowercase() == resolvedEmail }
-            val updatedEmails = group.memberEmails.filter { email ->
-                val emailLower = email.lowercase().trim()
-                val emailPrefix = emailLower.substringBefore("@").replace(".", "")
-                
-                val matchesName = targetClean.isNotBlank() && (
-                    emailLower == targetNameLower ||
-                    emailPrefix == targetClean
-                )
-                val matchesEmail = resolvedEmail.isNotBlank() && emailLower == resolvedEmail
-
-                !matchesName && !matchesEmail
+            val updatedMembers = group.members.filterIndexed { index, row ->
+                !isTargetRow(row, index) && row.trim().lowercase() != resolvedEmail
             }
+            val updatedPending = group.pendingMembers.filterIndexed { index, row ->
+                !isTargetRow(row, group.members.size + index) && row.trim().lowercase() != resolvedEmail
+            }
+            // R24: drop only the removed row's address, never every address
+            // whose local part happens to match the display name.
+            val emailToDrop = resolvedEmail.ifBlank { pairedEmail }
+            val updatedEmails = if (emailToDrop.isBlank()) group.memberEmails
+            else group.memberEmails.filterNot { it.trim().equals(emailToDrop, ignoreCase = true) }
             val updatedUids = if (removedUid.isNotBlank()) group.memberUids.filter { it != removedUid } else group.memberUids
+            val updatedAccounts = group.memberAccounts.filterNot { acc ->
+                (removedUid.isNotBlank() && acc.uid.trim() == removedUid) ||
+                    (emailToDrop.isNotBlank() && acc.email.trim().equals(emailToDrop, ignoreCase = true)) ||
+                    (emailToDrop.isBlank() && removedUid.isBlank() &&
+                        acc.name.trim().equals(memberName.trim(), ignoreCase = true))
+            }
 
             // Record the removal as a tombstone. Without it the push merge reads
             // an empty pending list as "no information" and takes the removed
@@ -2664,7 +2811,8 @@ class FinanceViewModel @JvmOverloads constructor(
             val nameIsShared = (group.members + group.pendingMembers)
                 .count { it.trim().equals(memberName.trim(), ignoreCase = true) } > 1
             val removedKeys = (group.removedMemberKeys + listOfNotNull(
-                resolvedEmail.trim().lowercase().takeIf { it.isNotEmpty() },
+                emailToDrop.trim().lowercase().takeIf { it.isNotEmpty() },
+                removedUid.trim().lowercase().takeIf { it.isNotEmpty() },
                 memberName.trim().lowercase().takeIf { !nameIsShared }
             ))
                 .filter { it.isNotEmpty() }
@@ -2674,6 +2822,7 @@ class FinanceViewModel @JvmOverloads constructor(
                 pendingMembers = updatedPending,
                 memberEmails = updatedEmails,
                 memberUids = updatedUids,
+                memberAccounts = updatedAccounts,
                 removedMemberKeys = removedKeys.takeLast(100)
             )
             if (removedUid.isNotBlank()) {
@@ -2747,7 +2896,19 @@ class FinanceViewModel @JvmOverloads constructor(
                         val updatedUids = if (currentUid.isNotBlank() && !group.memberUids.contains(currentUid)) group.memberUids + currentUid else group.memberUids
                         val updatedEmails = if (currentEmail.isNotBlank() && !group.memberEmails.map { it.lowercase() }.contains(currentEmail)) group.memberEmails + currentEmail else group.memberEmails
 
-                        val joinedGroup = group.copy(members = updatedMembers, pendingMembers = updatedPending, memberUids = updatedUids, memberEmails = updatedEmails)
+                        val joinedGroup = com.finance.splitup.data.GroupMembers.withSelfAccount(
+                            group.copy(
+                                members = updatedMembers,
+                                pendingMembers = updatedPending,
+                                memberUids = updatedUids,
+                                memberEmails = updatedEmails,
+                                removedMemberKeys = group.removedMemberKeys.filterNot { key ->
+                                    val k = key.trim().lowercase()
+                                    k == currentEmail || k == currentUserName.trim().lowercase() || k == currentUid.trim().lowercase()
+                                }
+                            ),
+                            currentUid, currentUserName, currentEmail
+                        )
                         // Idempotent: re-opening the invite link when already a
                         // member must not fire another "Member Joined" push.
                         val wasAlreadyMember = updatedMembers.size == group.members.size &&
@@ -2768,7 +2929,11 @@ class FinanceViewModel @JvmOverloads constructor(
                                 val tPending = cloud.pendingMembers.filter { !isUserMatch(it, currentUserName, currentEmail) }
                                 val tUids = if (currentUid.isNotBlank() && !cloud.memberUids.contains(currentUid)) cloud.memberUids + currentUid else cloud.memberUids
                                 val tEmails = if (currentEmail.isNotBlank() && !cloud.memberEmails.map { it.lowercase() }.contains(currentEmail)) cloud.memberEmails + currentEmail else cloud.memberEmails
-                                txn.set(db.collection("groups").document(groupId), cloud.copy(members = tMembers, pendingMembers = tPending, memberUids = tUids, memberEmails = tEmails))
+                                val tAccounts = com.finance.splitup.data.GroupMembers.withSelfAccount(
+                                    cloud.copy(members = tMembers, pendingMembers = tPending, memberUids = tUids, memberEmails = tEmails),
+                                    currentUid, currentUserName, currentEmail
+                                )
+                                txn.set(db.collection("groups").document(groupId), tAccounts)
                             }.await()
                             cloudWriteSucceeded = true
                         } catch (e: Exception) {
@@ -2909,13 +3074,19 @@ class FinanceViewModel @JvmOverloads constructor(
 
             val currentSpending = getSpendingForCategory(category)
             val limit = getBudgetForCategory(category)
-            val projected = currentSpending + amount
+            // R3: the budget is in the default currency; convert the group
+            // expense before comparing and label the limit in that currency.
+            val convertedForBudget = if (category != ExpenseCategories.INCOME) {
+                Currencies.convert(amount, currency, defaultCurrency)
+            } else amount
+            val projected = currentSpending + convertedForBudget
+            val budgetSymbol = Currencies.getSymbol(defaultCurrency)
             if (limit > 0 && projected > limit) {
-                val msg = "Warning: Adding '$actualTitle' ($symbol${com.finance.splitup.data.LocaleFormats.fixed2(amount)}) exceeds $category budget limit ($symbol${com.finance.splitup.data.LocaleFormats.fixed0(limit)})!"
+                val msg = "Warning: Adding '$actualTitle' ($symbol${com.finance.splitup.data.LocaleFormats.fixed2(amount)}) exceeds $category budget limit ($budgetSymbol${com.finance.splitup.data.LocaleFormats.fixed0(limit)})!"
                 budgetWarningMessage = msg
                 postSystemNotification("SplitUp Budget Exceeded", msg, CHANNEL_FINANCIAL_ALERTS)
             } else if (limit > 0 && projected >= limit * 0.8) {
-                val msg = "Alert: $category spending reached ${(projected / limit * 100).toInt()}% of monthly limit ($symbol${com.finance.splitup.data.LocaleFormats.fixed0(limit)})."
+                val msg = "Alert: $category spending reached ${(projected / limit * 100).toInt()}% of monthly limit ($budgetSymbol${com.finance.splitup.data.LocaleFormats.fixed0(limit)})."
                 budgetWarningMessage = msg
                 postSystemNotification("SplitUp Budget Alert", msg, CHANNEL_FINANCIAL_ALERTS)
             }
@@ -2977,7 +3148,7 @@ class FinanceViewModel @JvmOverloads constructor(
                 }
                 logActivity(
                     groupId = groupId,
-                    actorName = "You",
+                    actorName = currentUserName,
                     actionType = "EXPENSE_DELETED",
                     description = "Deleted expense '${deletedExpense.title}'",
                     referenceId = expenseId,
@@ -3111,7 +3282,20 @@ class FinanceViewModel @JvmOverloads constructor(
                     expenses = updatedExpenses,
                     updatedAt = System.currentTimeMillis()
                 )
-                logActivity(groupId, stampedExpense.paidBy, "EXPENSE_UPDATED", "Updated expense '${stampedExpense.title}'")
+                // R25: store the OLD row so Undo can restore it, and name the
+                // editor (not the payer) as the actor.
+                val previousPayload = try {
+                    val previous = group.expenses.find { it.id == stampedExpense.id }
+                    if (previous != null) kotlinx.serialization.json.Json.encodeToString(GroupExpense.serializer(), previous) else ""
+                } catch (_: Exception) { "" }
+                logActivity(
+                    groupId = groupId,
+                    actorName = currentUserName,
+                    actionType = "EXPENSE_UPDATED",
+                    description = "Updated expense '${stampedExpense.title}'",
+                    referenceId = stampedExpense.id,
+                    payloadJson = previousPayload
+                )
                 // The change is applied without approval — any pending request
                 // for this expense is now obsolete.
                 withdrawApprovalRequests(group, normalizedExpense.id)
@@ -3124,26 +3308,47 @@ class FinanceViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             if (!verifyGroupActiveOrPurge(groupId)) return@launch
             val group = groups.value.find { it.id == groupId } ?: repository?.getGroupById(groupId) ?: return@launch
+            // R18: only the owner may edit the group, and removals go through
+            // the same tombstone/account cleanup as removeGroupMember.
+            if (!isGroupOwner(group)) {
+                com.finance.splitup.data.UiMessage.show("Only the group owner can edit group settings or remove members.")
+                return@launch
+            }
             val newMembers = members.ifEmpty { group.members }.distinct()
 
-            // The Edit Group dialog rebuilds the member list from free text, so
-            // members may be renamed, reordered or removed. Emails are paired by
-            // member name (GroupMemberEmails), so their order in the stored list
-            // no longer matters: drop the emails of members this edit removed,
-            // then add the email each kept member pairs with.
-            val removedNames = group.members.filter { old ->
-                newMembers.none { it.equals(old, ignoreCase = true) }
+            // Identify removed rows by position so a namesake keeps their row.
+            val removedInfo = group.members.mapIndexedNotNull { index, old ->
+                if (newMembers.any { it.trim() == old.trim() }) return@mapIndexedNotNull null
+                val email = com.finance.splitup.data.GroupIdentity.emailOf(group, old, index)
+                val account = group.memberAccounts.firstOrNull { acc ->
+                    (email.isNotBlank() && acc.email.equals(email, ignoreCase = true)) ||
+                        (email.isBlank() && acc.name.trim() == old.trim())
+                }
+                Triple(old, email, account)
             }
-            val droppedEmails = removedNames
-                .map { com.finance.splitup.data.GroupMemberEmails.of(group, it) }
-                .filter { it.isNotBlank() }
+            val droppedEmails = removedInfo.map { it.second }.filter { it.isNotBlank() }
+            val removedUids = removedInfo.mapNotNull { it.third?.uid?.takeIf { u -> u.isNotBlank() } }
+            val removedNames = removedInfo.map { it.first }
             val alignedEmails = (
                 group.memberEmails.filterNot { stored -> droppedEmails.any { it.equals(stored, ignoreCase = true) } } +
                     newMembers.map { com.finance.splitup.data.GroupMemberEmails.of(group, it) }
                 ).filter { it.isNotBlank() }.distinct()
-            // pendingMembers are invitees that are not in the members list
-            // (the Edit dialog only edits members), so they are left untouched.
-
+            val newTombstones = removedInfo.flatMap { (old, email, account) ->
+                val nameShared = group.members.count { it.trim().equals(old.trim(), ignoreCase = true) } > 1
+                listOfNotNull(
+                    email.trim().lowercase().takeIf { it.isNotEmpty() },
+                    account?.uid?.trim()?.lowercase()?.takeIf { it.isNotEmpty() },
+                    old.trim().lowercase().takeIf { !nameShared }
+                )
+            }
+            val updatedAccounts = group.memberAccounts.filterNot { acc ->
+                (acc.uid.isNotBlank() && acc.uid in removedUids) ||
+                    (acc.email.isNotBlank() && droppedEmails.any { it.equals(acc.email, ignoreCase = true) }) ||
+                    (acc.email.isBlank() && acc.name in removedNames && removedUids.isEmpty() &&
+                        group.memberAccounts.count { it.name == acc.name } == 1 &&
+                        group.members.any { it == acc.name && newMembers.none { n -> n == acc.name } })
+            }
+            val updatedUids = group.memberUids.filterNot { it in removedUids }
             val updatedGroup = group.copy(
                 name = name.ifBlank { group.name },
                 type = type,
@@ -3151,9 +3356,30 @@ class FinanceViewModel @JvmOverloads constructor(
                 colorHex = colorHex.ifBlank { group.colorHex },
                 members = newMembers,
                 memberEmails = alignedEmails,
+                memberUids = updatedUids,
+                memberAccounts = updatedAccounts,
+                removedMemberKeys = (group.removedMemberKeys + newTombstones).filter { it.isNotEmpty() }.distinct().takeLast(100),
                 requireApproval = requireApproval,
                 updatedAt = System.currentTimeMillis()
             )
+            removedInfo.forEach { (oldName, email, account) ->
+                logActivity(groupId, currentUserName, "MEMBER_REMOVED", "Removed member '$oldName'")
+                if (email.isNotBlank()) {
+                    com.finance.splitup.data.CloudSyncApprovals.sendGroupActivityNotification(
+                        group, "Removed from '${group.name}'",
+                        "${currentUserName} removed you from '${group.name}'.",
+                        targetEmail = email,
+                        targetName = oldName
+                    )
+                }
+                val removedUid = account?.uid.orEmpty()
+                if (removedUid.isNotBlank()) {
+                    try {
+                        com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                            .collection("users").document(removedUid).collection("groups").document(groupId).delete()
+                    } catch (_: Exception) {}
+                }
+            }
             persistAndSyncGroup(groupId, updatedGroup)
         }
     }
@@ -3302,13 +3528,14 @@ class FinanceViewModel @JvmOverloads constructor(
                             snapshot = snapshot
                         )
                         if (!allow(decision)) continue
-                        val keptExpenses = com.finance.splitup.data.BackupRestorePolicy.groupExpensesToRestore(
+                        // R13: merge by id; keep local-only and newer rows.
+                        val mergedExpenses = com.finance.splitup.data.BackupRestorePolicy.mergeGroupExpenses(
                             groupId = grp.id,
                             backupExpenses = grp.expenses,
                             localExpenses = existing?.expenses.orEmpty(),
                             snapshot = snapshot
                         )
-                        repository.insertGroupClean(grp.copy(expenses = keptExpenses))
+                        repository.insertGroupClean(grp.copy(expenses = mergedExpenses))
                     }
                     for (inc in payload.incomes) {
                         val decision = com.finance.splitup.data.BackupRestorePolicy.decide(
@@ -3424,7 +3651,11 @@ class FinanceViewModel @JvmOverloads constructor(
                 val remote = snap.getLong("signOutAllAt") ?: 0L
                 if (remote > localEpoch) {
                     prefs.edit().putLong("sign_out_epoch", remote).apply()
-                    com.google.firebase.auth.FirebaseAuth.getInstance().signOut()
+                    try { com.google.firebase.auth.FirebaseAuth.getInstance().signOut() } catch (_: Exception) {}
+                    // R21: wipe local data and move AuthViewModel to Unauthenticated.
+                    try { com.finance.splitup.data.LocalDataWipe.wipe(getApplication()) } catch (_: Exception) {}
+                    clearLocalDataOnSignOut()
+                    com.finance.splitup.viewmodel.AuthViewModel.notifyRemoteSignOut()
                 }
             } catch (e: Exception) {
                 com.finance.splitup.data.AppLog.w("FinanceViewModel", "Remote sign-out check skipped", e)
@@ -3495,7 +3726,18 @@ class FinanceViewModel @JvmOverloads constructor(
                     "PERSONAL_EXPENSE_DELETED" -> {
                         if (log.payloadJson.isNotBlank()) {
                             val exp = kotlinx.serialization.json.Json.decodeFromString(Expense.serializer(), log.payloadJson)
-                            addExpense(exp.title, exp.amount, exp.category, exp.date, exp.paidBy, exp.currency, exp.description, exp.paymentMethod, null, exp.lineItems)
+                            addExpense(
+                                title = exp.title,
+                                amount = exp.amount,
+                                category = exp.category,
+                                date = exp.date,
+                                description = exp.description,
+                                paidBy = exp.paidBy,
+                                currency = exp.currency,
+                                paymentMethod = exp.paymentMethod,
+                                receiptImagePath = exp.receiptImagePath,
+                                lineItems = exp.lineItems
+                            )
                         }
                     }
                     "PERSONAL_INCOME_DELETED" -> {
@@ -3518,16 +3760,32 @@ class FinanceViewModel @JvmOverloads constructor(
                             val oldExp = kotlinx.serialization.json.Json.decodeFromString(GroupExpense.serializer(), log.payloadJson)
                             val group = groups.value.find { it.id == log.groupId }
                             if (group != null) {
-                                val restoredExpenses = group.expenses.map { if (it.id == oldExp.id) oldExp else it }
-                                val updatedGroup = group.copy(expenses = restoredExpenses)
-                                repository?.insertGroup(updatedGroup)
-                                com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(updatedGroup, repository, getApplication())
+                                // R25: a restored row is a NEW version, and the group
+                                // timestamp must move so the cloud merge accepts it.
+                                val restored = oldExp.copy(updatedAt = System.currentTimeMillis())
+                                val restoredExpenses = group.expenses.map { if (it.id == oldExp.id) restored else it }
+                                val updatedGroup = group.copy(
+                                    expenses = restoredExpenses,
+                                    updatedAt = System.currentTimeMillis()
+                                )
+                                if (repository != null) {
+                                    repository.insertGroup(updatedGroup)
+                                    com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(updatedGroup, repository, getApplication())
+                                } else {
+                                    _groupsFallback.update { current ->
+                                        current.map { if (it.id == log.groupId) updatedGroup else it }
+                                    }
+                                }
                             }
                         }
                     }
                 }
                 if (repository != null) {
                     repository.markActivityLogUndone(log.id)
+                } else {
+                    _activityLogsFallback.update { logs ->
+                        logs.map { if (it.id == log.id) it.copy(isUndone = true) else it }
+                    }
                 }
             } catch (e: Exception) {
                 com.finance.splitup.data.AppLog.w("FinanceViewModel", "Activity-log undo failed", e)

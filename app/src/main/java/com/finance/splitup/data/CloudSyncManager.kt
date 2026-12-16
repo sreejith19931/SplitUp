@@ -161,20 +161,23 @@ object CloudSyncManager {
 
         val nameToEmail = mutableMapOf<String, String>()
         try {
-            val usersSnapshot = db.collection("users").get().await()
-            // Two accounts can carry the same display name (the two-phone test
-            // accounts differ only in one letter's case). A first-wins map gave
-            // BOTH rows the same address, so the invite row looked like the
-            // owner and was pruned. A shared name resolves to no address.
+            // R54: read only lookup documents we already know by email, never the
+            // whole users collection. Two accounts can carry the same display
+            // name; a shared name resolves to no address.
             val byName = mutableMapOf<String, MutableSet<String>>()
-            for (doc in usersSnapshot.documents) {
+            val knownEmails = (oldAligned.filter { it.contains('@') } + listOfNotNull(selfEmail?.lowercase()?.trim()))
+                .filter { it.isNotBlank() }.distinct()
+            for (em in knownEmails) {
+                val doc = try {
+                    db.collection("user_lookup").document(em).get().await()
+                } catch (_: Exception) { null }
+                if (doc == null || !doc.exists()) continue
                 val nm = doc.getString("name")?.trim()?.lowercase() ?: continue
-                val em = doc.getString("email")?.lowercase()?.trim() ?: continue
-                if (em.isNotBlank()) byName.getOrPut(nm) { mutableSetOf() }.add(em)
+                byName.getOrPut(nm) { mutableSetOf() }.add(em)
             }
             byName.forEach { (nm, addresses) -> if (addresses.size == 1) nameToEmail[nm] = addresses.first() }
         } catch (e: Exception) {
-            AppLog.w(TAG, "Failed to load users directory for member email alignment", e)
+            AppLog.w(TAG, "Failed to load lookup directory for member email alignment", e)
         }
         val selfEmailLower = selfEmail?.lowercase()?.trim()
         // A name that two rows of THIS group share cannot be resolved from the
@@ -259,12 +262,20 @@ object CloudSyncManager {
     ): Boolean {
         val emailLower = email?.lowercase()?.trim().orEmpty()
         val userName = displayName?.ifBlank { null } ?: emailLower.substringBefore("@")
+        // R17: a literal "You" row only means the local account in an old
+        // addressless group. With real account data present, another account's
+        // "You" row must never make this account look like a member.
+        val anonymousLegacy = group.ownerEmail.isBlank() &&
+            group.memberEmails.none { it.contains('@') } &&
+            group.memberUids.none { it.isNotBlank() } &&
+            group.memberAccounts.isEmpty()
         fun matches(value: String): Boolean =
-            value.equals("You", ignoreCase = true) ||
+            (anonymousLegacy && value.equals("You", ignoreCase = true)) ||
                 (userName.isNotBlank() && value.equals(userName, ignoreCase = true)) ||
                 (emailLower.isNotBlank() && value.equals(emailLower, ignoreCase = true)) ||
                 (emailLower.isNotBlank() && value.equals(emailLower.substringBefore("@"), ignoreCase = true))
 
+        if (uid.isNotBlank() && group.memberAccounts.any { it.uid.trim() == uid.trim() }) return true
         if (emailLower.isNotBlank() && group.memberEmails.any { it.equals(emailLower, ignoreCase = true) }) return true
         if (group.members.any(::matches)) return true
         if (group.pendingMembers.any(::matches)) return true
@@ -386,8 +397,13 @@ object CloudSyncManager {
         }
         return merged.copy(
             memberEmails = emails,
-            // A push may add account ids but never drop one another phone wrote.
-            memberAccounts = mergeMemberAccounts(local.memberAccounts, cloud?.memberAccounts.orEmpty())
+            // A push may add account ids but never drop one phone wrote, except
+            // for accounts that a removal tombstone names (R18).
+            memberAccounts = mergeMemberAccounts(
+                local.memberAccounts,
+                cloud?.memberAccounts.orEmpty(),
+                merged.removedMemberKeys
+            )
         )
     }
 
@@ -398,9 +414,16 @@ object CloudSyncManager {
      */
     internal fun mergeMemberAccounts(
         local: List<GroupMember>,
-        cloud: List<GroupMember>
+        cloud: List<GroupMember>,
+        removedKeys: List<String> = emptyList()
     ): List<GroupMember> {
-        val both = local + cloud
+        val removed = removedKeys.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        fun gone(account: GroupMember): Boolean = removed.isNotEmpty() && (
+            account.uid.trim().lowercase() in removed ||
+                account.email.trim().lowercase() in removed ||
+                account.name.trim().lowercase() in removed
+            )
+        val both = (local + cloud).filterNot(::gone)
         val mapped = both.filter { it.uid.isNotBlank() }.distinctBy { it.uid }
         val mappedNames = mapped.map { it.name.trim().lowercase() }.toSet()
         val unmapped = both
@@ -893,9 +916,14 @@ object CloudSyncManager {
             val uid = user.uid
             val batch = db.batch()
             val deletedGroupIds = getDeletedGroupIds(db)
+            val pushContext = appContextFor(null)
+            // R11: retry deletes that failed while offline before pushing rows.
+            retryPendingDeletes(db, uid, pushContext)
+            val pendingDeletes = pendingDeletes(pushContext)
+            fun pending(type: String, id: String) = PersonalDeletePolicy.keyFor(type, id) in pendingDeletes
 
             // Push dirty expenses
-            val dirtyExpenses = repository.getDirtyExpenses()
+            val dirtyExpenses = repository.getDirtyExpenses().filterNot { pending("expense", it.id) }
             val expenseIds = dirtyExpenses.map { it.id }
             for (exp in dirtyExpenses) {
                 val ref = db.collection("users").document(uid).collection("expenses").document(exp.id)
@@ -903,7 +931,7 @@ object CloudSyncManager {
             }
 
             // Push dirty incomes
-            val dirtyIncomes = repository.getDirtyIncomes()
+            val dirtyIncomes = repository.getDirtyIncomes().filterNot { pending("income", it.id) }
             val incomeIds = dirtyIncomes.map { it.id }
             for (inc in dirtyIncomes) {
                 val ref = db.collection("users").document(uid).collection("incomes").document(inc.id)
@@ -911,7 +939,7 @@ object CloudSyncManager {
             }
 
             // Push dirty investments
-            val dirtyInvestments = repository.getDirtyInvestments()
+            val dirtyInvestments = repository.getDirtyInvestments().filterNot { pending("investment", it.id) }
             val investmentIds = dirtyInvestments.map { it.id }
             for (inv in dirtyInvestments) {
                 val ref = db.collection("users").document(uid).collection("investments").document(inv.id)
@@ -966,7 +994,7 @@ object CloudSyncManager {
                     memberUids = uids.toList(),
                     memberEmails = emails,
                     members = updatedMembers,
-                    updatedAt = System.currentTimeMillis()
+                    updatedAt = CloudClock.now()
                 )
                 // Read the cloud copy and union with it before the batch write: a
                 // stale or empty local mirror must never delete another member's
@@ -1065,6 +1093,12 @@ object CloudSyncManager {
                 val fullFetchAllowed = System.currentTimeMillis() - lastFullFetchAt > FULL_FETCH_MIN_INTERVAL_MS
 
                 val userRef = db.collection("users").document(uid)
+                // R11/R14: personal rows deleted on this or another device must
+                // never come back from a full fetch.
+                val deletedPersonal = PersonalDeletePolicy.skipSet(
+                    pendingDeletes(context),
+                    getPersonalTombstones(userRef)
+                )
 
                 // Restore onboarding status from cloud if wiped locally
                 try {
@@ -1101,6 +1135,10 @@ object CloudSyncManager {
 
                 for (doc in expenseDocs.documents) {
                     try {
+                        if (PersonalDeletePolicy.keyFor("expense", doc.id) in deletedPersonal) {
+                            repository.deleteExpense(doc.id)
+                            continue
+                        }
                         val exp = doc.toObject(com.finance.splitup.data.db.ExpenseEntity::class.java)
                         if (exp != null) {
                             val domain = exp.toDomain()
@@ -1128,6 +1166,10 @@ object CloudSyncManager {
 
                 for (doc in incomeDocs.documents) {
                     try {
+                        if (PersonalDeletePolicy.keyFor("income", doc.id) in deletedPersonal) {
+                            repository.deleteIncome(doc.id)
+                            continue
+                        }
                         val inc = doc.toObject(IncomeEntity::class.java)
                         if (inc != null) {
                             val existing = repository.getIncomeById(inc.id)
@@ -1152,6 +1194,10 @@ object CloudSyncManager {
 
                 for (doc in investmentDocs.documents) {
                     try {
+                        if (PersonalDeletePolicy.keyFor("investment", doc.id) in deletedPersonal) {
+                            repository.deleteInvestment(doc.id)
+                            continue
+                        }
                         val inv = doc.toObject(InvestmentEntity::class.java)
                         if (inv != null) {
                             val existing = repository.getInvestmentById(inv.id)
@@ -1176,6 +1222,10 @@ object CloudSyncManager {
 
                 for (doc in recurringDocs.documents) {
                     try {
+                        if (PersonalDeletePolicy.keyFor("recurring", doc.id) in deletedPersonal) {
+                            repository.deleteRecurringExpense(doc.id)
+                            continue
+                        }
                         val rec = doc.toObject(com.finance.splitup.data.db.RecurringExpenseEntity::class.java)
                         if (rec != null) {
                             val existing = repository.getRecurringExpenseById(rec.id)
@@ -1204,14 +1254,20 @@ object CloudSyncManager {
                 // Compare and reconcile phone vs cloud groups
                 comparePhoneAndCloudGroups(repository)
 
-                // Restore Budgets
+                // Restore Budgets (R16: keep clean, last-writer-wins)
                 val budgetDocs = userRef.collection("budgets").get().await()
                 for (doc in budgetDocs.documents) {
                     try {
                         val cat = doc.getString("category")
                         val limit = doc.getDouble("limit")
                         if (cat != null && limit != null) {
-                            repository.upsertBudget(cat, limit)
+                            val remoteUpdated = doc.getLong("updatedAt") ?: 0L
+                            val localUpdated = repository.getBudgetUpdatedAt(cat)
+                            if (BudgetPullPolicy.shouldApply(localUpdated, remoteUpdated)) {
+                                repository.upsertBudgetClean(cat, limit, remoteUpdated)
+                            } else {
+                                AppLog.d(TAG, "Kept newer local budget $cat")
+                            }
                         }
                     } catch (e: Exception) {
                         AppLog.e(TAG, "Failed to restore budget ${doc.id}", e)
@@ -1362,23 +1418,131 @@ object CloudSyncManager {
         }
     }
 
-    suspend fun deleteExpenseFromCloud(expenseId: String) {
-        val user = auth?.currentUser ?: return
-        val db = firestore ?: return
+    // ---------- Personal deletion tombstones (R11/R14) ----------
+
+    fun recordPendingDelete(context: Context?, key: String) {
+        if (context == null) return
+        try {
+            val prefs = SyncPrefs.get(context)
+            val current = prefs.getStringSet(PersonalDeletePolicy.PENDING_KEY, emptySet()) ?: emptySet()
+            prefs.edit().putStringSet(
+                PersonalDeletePolicy.PENDING_KEY,
+                PersonalDeletePolicy.nextPending(current, key)
+            ).commit()
+        } catch (e: Exception) {
+            AppLog.w(TAG, "Could not queue deletion $key", e)
+        }
+    }
+
+    fun pendingDeletes(context: Context?): Set<String> {
+        if (context == null) return emptySet()
+        return try {
+            SyncPrefs.get(context).getStringSet(PersonalDeletePolicy.PENDING_KEY, emptySet()) ?: emptySet()
+        } catch (_: Exception) {
+            emptySet()
+        }
+    }
+
+    private fun clearPendingDelete(context: Context?, key: String) {
+        if (context == null) return
+        try {
+            val prefs = SyncPrefs.get(context)
+            val current = (prefs.getStringSet(PersonalDeletePolicy.PENDING_KEY, emptySet()) ?: emptySet()).toMutableSet()
+            if (current.remove(key)) {
+                prefs.edit().putStringSet(PersonalDeletePolicy.PENDING_KEY, current).commit()
+            }
+        } catch (_: Exception) {}
+    }
+
+    private suspend fun writePersonalTombstone(db: FirebaseFirestore, uid: String, key: String) {
+        val parsed = PersonalDeletePolicy.parse(key) ?: return
+        db.collection("users").document(uid)
+            .collection(PersonalDeletePolicy.CLOUD_COLLECTION)
+            .document(PersonalDeletePolicy.docId(key))
+            .set(
+                mapOf(
+                    "key" to key,
+                    "type" to parsed.first,
+                    "id" to parsed.second,
+                    "deletedAt" to CloudClock.now()
+                )
+            )
+            .await()
+    }
+
+    private suspend fun getPersonalTombstones(userRef: com.google.firebase.firestore.DocumentReference): Set<String> {
+        return try {
+            val docs = userRef.collection(PersonalDeletePolicy.CLOUD_COLLECTION).get().await()
+            docs.documents.mapNotNull { it.getString("key")?.takeIf { k -> k.isNotBlank() } }.toSet()
+        } catch (e: Exception) {
+            AppLog.w(TAG, "Could not read personal deletion tombstones", e)
+            emptySet()
+        }
+    }
+
+    private suspend fun deletePersonalFromCloud(
+        user: com.google.firebase.auth.FirebaseUser,
+        db: FirebaseFirestore,
+        type: String,
+        id: String,
+        context: Context?
+    ) {
+        val key = PersonalDeletePolicy.keyFor(type, id)
+        val collection = collectionFor(type) ?: return
         try {
             withTimeout(SYNC_TIMEOUT_MS) {
-                db.collection("users")
-                    .document(user.uid)
-                    .collection("expenses")
-                    .document(expenseId)
-                    .delete()
-                    .await()
+                val userRef = db.collection("users").document(user.uid)
+                userRef.collection(collection).document(id).delete().await()
+                // The tombstone decides restore/backup pulls; the doc delete alone
+                // cannot be told apart from "never uploaded" (R14).
+                writePersonalTombstone(db, user.uid, key)
             }
-            // The photo goes with its row, never after it.
-            ReceiptCleanup.onExpenseDeleted(user.uid, expenseId) { deleteReceiptImage(it) }
+            clearPendingDelete(context, key)
+            if (type == "expense") {
+                ReceiptCleanup.onExpenseDeleted(user.uid, id) { deleteReceiptImage(it) }
+            }
         } catch (e: Exception) {
-            AppLog.e(TAG, "Failed deleteExpenseFromCloud $expenseId", e)
+            AppLog.e(TAG, "Failed delete $key from cloud (kept pending)", e)
         }
+    }
+
+    private fun collectionFor(type: String): String? = when (type) {
+        "expense" -> "expenses"
+        "income" -> "incomes"
+        "investment" -> "investments"
+        "recurring" -> "recurring_expenses"
+        else -> null
+    }
+
+    private suspend fun retryPendingDeletes(db: FirebaseFirestore, uid: String, context: Context?) {
+        if (context == null) return
+        val pending = pendingDeletes(context)
+        if (pending.isEmpty()) return
+        val user = auth?.currentUser ?: return
+        if (user.uid != uid) return
+        val userRef = db.collection("users").document(uid)
+        for (key in pending) {
+            val parsed = PersonalDeletePolicy.parse(key) ?: continue
+            val collection = collectionFor(parsed.first) ?: continue
+            try {
+                withTimeout(SYNC_TIMEOUT_MS) {
+                    userRef.collection(collection).document(parsed.second).delete().await()
+                    writePersonalTombstone(db, uid, key)
+                }
+                clearPendingDelete(context, key)
+                if (parsed.first == "expense") {
+                    ReceiptCleanup.onExpenseDeleted(uid, parsed.second) { deleteReceiptImage(it) }
+                }
+            } catch (e: Exception) {
+                AppLog.w(TAG, "Pending delete $key not sent yet", e)
+            }
+        }
+    }
+
+    suspend fun deleteExpenseFromCloud(expenseId: String, context: Context? = null) {
+        val user = auth?.currentUser ?: return
+        val db = firestore ?: return
+        deletePersonalFromCloud(user, db, "expense", expenseId, appContextFor(context))
     }
 
     suspend fun syncIncomeToCloud(income: IncomeEntity) {
@@ -1400,21 +1564,10 @@ object CloudSyncManager {
         }
     }
 
-    suspend fun deleteIncomeFromCloud(incomeId: String) {
+    suspend fun deleteIncomeFromCloud(incomeId: String, context: Context? = null) {
         val user = auth?.currentUser ?: return
         val db = firestore ?: return
-        try {
-            withTimeout(SYNC_TIMEOUT_MS) {
-                db.collection("users")
-                    .document(user.uid)
-                    .collection("incomes")
-                    .document(incomeId)
-                    .delete()
-                    .await()
-            }
-        } catch (e: Exception) {
-            AppLog.e(TAG, "Failed deleteIncomeFromCloud $incomeId", e)
-        }
+        deletePersonalFromCloud(user, db, "income", incomeId, appContextFor(context))
     }
 
     suspend fun syncInvestmentToCloud(investment: InvestmentEntity) {
@@ -1436,21 +1589,10 @@ object CloudSyncManager {
         }
     }
 
-    suspend fun deleteInvestmentFromCloud(investmentId: String) {
+    suspend fun deleteInvestmentFromCloud(investmentId: String, context: Context? = null) {
         val user = auth?.currentUser ?: return
         val db = firestore ?: return
-        try {
-            withTimeout(SYNC_TIMEOUT_MS) {
-                db.collection("users")
-                    .document(user.uid)
-                    .collection("investments")
-                    .document(investmentId)
-                    .delete()
-                    .await()
-            }
-        } catch (e: Exception) {
-            AppLog.e(TAG, "Failed deleteInvestmentFromCloud $investmentId", e)
-        }
+        deletePersonalFromCloud(user, db, "investment", investmentId, appContextFor(context))
     }
 
     suspend fun deleteGroupExpenseFromCloud(groupId: String, expenseId: String) {
@@ -1612,7 +1754,7 @@ object CloudSyncManager {
                     memberEmails = emails,
                     members = updatedMembers,
                     expenses = mergedExpenses ?: processedExpenses,
-                    updatedAt = System.currentTimeMillis()
+                    updatedAt = CloudClock.now()
                 )
 
                 if (isUserMemberOrPending) {
@@ -1896,21 +2038,10 @@ object CloudSyncManager {
         }
     }
 
-    suspend fun deleteRecurringExpenseFromCloud(id: String) {
+    suspend fun deleteRecurringExpenseFromCloud(id: String, context: Context? = null) {
         val user = auth?.currentUser ?: return
         val db = firestore ?: return
-        try {
-            withTimeout(SYNC_TIMEOUT_MS) {
-                db.collection("users")
-                    .document(user.uid)
-                    .collection("recurring_expenses")
-                    .document(id)
-                    .delete()
-                    .await()
-            }
-        } catch (e: Exception) {
-            AppLog.e(TAG, "Failed deleteRecurringExpenseFromCloud $id", e)
-        }
+        deletePersonalFromCloud(user, db, "recurring", id, appContextFor(context))
     }
 
     // ---------- Invite preview and join requests ----------
@@ -2110,6 +2241,13 @@ object CloudSyncManager {
                 for (doc in tombstones.documents) {
                     deleted += RestoreKeys.group(doc.id)
                 }
+                // R14: personal deletion tombstones (cloud + still-pending local).
+                val personalDocs = db.collection("users").document(user.uid)
+                    .collection(PersonalDeletePolicy.CLOUD_COLLECTION).get().await()
+                for (doc in personalDocs.documents) {
+                    doc.getString("key")?.takeIf { it.isNotBlank() }?.let { deleted += it }
+                }
+                deleted += pendingDeletes(appContextFor(null))
 
                 for (groupId in groupIds) {
                     val doc = try {
@@ -2174,7 +2312,8 @@ object CloudSyncManager {
         val userRef = db.collection("users").document(uid)
         val collections = listOf(
             "expenses", "incomes", "groups", "budgets",
-            "recurring_expenses", "investments", "incoming_notifications"
+            "recurring_expenses", "investments", "incoming_notifications",
+            PersonalDeletePolicy.CLOUD_COLLECTION
         )
         try {
             withTimeout(SYNC_TIMEOUT_MS * 2) {
@@ -2312,13 +2451,15 @@ object CloudSyncManager {
                         deleteGroupSubcollections(doc.id)
                         doc.reference.delete().await()
                     } else {
+                        val cleaned = GroupSelfRemoval.withoutSelf(group, uid, address)
                         doc.reference.update(
                             mapOf(
-                                "memberUids" to group.memberUids.filter { it != uid },
-                                "memberEmails" to if (address.isNotBlank()) {
-                                    group.memberEmails.filter { !it.equals(address, ignoreCase = true) }
-                                } else group.memberEmails,
-                                "updatedAt" to System.currentTimeMillis()
+                                "memberUids" to cleaned.memberUids,
+                                "memberEmails" to cleaned.memberEmails,
+                                "members" to cleaned.members,
+                                "pendingMembers" to cleaned.pendingMembers,
+                                "memberAccounts" to cleaned.memberAccounts,
+                                "updatedAt" to CloudClock.now()
                             )
                         ).await()
                     }
@@ -2352,8 +2493,12 @@ object CloudSyncManager {
             withTimeout(SYNC_TIMEOUT_MS * 2) {
                 val userRef = db.collection("users").document(uid)
 
-                // 1. Delete personal collections
-                val personalCollections = listOf("expenses", "incomes", "budgets", "recurring_expenses", "incoming_notifications")
+                // 1. Delete personal collections (R15: include investments,
+                // deletion tombstones, receipt photos, lookup and approvals)
+                val personalCollections = listOf(
+                    "expenses", "incomes", "budgets", "recurring_expenses",
+                    "incoming_notifications", "investments", PersonalDeletePolicy.CLOUD_COLLECTION
+                )
                 for (colName in personalCollections) {
                     try {
                         val snapshot = userRef.collection(colName).get().await()
@@ -2364,6 +2509,9 @@ object CloudSyncManager {
                         AppLog.e(TAG, "Failed deleting personal subcollection $colName for $uid", e)
                     }
                 }
+                deleteReceiptImagesFor(uid)
+                deleteLookupFor(email)
+                deleteApprovalRequestsFor(email)
 
                 // 2. Handle groups: keep shared groups (with other members) intact by removing user from them, delete personal groups (no other members)
                 try {
@@ -2373,19 +2521,19 @@ object CloudSyncManager {
                         val selfNames = listOfNotNull(auth?.currentUser?.displayName)
                         val hasOthers = group != null && !hasNoOtherMembers(group, uid, email, selfNames)
 
-                        if (hasOthers) {
-                            // Shared group: remove this user, keep the group, its
-                            // members and its history for everyone else.
+                        if (hasOthers && group != null) {
+                            // Shared group: remove this user by uid/email, keep the
+                            // group, its members and its history for everyone else.
                             groupDoc.reference.delete().await()
-                            val updatedUids = group.memberUids.filter { it != uid }
-                            val updatedEmails = if (!email.isNullOrBlank()) group.memberEmails.filter { !it.equals(email, ignoreCase = true) } else group.memberEmails
-                            val updatedMembers = group.members.filter { !it.equals("You", ignoreCase = true) }
+                            val cleaned = GroupSelfRemoval.withoutSelf(group, uid, email)
                             db.collection("groups").document(group.id).update(
                                 mapOf(
-                                    "memberUids" to updatedUids,
-                                    "memberEmails" to updatedEmails,
-                                    "members" to updatedMembers,
-                                    "updatedAt" to System.currentTimeMillis()
+                                    "memberUids" to cleaned.memberUids,
+                                    "memberEmails" to cleaned.memberEmails,
+                                    "members" to cleaned.members,
+                                    "pendingMembers" to cleaned.pendingMembers,
+                                    "memberAccounts" to cleaned.memberAccounts,
+                                    "updatedAt" to CloudClock.now()
                                 )
                             ).await()
                         } else if (group == null) {

@@ -493,7 +493,9 @@ fun GroupCard(
     val totalBalance = group.expenses
         .filter { it.category != ExpenseCategories.SETTLEMENT && !it.title.contains("Settlement", ignoreCase = true) }
         .sumOf { 
-            val amt = Currencies.convert(it.amount, it.currency, viewModel.defaultCurrency)
+            val amt = com.finance.splitup.data.FxRate.convert(
+                it.amount, it.currency, viewModel.defaultCurrency, it.fxRateToEur
+            )
             if (it.category == ExpenseCategories.INCOME || it.amount < 0) -kotlin.math.abs(amt) else kotlin.math.abs(amt)
         }
     val currencySymbol = Currencies.getSymbol(viewModel.defaultCurrency)

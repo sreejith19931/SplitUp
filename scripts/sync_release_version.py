@@ -1,45 +1,55 @@
 #!/usr/bin/env python3
-import re
+"""Sync release facts into README.md and landing/site-data.json, then rebuild the site.
+
+Facts come from app/build.gradle.kts (versionName/versionCode), the latest
+section of CHANGELOG.md, and the latest published GitHub release that has an
+.apk asset (for the APK fallback URL, size and SHA-256). Closed-test state is
+edited by hand in landing/site-data.json — never claim it is live before it is.
+
+Run locally after a release:
+
+    python scripts/sync_release_version.py
+
+It regenerates every page with scripts/build_site.py and fails if validation
+finds stale values or broken links.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
 import os
+import re
+import subprocess
 import sys
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+GRADLE_PATH = ROOT / "app/build.gradle.kts"
+CHANGELOG_PATH = ROOT / "CHANGELOG.md"
+README_PATH = ROOT / "README.md"
+SITE_DATA_PATH = ROOT / "landing/site-data.json"
+REPO = "sreejith19931/SplitUp"
 
 
-def get_gradle_version():
-    gradle_path = "app/build.gradle.kts"
-    with open(gradle_path, "r", encoding="utf-8") as f:
-        content = f.read()
-    match = re.search(r'versionName\s*=\s*"([^"]+)"', content)
-    if match:
-        return match.group(1)
-    raise ValueError("versionName not found in build.gradle.kts")
+def read_gradle():
+    content = GRADLE_PATH.read_text(encoding="utf-8")
+    version = re.search(r'versionName\s*=\s*"([^"]+)"', content)
+    code = re.search(r"versionCode\s*=\s*(\d+)", content)
+    if not version or not code:
+        raise ValueError("versionName/versionCode not found in app/build.gradle.kts")
+    return version.group(1), int(code.group(1))
 
 
-def get_gradle_version_code():
-    gradle_path = "app/build.gradle.kts"
-    with open(gradle_path, "r", encoding="utf-8") as f:
-        content = f.read()
-    match = re.search(r'versionCode\s*=\s*(\d+)', content)
-    if match:
-        return match.group(1)
-    raise ValueError("versionCode not found in build.gradle.kts")
-
-
-def get_latest_changelog():
-    changelog_path = "CHANGELOG.md"
-    with open(changelog_path, "r", encoding="utf-8") as f:
-        content = f.read()
-
-    # Accept any version tag (1.4, 1.6.1-alpha, ...) so alpha-suffixed headings
-    # do not get skipped.
-    match = re.search(r'##\s+\[([\w\.\-]+)\](.*?)(?=\n##\s+\[|\Z)', content, re.DOTALL)
-    if match:
-        version = match.group(1)
-        section_text = match.group(2)
-        # Top-level bullets only: column-0 "- " lines.
-        bullets = [line[2:].strip() for line in section_text.splitlines()
-                   if line.startswith("- ")]
-        return version, bullets
-    raise ValueError("Latest changelog section not found")
+def read_latest_changelog():
+    content = CHANGELOG_PATH.read_text(encoding="utf-8")
+    match = re.search(r"##\s+\[([\w.\-]+)\]\s*-\s*([0-9-]+)(?:\s*\(versionCode\s+\d+\))?(.*?)(?=\n##\s+\[|\Z)", content, re.DOTALL)
+    if not match:
+        raise ValueError("Latest changelog section not found")
+    version = match.group(1)
+    date = match.group(2)
+    bullets = [line[2:].strip() for line in match.group(3).splitlines() if line.startswith("- ")]
+    return version, date, bullets
 
 
 def require_match(pattern, content, label):
@@ -48,191 +58,111 @@ def require_match(pattern, content, label):
 
 
 def update_readme(version, bullets):
-    readme_path = "README.md"
-    if not os.path.exists(readme_path):
+    if not README_PATH.exists():
         return
-    with open(readme_path, "r", encoding="utf-8") as f:
-        content = f.read()
-    require_match(r'\[\!\[Version\].*?\]\(https://github\.com/[^)]+/releases\)', content, "README version badge")
-    require_match(r'##\s+⚡\s+What\'s\s+New\s+in\s+v', content, "README What's New heading")
+    content = README_PATH.read_text(encoding="utf-8")
+    require_match(r"\[!\[Version\].*?\]\(https://github\.com/[^)]+/releases\)", content, "README version badge")
+    require_match(r"##\s+⚡\s+What's\s+New\s+in\s+v", content, "README What's New heading")
 
     content = re.sub(
-        r'\[\!\[Version\].*?\]\(https://github\.com/[^)]+/releases\)',
-        f'[![Version](https://img.shields.io/badge/Version-{version}-blue.svg)](https://github.com/sreejith19931/SplitUp/releases)',
-        content
+        r"\[!\[Version\].*?\]\(https://github\.com/[^)]+/releases\)",
+        f"[![Version](https://img.shields.io/badge/Version-{version}-blue.svg)](https://github.com/{REPO}/releases)",
+        content,
     )
-
-    bullet_md = "\n".join([f"- {b}" for b in bullets])
-    new_whats_new = f"## ⚡ What's New in v{version}\n\n{bullet_md}"
-
+    bullet_md = "\n".join(f"- {b}" for b in bullets)
+    new_whats_new = f"## ⚡ What's New in v{version}\n\n{bullet_md}\n"
     content = re.sub(
-        r'##\s+⚡\s+What\'s\s+New\s+in\s+v[\d\.\-a-zA-Z]+.*?(?=\n---|\n##|\Z)',
+        r"##\s+⚡\s+What's\s+New\s+in\s+v[\d\.\-a-zA-Z]+.*?(?=\n---|\n##|\Z)",
         new_whats_new,
         content,
-        flags=re.DOTALL
+        flags=re.DOTALL,
     )
-
-    with open(readme_path, "w", encoding="utf-8") as f:
-        f.write(content)
+    README_PATH.write_text(content, encoding="utf-8", newline="\n")
     print(f"Updated README.md for version {version}")
 
 
-def update_landing_page(version, bullets):
-    landing_path = "landing/index.html"
-    if not os.path.exists(landing_path):
-        return
-    with open(landing_path, "r", encoding="utf-8") as f:
-        content = f.read()
-    require_match(r'<span id="hero-version">', content, "landing hero-version")
-    require_match(r'<span id="hero-download-text">', content, "landing hero-download-text")
-    require_match(r'<span id="whats-new-title">', content, "landing whats-new-title")
-    require_match(r'releases/download/v[\w\.\-]+/SplitUp\.v[\w\.\-]+\.apk', content, "landing download URL")
-    require_match(r'<span id="release-notes-start" hidden></span>', content, "landing release-notes-start")
-    require_match(r'<span id="release-notes-end" hidden></span>', content, "landing release-notes-end")
-
-    # Hero version span: <span id="hero-version">SplitUp vX is out</span>
-    content = re.sub(
-        r'(<span id="hero-version">)SplitUp v[\w\.\-]+ is out(</span>)',
-        rf'\g<1>SplitUp v{version} is out\g<2>',
-        content
-    )
-
-    # Hero download label: <span id="hero-download-text">Download vX APK</span>
-    content = re.sub(
-        r'(<span id="hero-download-text">)Download v[\w\.\-]+ APK(</span>)',
-        rf'\g<1>Download v{version} APK\g<2>',
-        content
-    )
-
-    # Release section title: <span id="whats-new-title">What's New in vX</span>
-    content = re.sub(
-        r'(<span id="whats-new-title">)What\'s New in v[\w\.\-]+(</span>)',
-        rf"\g<1>What's New in v{version}\g<2>",
-        content
-    )
-
-    # Every GitHub download URL in static HTML/meta/JSON-LD.
-    content = re.sub(
-        r'releases/download/v[\w\.\-]+/SplitUp\.v[\w\.\-]+\.apk',
-        f'releases/download/v{version}/SplitUp.v{version}.apk',
-        content
-    )
-
-    # Visible "Download vX" / "Download SplitUp vX" labels.
-    content = re.sub(
-        r'Download SplitUp v[\w\.\-]+(?! APK)',
-        f'Download SplitUp v{version}',
-        content
-    )
-    content = re.sub(
-        r'Download v[\w\.\-]+(?! APK| \(v| from)',
-        f'Download v{version}',
-        content
-    )
-    content = re.sub(
-        r'Download the v[\w\.\-]+ APK',
-        f'Download the v{version} APK',
-        content
-    )
-    content = re.sub(
-        r'The v[\w\.\-]+ APK',
-        f'The v{version} APK',
-        content
-    )
-    content = re.sub(
-        r'"softwareVersion":\s*"[\w\.\-]+"',
-        f'"softwareVersion": "{version}"',
-        content
-    )
-
-    def li_html_for(bullet):
-        parts = bullet.split(":", 1)
-        if len(parts) == 2 and len(parts[0]) < 60:
-            title, desc = parts[0].strip(), parts[1].strip()
-            title = re.sub(r'^\*\*(.*)\*\*$', r'\1', title)
-            return (
-                '                <div class="release-item">\n'
-                '                    <span class="release-icon">\u2726</span>\n'
-                '                    <div class="release-text">\n'
-                f'                        <strong>{title}</strong>\n'
-                f'                        {desc}\n'
-                '                    </div>\n'
-                '                </div>\n'
-            )
-        return (
-            '                <div class="release-item">\n'
-            '                    <span class="release-icon">\u2726</span>\n'
-            '                    <div class="release-text">\n'
-            f'                        <strong>{bullet}</strong>\n'
-            '                    </div>\n'
-            '                </div>\n'
-        )
-
-    li_html = "".join(li_html_for(b) for b in bullets[:4])
-    marker_pattern = re.compile(
-        r'(<span id="release-notes-start" hidden></span>).*?(<span id="release-notes-end" hidden></span>)',
-        re.DOTALL
-    )
-    content = marker_pattern.sub(
-        lambda m: m.group(1) + "\n" + li_html + "                " + m.group(2),
-        content
-    )
-
-    with open(landing_path, "w", encoding="utf-8") as f:
-        f.write(content)
-    print(f"Updated landing/index.html for version {version}")
+def fetch_latest_apk_release():
+    """Return (tag, asset dict) for the newest published release with an .apk asset."""
+    url = f"https://api.github.com/repos/{REPO}/releases?per_page=20"
+    req = urllib.request.Request(url, headers={
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "splitup-release-sync",
+    })
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        releases = json.load(resp)
+    for release in releases:
+        if release.get("draft") or release.get("prerelease"):
+            continue
+        for asset in release.get("assets", []):
+            name = asset.get("name", "")
+            if name.lower().endswith(".apk"):
+                return release["tag_name"].lstrip("v"), asset
+    return None, None
 
 
-def update_test_page(version):
-    test_path = "landing/test/index.html"
-    if not os.path.exists(test_path):
-        return
-    with open(test_path, "r", encoding="utf-8") as f:
-        content = f.read()
-    require_match(r'releases/download/v[\w\.\-]+/SplitUp\.v[\w\.\-]+\.apk', content, "landing/test download URL")
-    require_match(r'Download SplitUp v[\w\.\-]+ APK', content, "landing/test download label")
-    content = re.sub(
-        r'releases/download/v[\w\.\-]+/SplitUp\.v[\w\.\-]+\.apk',
-        f'releases/download/v{version}/SplitUp.v{version}.apk',
-        content
-    )
-    content = re.sub(
-        r'Download SplitUp v[\w\.\-]+ APK',
-        f'Download SplitUp v{version} APK',
-        content
-    )
-    with open(test_path, "w", encoding="utf-8") as f:
-        f.write(content)
-    print(f"Updated landing/test/index.html for version {version}")
+def update_site_data(version, code):
+    data = json.loads(SITE_DATA_PATH.read_text(encoding="utf-8"))
+    changelog_version, changelog_date, bullets = read_latest_changelog()
+    old_version = data["app"]["version"]
 
+    data["app"]["version"] = version
+    data["app"]["versionCode"] = code
+    if changelog_version == version and changelog_date:
+        data["app"]["releaseDate"] = changelog_date
+        data["site"]["lastUpdated"] = changelog_date
+        if bullets:
+            data["whatsNew"]["en"] = bullets[:4]
+            if old_version != version:
+                # Do not leave old German bullets under a new version heading.
+                data["whatsNew"]["de"] = bullets[:4]
 
-def update_report_page(version, version_code):
-    report_path = "landing/report/index.html"
-    if not os.path.exists(report_path):
-        return
-    with open(report_path, "r", encoding="utf-8") as f:
-        content = f.read()
-    require_match(r'<input type="text" id="version" placeholder="', content, "landing/report version placeholder")
-    content = re.sub(
-        r'(<input type="text" id="version" placeholder=")[\w\.\-]+ \(\d+\)(">)',
-        rf'\g<1>{version} ({version_code})\g<2>',
-        content
-    )
-    with open(report_path, "w", encoding="utf-8") as f:
-        f.write(content)
-    print(f"Updated landing/report/index.html for version {version} ({version_code})")
-
-
-if __name__ == "__main__":
     try:
-        ver = get_gradle_version()
-        code = get_gradle_version_code()
-        changelog_ver, latest_bullets = get_latest_changelog()
-        update_readme(ver, latest_bullets)
-        update_landing_page(ver, latest_bullets)
-        update_test_page(ver)
-        update_report_page(ver, code)
+        apk_version, asset = fetch_latest_apk_release()
+        if apk_version and asset:
+            size_bytes = int(asset["size"])
+            digest = asset.get("digest") or ""
+            data["apk"].update({
+                "version": apk_version,
+                "fileName": asset["name"],
+                "url": asset["browser_download_url"],
+                "sizeBytes": size_bytes,
+                "sizeLabel": f"{size_bytes / (1024 * 1024):.1f} MB",
+            })
+            if digest.startswith("sha256:"):
+                data["apk"]["sha256"] = digest.split(":", 1)[1]
+            print(f"APK source: GitHub release v{apk_version} ({asset['name']}, {size_bytes} bytes)")
+    except Exception as exc:  # network can fail in CI; keep the last known APK facts
+        print(f"WARNING: could not read GitHub releases for APK facts: {exc}", file=sys.stderr)
+
+    SITE_DATA_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    print(f"Updated landing/site-data.json for app {version} ({code})")
+
+
+def rebuild_site():
+    result = subprocess.run([sys.executable, str(ROOT / "scripts/build_site.py")], cwd=str(ROOT))
+    if result.returncode != 0:
+        raise RuntimeError("scripts/build_site.py failed")
+
+
+def main():
+    try:
+        version, code = read_gradle()
+        update_site_data(version, code)
+        changelog_version, _, bullets = read_latest_changelog()
+        if changelog_version == version:
+            update_readme(version, bullets)
+        else:
+            print(
+                f"README not updated: CHANGELOG.md latest section is {changelog_version}, "
+                f"gradle version is {version}.",
+                file=sys.stderr,
+            )
+        rebuild_site()
         print("Version synchronization completed successfully.")
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

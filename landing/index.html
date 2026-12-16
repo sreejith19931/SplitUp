@@ -1,1282 +1,472 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SplitUp — Split Shared Bills With Friends, Free on Android</title>
-    <meta name="description" content="SplitUp is a free Android app to split shared bills with friends and family. Add a bill, see one clear list of who owes what. Works offline. Download v1.7.2 (69.4 MB).">
-
-    <!-- Social sharing preview cards -->
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>SplitUp — Split a shared bill. See who owes what.</title>
+    <meta name="description" content="SplitUp is a free Android app to split shared bills with friends and family. Add a bill or scan a receipt, and see one clear list of who owes what. Works offline. The Google Play closed test is open. APK v1.7.2 (69.4 MB).">
+    <link rel="canonical" href="https://splitupfin.vercel.app/">
+    <meta name="robots" content="index, follow">
+    <link rel="alternate" hreflang="en" href="https://splitupfin.vercel.app/">
+    <link rel="alternate" hreflang="de" href="https://splitupfin.vercel.app/de/">
+    <link rel="alternate" hreflang="x-default" href="https://splitupfin.vercel.app/">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="SplitUp">
-    <meta property="og:title" content="SplitUp — No awkward calculations. Just settled up.">
-    <meta property="og:description" content="Split group bills with smart balance simplification, scan receipts with on-device OCR, convert currencies live, and settle up in 3 taps. Free & open source for Android.">
+    <meta property="og:title" content="SplitUp — Split a shared bill. See who owes what.">
+    <meta property="og:description" content="SplitUp is a free Android app to split shared bills with friends and family. Add a bill or scan a receipt, and see one clear list of who owes what. Works offline. The Google Play closed test is open. APK v1.7.2 (69.4 MB).">
     <meta property="og:url" content="https://splitupfin.vercel.app/">
     <meta property="og:image" content="https://splitupfin.vercel.app/og-card.png">
-    <meta property="og:image:alt" content="SplitUp app icon and name on a dark background">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="SplitUp app icon and the headline: Split a shared bill. See who owes what.">
+    <meta property="og:locale" content="en_GB">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="SplitUp — No awkward calculations. Just settled up.">
-    <meta name="twitter:description" content="Split shared bills with friends and family. Free Android app, works offline, no ads. Download v1.7.2 or join the Google Play closed test.">
+    <meta name="twitter:title" content="SplitUp — Split a shared bill. See who owes what.">
+    <meta name="twitter:description" content="SplitUp is a free Android app to split shared bills with friends and family. Add a bill or scan a receipt, and see one clear list of who owes what. Works offline. The Google Play closed test is open. APK v1.7.2 (69.4 MB).">
     <meta name="twitter:image" content="https://splitupfin.vercel.app/og-card.png">
-    <meta name="twitter:image:alt" content="SplitUp app icon and name on a dark background">
-    <meta name="theme-color" content="#0B0F17">
-    <link rel="canonical" href="https://splitupfin.vercel.app/">
-    <link rel="icon" href="./logo.svg" type="image/svg+xml">
-
-    <!-- Structured data for search engines -->
+    <meta name="twitter:image:alt" content="SplitUp app icon and the headline: Split a shared bill. See who owes what.">
+    <meta name="theme-color" content="#FCFBF9">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+    <link rel="manifest" href="/site.webmanifest">
+    <link rel="preload" href="/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <script>try{var t=localStorage.getItem('splitup-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+    <link rel="stylesheet" href="/assets/site.css">
     <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "SoftwareApplication",
-      "name": "SplitUp",
-      "applicationCategory": "FinanceApplication",
-      "operatingSystem": "Android 8.0+",
-      "softwareVersion": "1.7.2",
-      "fileSize": "69.4MB",
-      "downloadUrl": "https://github.com/sreejith19931/SplitUp/releases/download/v1.7.2/SplitUp.v1.7.2.apk",
-      "description": "Split shared bills with friends and family. Groups, balances, offline-first storage, on-device receipt OCR. Free, no ads, MIT licence.",
-      "url": "https://splitupfin.vercel.app/",
-      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-      "author": { "@type": "Organization", "name": "SplitUp", "url": "https://github.com/sreejith19931/SplitUp" }
-    }
-    </script>
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "SplitUp",
+  "applicationCategory": "FinanceApplication",
+  "applicationSubCategory": "Bill splitting",
+  "operatingSystem": "Android 8.0+",
+  "softwareVersion": "1.7.3",
+  "fileSize": "69.4MB",
+  "downloadUrl": "https://github.com/sreejith19931/SplitUp/releases/download/v1.7.2/SplitUp.v1.7.2.apk",
+  "description": "SplitUp is a free Android app that splits shared bills with friends and family.",
+  "url": "https://splitupfin.vercel.app/",
+  "license": "https://opensource.org/licenses/MIT",
+  "isAccessibleForFree": true,
+  "inLanguage": [
+    "en",
+    "de"
+  ],
+  "screenshot": [
+    "https://splitupfin.vercel.app/screenshots/dashboard-light.webp",
+    "https://splitupfin.vercel.app/screenshots/dashboard-dark.webp",
+    "https://splitupfin.vercel.app/screenshots/receipt-split.webp",
+    "https://splitupfin.vercel.app/screenshots/settings-light.webp"
+  ],
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "EUR"
+  },
+  "author": {
+    "@type": "Person",
+    "name": "Sreejith Rajagopalan",
+    "url": "https://github.com/sreejith19931"
+  },
+  "dateModified": "2026-12-16"
+}
+</script>
     <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
     {
-      "@context": "https://schema.org",
-      "@type": "FAQPage",
-      "mainEntity": [
-        { "@type": "Question", "name": "Is SplitUp really free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes — 100% free, forever, with no ads and no premium tier. It is fully open source under the MIT License." } },
-        { "@type": "Question", "name": "Where can I download it?", "acceptedAnswer": { "@type": "Answer", "text": "Download the v1.7.2 APK (69.4 MB) from GitHub Releases, or join the Google Play closed test." } },
-        { "@type": "Question", "name": "Which Android version does it need?", "acceptedAnswer": { "@type": "Answer", "text": "Android 8.0 (API 26) or newer. The download is 69.4 MB." } },
-        { "@type": "Question", "name": "How do I join the closed test?", "acceptedAnswer": { "@type": "Answer", "text": "Join the splitup-testers Google Group, then add SplitUp from the Play test link when the test opens. Google Play asks for 12 testers for 14 days." } },
-        { "@type": "Question", "name": "Does my data leave my phone?", "acceptedAnswer": { "@type": "Answer", "text": "Not unless you turn on cloud sync with your Google account. Then your expenses, groups and receipt photos are stored in Firebase. Push notifications use OneSignal, and this website uses Vercel Analytics." } },
-        { "@type": "Question", "name": "Does receipt scanning need internet?", "acceptedAnswer": { "@type": "Answer", "text": "No. Text recognition runs entirely on-device with Google ML Kit." } },
-        { "@type": "Question", "name": "How do I report a bug?", "acceptedAnswer": { "@type": "Answer", "text": "Open SplitUp and go to Settings, then Report a bug. The app shows the version, the device and its log with private data removed, and lets you share it. You can also use the report form at splitupfin.vercel.app/report, which opens a public GitHub issue." } }
-      ]
+      "@type": "Question",
+      "name": "Is SplitUp really free?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. There are no ads, no in-app purchases and no premium tier. The app is open source under the MIT licence."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Which Android version does it need?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Android 8.0 (API 26) or newer. The GitHub APK is 69.4 MB; the Google Play build is installed by Play."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Do I need an account?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No for local use. Your data stays on the phone without an account. Sign in with Google only if you want cloud sync across devices."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does SplitUp speak German?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. The app speaks English and German, and follows your phone language for dates, amounts and screen text."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How do I join the closed test?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "The splitup-testers Google Group is open. Join it with the Google account on your phone, then install SplitUp from Google Play when the opt-in link arrives. Google Play asks for 12 testers who keep the app installed for 14 days. Full steps."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Is the Play build the same as the GitHub APK?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "They share the same code, but they are separate builds: the closed test carries 1.7.3 (29), while the GitHub APK is v1.7.2. Google Play may sign its build with a different key from the GitHub release key. If Android refuses to install one over the other, back up first, uninstall the old build, then install the other one."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Where can I download the APK?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "The latest GitHub APK is v1.7.2 (69.4 MB). Use the download link. Android 8.0 or newer is needed. Check the SHA-256 on the install card if you want to verify the file."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does my data leave my phone?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Not unless you turn on cloud sync. Your expenses stay on your phone; sync is off by default and needs your Google sign-in. With sync on, expenses, groups and receipt photos are stored in Firebase over HTTPS/TLS. Push notifications use OneSignal, and this website uses Vercel Analytics."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does receipt scanning need internet?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No. Text recognition runs on the phone with Google ML Kit. A receipt photo stays on the phone unless you turn on sync, which stores it in Firebase Storage so you can restore it on another device."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How are currencies handled?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "SplitUp fetches live exchange rates when the phone is online and has an offline fallback. Each expense keeps the rate from the day you entered it, so old bills do not change."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How do I report a bug?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Open SplitUp and go to Settings → Report a bug. The app shows the log with private data removed. You can also use the report form, which opens a public GitHub issue, or email the report."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Is there an iOS version?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "SplitUp is Android-first today. Watch the GitHub repository for platform news."
+      }
     }
-    </script>
-
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --brand-blue: #1D4ED8;
-            --brand-blue-hover: #2563EB;
-            --brand-emerald: #047857;
-            --brand-cyan: #38BDF8;
-            --bg-main: #0B0F17;
-            --card-bg: #151C2C;
-            --card-border: #232D42;
-            --text-heading: #F8FAFC;
-            --text-body: #94A3B8;
-            --text-bright: #CBD5E1;
-            --font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-        }
-
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-
-        body {
-            background-color: var(--bg-main);
-            color: var(--text-heading);
-            font-family: var(--font-family);
-            line-height: 1.6;
-            -webkit-font-smoothing: antialiased;
-            overflow-x: hidden;
-        }
-
-        /* Navigation Bar */
-        nav {
-            position: sticky;
-            top: 0;
-            z-index: 100;
-            background: rgba(11, 15, 23, 0.85);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            border-bottom: 1px solid var(--card-border);
-            padding: 0.85rem 1.5rem;
-        }
-
-        .nav-inner {
-            max-width: 1200px;
-            margin: 0 auto;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-        }
-
-        .nav-brand {
-            display: flex;
-            align-items: center;
-            gap: 0.75rem;
-            text-decoration: none;
-            color: var(--text-heading);
-            font-weight: 800;
-            font-size: 1.35rem;
-            letter-spacing: -0.02em;
-        }
-
-        .app-logo-svg {
-            width: 36px;
-            height: 36px;
-            flex-shrink: 0;
-        }
-
-        .nav-actions {
-            display: flex;
-            align-items: center;
-            justify-content: flex-end;
-            flex-wrap: wrap;
-            gap: 0.75rem;
-        }
-
-        /* Buttons */
-        .btn {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 0.5rem;
-            padding: 0.65rem 1.25rem;
-            border-radius: 10px;
-            font-weight: 700;
-            font-size: 0.9rem;
-            text-decoration: none;
-            transition: all 0.2s ease;
-            cursor: pointer;
-            white-space: nowrap;
-        }
-
-        .btn-primary {
-            background-color: var(--brand-blue);
-            color: #FFFFFF;
-            border: 1px solid transparent;
-            box-shadow: 0 4px 14px rgba(29, 78, 216, 0.35);
-        }
-
-        .btn-primary:hover {
-            background-color: var(--brand-blue-hover);
-            transform: translateY(-2px);
-            box-shadow: 0 6px 20px rgba(29, 78, 216, 0.5);
-        }
-
-        .btn-secondary {
-            background-color: rgba(255, 255, 255, 0.04);
-            color: var(--text-bright);
-            border: 1px solid var(--card-border);
-        }
-
-        .btn-secondary:hover {
-            background-color: rgba(255, 255, 255, 0.08);
-            border-color: #334155;
-            color: #FFFFFF;
-            transform: translateY(-2px);
-        }
-
-        /* Hero Section */
-        .hero {
-            max-width: 860px;
-            margin: 4rem auto 3rem;
-            padding: 0 1.5rem;
-            text-align: center;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-        }
-
-        .hero-logo-svg {
-            width: 72px;
-            height: 72px;
-            margin-bottom: 1.5rem;
-            filter: drop-shadow(0 10px 25px rgba(56, 189, 248, 0.25));
-            transition: transform 0.3s ease;
-        }
-
-        .hero-logo-svg:hover {
-            transform: scale(1.05) rotate(3deg);
-        }
-
-        .version-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.5rem;
-            padding: 0.4rem 1rem;
-            border-radius: 999px;
-            background-color: rgba(4, 120, 87, 0.15);
-            border: 1px solid rgba(4, 120, 87, 0.4);
-            color: #34D399;
-            font-size: 0.85rem;
-            font-weight: 700;
-            margin-bottom: 1.5rem;
-            letter-spacing: 0.01em;
-        }
-
-        .play-teaser-chip {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.45rem;
-            padding: 0.3rem 0.9rem;
-            border-radius: 999px;
-            background-color: rgba(56, 189, 248, 0.1);
-            border: 1px solid rgba(56, 189, 248, 0.35);
-            color: #7DD3FC;
-            font-size: 0.78rem;
-            font-weight: 600;
-            margin: -0.7rem 0 1.6rem;
-            letter-spacing: 0.02em;
-            cursor: default;
-        }
-
-        .play-teaser-card {
-            border: 1px solid rgba(56, 189, 248, 0.3);
-            background: linear-gradient(135deg, rgba(56, 189, 248, 0.08), rgba(29, 78, 216, 0.12));
-            border-radius: 18px;
-            padding: 1.6rem;
-            margin-bottom: 2.5rem;
-        }
-
-        .play-teaser-inner {
-            display: flex;
-            align-items: center;
-            gap: 1.4rem;
-            flex-wrap: wrap;
-        }
-
-        .play-teaser-icon {
-            flex-shrink: 0;
-            width: 64px;
-            height: 64px;
-            border-radius: 16px;
-            background: rgba(56, 189, 248, 0.12);
-            border: 1px solid rgba(56, 189, 248, 0.3);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: #38BDF8;
-        }
-
-        .play-teaser-text {
-            flex: 1 1 320px;
-        }
-
-        .play-teaser-text h3 {
-            font-size: 1.25rem;
-            font-weight: 800;
-            margin-bottom: 0.35rem;
-        }
-
-        .play-teaser-text p {
-            color: var(--text-body);
-            font-size: 0.92rem;
-        }
-
-        .play-teaser-actions {
-            display: flex;
-            gap: 0.7rem;
-            flex-wrap: wrap;
-        }
-
-        .howitworks-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-            gap: 1.2rem;
-            margin-top: 2.2rem;
-        }
-
-        .howitworks-step {
-            background-color: var(--card-bg);
-            border: 1px solid var(--card-border);
-            border-radius: 16px;
-            padding: 1.5rem;
-            position: relative;
-        }
-
-        .howitworks-num {
-            width: 38px;
-            height: 38px;
-            border-radius: 12px;
-            background: linear-gradient(135deg, var(--brand-blue), var(--brand-cyan));
-            color: #fff;
-            font-weight: 800;
-            font-size: 1.05rem;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin-bottom: 0.9rem;
-        }
-
-        .howitworks-step h3 {
-            font-size: 1.02rem;
-            font-weight: 700;
-            margin-bottom: 0.4rem;
-        }
-
-        .howitworks-step p {
-            color: var(--text-body);
-            font-size: 0.88rem;
-        }
-
-        .faq-list {
-            max-width: 760px;
-            margin: 2.2rem auto 0;
-            display: flex;
-            flex-direction: column;
-            gap: 0.7rem;
-        }
-
-        .faq-item {
-            background-color: var(--card-bg);
-            border: 1px solid var(--card-border);
-            border-radius: 14px;
-            padding: 0.2rem 1.2rem;
-            transition: border-color 0.2s ease;
-        }
-
-        .faq-item:hover {
-            border-color: rgba(56, 189, 248, 0.35);
-        }
-
-        .faq-item summary {
-            cursor: pointer;
-            font-weight: 700;
-            font-size: 0.98rem;
-            padding: 0.85rem 0;
-            list-style: none;
-            color: var(--text-heading);
-        }
-
-        .faq-item summary::-webkit-details-marker {
-            display: none;
-        }
-
-        .faq-item summary::after {
-            content: '+';
-            float: right;
-            font-weight: 800;
-            color: var(--brand-cyan);
-            font-size: 1.1rem;
-            transition: transform 0.2s ease;
-        }
-
-        .faq-item[open] summary::after {
-            content: '\2212';
-        }
-
-        .faq-item p {
-            color: var(--text-body);
-            font-size: 0.9rem;
-            padding: 0 0 1rem;
-            line-height: 1.65;
-        }
-
-        .hero-social-proof {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.55rem;
-            margin-top: 1.4rem;
-            font-size: 0.82rem;
-            color: var(--text-body);
-        }
-
-        .hero-social-proof .star {
-            color: #FACC15;
-        }
-
-        .hero-facts {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: center;
-            gap: 0.35rem 1.1rem;
-            margin-top: 1.2rem;
-            font-size: 0.85rem;
-            color: var(--text-bright);
-        }
-
-        .hero-facts span {
-            white-space: nowrap;
-        }
-
-        .bill-example {
-            max-width: 760px;
-            margin: 0 auto 3.5rem;
-            background-color: var(--card-bg);
-            border: 1px solid var(--card-border);
-            border-radius: 18px;
-            padding: 1.75rem;
-        }
-
-        .bill-example h2 {
-            font-size: 1.35rem;
-            font-weight: 800;
-            margin-bottom: 0.4rem;
-        }
-
-        .bill-example-lead {
-            color: var(--text-body);
-            font-size: 0.95rem;
-            margin-bottom: 1.1rem;
-        }
-
-        .bill-lines {
-            display: flex;
-            flex-direction: column;
-            gap: 0.6rem;
-        }
-
-        .bill-line {
-            display: flex;
-            align-items: center;
-            gap: 0.55rem;
-            background: rgba(56, 189, 248, 0.07);
-            border: 1px solid rgba(56, 189, 248, 0.25);
-            border-radius: 12px;
-            padding: 0.7rem 1rem;
-            font-weight: 700;
-            font-size: 0.98rem;
-        }
-
-        .bill-arrow {
-            color: var(--brand-cyan);
-        }
-
-        .bill-amount {
-            margin-left: auto;
-            color: #34D399;
-        }
-
-        .bill-example-note {
-            color: var(--text-body);
-            font-size: 0.88rem;
-            margin-top: 1rem;
-        }
-
-        @media (max-width: 640px) {
-            .bill-example {
-                padding: 1.25rem;
-            }
-        }
-
-        .hero h1 {
-            font-size: clamp(2.2rem, 5vw, 3.5rem);
-            font-weight: 800;
-            line-height: 1.15;
-            letter-spacing: -0.03em;
-            margin-bottom: 1.25rem;
-        }
-
-        .hero h1 span {
-            background: linear-gradient(135deg, #38BDF8 0%, #3B82F6 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-
-        .hero p {
-            font-size: clamp(1rem, 2vw, 1.18rem);
-            color: var(--text-body);
-            margin-bottom: 2rem;
-            font-weight: 400;
-            max-width: 680px;
-            line-height: 1.6;
-        }
-
-        .hero-actions {
-            display: flex;
-            justify-content: center;
-            gap: 1rem;
-            flex-wrap: wrap;
-            width: 100%;
-        }
-
-        /* Main Container */
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 0 1.5rem 5rem;
-        }
-
-        /* Dynamic Invite / User Banner */
-        .invite-card {
-            background: linear-gradient(135deg, rgba(29, 78, 216, 0.25), rgba(4, 120, 87, 0.25));
-            border: 1px solid var(--brand-cyan);
-            border-radius: 20px;
-            padding: 1.75rem;
-            margin: 0 auto 3rem;
-            max-width: 760px;
-            display: flex;
-            align-items: center;
-            gap: 1.5rem;
-            box-shadow: 0 12px 30px rgba(56, 189, 248, 0.15);
-        }
-
-        .invite-card-logo {
-            width: 64px;
-            height: 64px;
-            flex-shrink: 0;
-            filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.3));
-        }
-
-        .invite-card-content h2 {
-            font-size: 1.3rem;
-            font-weight: 800;
-            color: var(--text-heading);
-            margin-bottom: 0.35rem;
-        }
-
-        .invite-card-content p {
-            font-size: 0.95rem;
-            color: var(--text-bright);
-            margin-bottom: 1rem;
-            line-height: 1.5;
-        }
-
-        .invite-card-actions {
-            display: flex;
-            gap: 0.75rem;
-            flex-wrap: wrap;
-        }
-
-        /* What's New Box */
-        .release-card {
-            background-color: var(--card-bg);
-            border: 1px solid var(--card-border);
-            border-radius: 20px;
-            padding: 2.25rem;
-            margin-bottom: 3.5rem;
-            position: relative;
-            overflow: hidden;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
-        }
-
-        .release-card::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            height: 3px;
-            background: linear-gradient(90deg, var(--brand-blue), var(--brand-cyan), var(--brand-emerald));
-        }
-
-        .release-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 1.5rem;
-            padding-bottom: 1rem;
-            border-bottom: 1px solid var(--card-border);
-        }
-
-        .release-title {
-            font-size: 1.35rem;
-            font-weight: 800;
-            color: var(--text-heading);
-            display: flex;
-            align-items: center;
-            gap: 0.6rem;
-        }
-
-        .release-tag {
-            font-size: 0.8rem;
-            font-weight: 700;
-            background-color: var(--brand-blue);
-            color: #FFFFFF;
-            padding: 0.3rem 0.8rem;
-            border-radius: 6px;
-            letter-spacing: 0.02em;
-        }
-
-        .release-grid {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 1.25rem 2rem;
-        }
-
-        .release-item {
-            display: flex;
-            align-items: flex-start;
-            gap: 0.75rem;
-        }
-
-        .release-icon {
-            color: var(--brand-cyan);
-            font-size: 1.1rem;
-            line-height: 1.5;
-            flex-shrink: 0;
-        }
-
-        .release-text {
-            color: var(--text-bright);
-            font-size: 0.95rem;
-            line-height: 1.55;
-        }
-
-        .release-text strong {
-            color: #FFFFFF;
-            display: block;
-            margin-bottom: 0.15rem;
-        }
-
-        /* Feature Cards */
-        .section-header {
-            text-align: center;
-            margin-bottom: 2rem;
-        }
-
-        .section-title {
-            font-size: 1.8rem;
-            font-weight: 800;
-            color: var(--text-heading);
-            letter-spacing: -0.02em;
-        }
-
-        .features-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 1.5rem;
-            margin-bottom: 4rem;
-        }
-
-        .feature-card {
-            background-color: var(--card-bg);
-            border: 1px solid var(--card-border);
-            border-radius: 18px;
-            padding: 1.75rem;
-            transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
-            display: flex;
-            flex-direction: column;
-        }
-
-        .feature-card:hover {
-            transform: translateY(-4px);
-            border-color: rgba(56, 189, 248, 0.4);
-            box-shadow: 0 12px 25px rgba(0, 0, 0, 0.3);
-        }
-
-        .feature-icon-wrapper {
-            width: 44px;
-            height: 44px;
-            border-radius: 12px;
-            background: rgba(56, 189, 248, 0.1);
-            border: 1px solid rgba(56, 189, 248, 0.2);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin-bottom: 1.25rem;
-            color: var(--brand-cyan);
-        }
-
-        .feature-card h3 {
-            font-size: 1.15rem;
-            font-weight: 700;
-            margin-bottom: 0.6rem;
-            color: var(--text-heading);
-        }
-
-        .feature-card p {
-            font-size: 0.92rem;
-            color: var(--text-body);
-            line-height: 1.55;
-        }
-
-        /* Screenshots Gallery */
-        .screenshots-section {
-            margin-top: 3rem;
-        }
-
-        .screenshots-grid {
-            display: grid;
-            grid-template-columns: repeat(5, 1fr);
-            gap: 1.25rem;
-        }
-
-        .screenshot-card {
-            background: var(--card-bg);
-            border: 1px solid var(--card-border);
-            border-radius: 18px;
-            padding: 0.75rem;
-            text-align: center;
-            box-shadow: 0 10px 25px rgba(0,0,0,0.4);
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            transition: transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
-        }
-
-        .screenshot-card:hover {
-            transform: translateY(-6px);
-            border-color: var(--brand-cyan);
-            box-shadow: 0 16px 35px rgba(56, 189, 248, 0.18);
-        }
-
-        .screenshot-frame {
-            background: #0B0F17;
-            border-radius: 12px;
-            padding: 0.3rem;
-            overflow: hidden;
-            border: 1px solid rgba(255,255,255,0.06);
-        }
-
-        .screenshot-frame img {
-            width: 100%;
-            height: auto;
-            max-height: 440px;
-            object-fit: contain;
-            border-radius: 10px;
-            display: block;
-        }
-
-        .screenshot-label {
-            font-size: 0.95rem;
-            font-weight: 700;
-            color: var(--text-heading);
-            margin-top: 0.75rem;
-            padding-bottom: 0.25rem;
-            display: block;
-        }
-
-        /* Footer */
-        footer {
-            border-top: 1px solid var(--card-border);
-            padding: 3rem 1.5rem;
-            text-align: center;
-            color: var(--text-body);
-            font-size: 0.9rem;
-            background: rgba(11, 15, 23, 0.9);
-        }
-
-        footer a {
-            color: var(--brand-cyan);
-            text-decoration: none;
-            font-weight: 600;
-            transition: color 0.2s ease;
-        }
-
-        footer a:hover {
-            color: #FFFFFF;
-            text-decoration: underline;
-        }
-
-        /* Media Queries for Responsive PC & Mobile Views */
-        @media (max-width: 1024px) {
-            .features-grid {
-                grid-template-columns: repeat(2, 1fr);
-            }
-            .screenshots-grid {
-                grid-template-columns: repeat(3, 1fr);
-            }
-        }
-
-        @media (max-width: 768px) {
-            nav {
-                padding: 0.75rem 1rem;
-            }
-            .release-grid {
-                grid-template-columns: 1fr;
-            }
-            .hero {
-                margin: 2.5rem auto 2rem;
-                padding: 0 1rem;
-            }
-            .hero-actions {
-                flex-direction: column;
-                gap: 0.75rem;
-            }
-            .hero-actions .btn {
-                width: 100%;
-            }
-            .invite-card {
-                flex-direction: column;
-                text-align: center;
-                padding: 1.25rem;
-            }
-            .invite-card-actions {
-                justify-content: center;
-                width: 100%;
-            }
-            .invite-card-actions .btn {
-                width: 100%;
-            }
-        }
-
-        @media (max-width: 640px) {
-            .nav-inner {
-                gap: 0.5rem;
-            }
-            .nav-brand span {
-                font-size: 1.15rem;
-            }
-            .app-logo-svg {
-                width: 30px;
-                height: 30px;
-            }
-            .nav-actions .btn {
-                padding: 0.45rem 0.8rem;
-                font-size: 0.82rem;
-                border-radius: 8px;
-            }
-            .features-grid {
-                grid-template-columns: 1fr;
-                gap: 1rem;
-            }
-            .screenshots-grid {
-                grid-template-columns: repeat(2, 1fr);
-                gap: 0.85rem;
-            }
-            .screenshot-card {
-                padding: 0.5rem;
-            }
-            .screenshot-frame img {
-                max-height: 320px;
-            }
-            .release-card {
-                padding: 1.5rem;
-            }
-            .release-header {
-                flex-direction: column;
-                align-items: flex-start;
-                gap: 0.6rem;
-            }
-            .section-title {
-                font-size: 1.5rem;
-            }
-        }
-
-        @media (max-width: 380px) {
-            .screenshots-grid {
-                grid-template-columns: 1fr;
-            }
-        }
-    </style>
-    <script>
-        window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
-    </script>
-    <script defer src="/_vercel/insights/script.js"></script>
+  ]
+}
+</script>
 </head>
 <body>
-
-    <nav>
-        <div class="nav-inner">
-            <a href="./" class="nav-brand">
-                <img src="./logo.svg" alt="SplitUp Logo" class="app-logo-svg">
-                <span>SplitUp</span>
-            </a>
-            <div class="nav-actions">
-                <a href="/report" class="btn btn-secondary">Report a bug</a>
-                <a href="/test" class="btn btn-secondary">Join the test</a>
-                <a href="https://github.com/sreejith19931/SplitUp/releases/download/v1.7.2/SplitUp.v1.7.2.apk" class="btn btn-primary">Download</a>
-            </div>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="nav-inner">
+    <a class="brand" href="/" aria-label="SplitUp home">
+      <img src="/assets/icon.svg" alt="" width="36" height="36">
+      <span class="brand-name">SplitUp</span>
+    </a>
+    <nav class="nav-links" aria-label="Main navigation"><a href="/#how-it-works">How it works</a><a href="/#screenshots">Screenshots</a><a href="/#faq">FAQ</a><a href="https://github.com/sreejith19931/SplitUp" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
+    <div class="nav-actions">
+      <div class="nav-lang" role="group" aria-label="Language"><span aria-current="true">EN</span><a href="/de/" hreflang="de" lang="de">DE</a></div>
+      <button class="theme-toggle" id="theme-toggle" type="button" data-label-light="Switch to light mode" data-label-dark="Switch to dark mode" aria-label="Switch to dark mode" title="Switch to dark mode"><svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
+      <a class="btn btn-primary btn-sm nav-cta" href="/test"><span class="nav-cta-full">Join the closed test</span><span class="nav-cta-short">Join test</span></a>
+      <details class="nav-menu">
+        <summary aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
+        <div class="nav-panel">
+          <a href="/#how-it-works">How it works</a>
+          <a href="/#screenshots">Screenshots</a>
+          <a href="/#faq">FAQ</a>
+          <a href="https://github.com/sreejith19931/SplitUp" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <div class="panel-lang"><span>EN</span><a href="/de/" hreflang="de" lang="de">Deutsch</a></div>
+          <a class="btn btn-primary btn-sm" href="/test">Join the closed test</a>
         </div>
-    </nav>
-
-    <section class="hero">
-        <img src="./logo.svg" alt="SplitUp App Logo" class="hero-logo-svg">
-
-        <div class="version-badge">
-            ⚡ <span id="hero-version">SplitUp v1.7.2 is out</span>
-        </div>
-        <div class="play-teaser-chip" title="The Google Play closed test has not started yet">
-            🔔 <span>Play closed test — join the list</span>
-        </div>
-        <h1>Split a shared bill. <span>See who owes what.</span></h1>
-        <p>SplitUp is a free Android app that splits shared costs with friends and family. Make a group, add a bill, and each person sees one clear list of who pays whom. It works offline.</p>
-        <div class="hero-actions">
-            <a href="https://github.com/sreejith19931/SplitUp/releases/download/v1.7.2/SplitUp.v1.7.2.apk" id="hero-download" class="btn btn-primary"><span id="hero-download-text">Download v1.7.2 APK</span></a>
-            <a href="/test" class="btn btn-secondary">Join the closed test</a>
-        </div>
-        <div class="hero-facts">
-            <span>Free, no ads, no in-app purchases</span>
-            <span>69.4 MB</span>
-            <span>Android 8.0 and newer</span>
-        </div>
-        <div class="hero-social-proof">
-            <span>Open source</span>
-            <span aria-hidden="true">·</span>
-            <span>MIT License</span>
-            <span aria-hidden="true">·</span>
-            <span>No account needed</span>
-        </div>
-    </section>
-
-    <div class="container">
-        <!-- Dynamic Group Invite / User QR Code Banner -->
-        <div id="invite-banner-container" style="display: none;"></div>
-
-        <!-- Google Play Teaser -->
-        <div class="play-teaser-card">
-            <div class="play-teaser-inner">
-                <div class="play-teaser-icon">
-                    <svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                        <path d="M3.6 1.8L13.4 12 3.6 22.2c-.36-.3-.6-.78-.6-1.32V3.12c0-.54.24-1.02.6-1.32z" opacity="0.95"/>
-                        <path d="M15.8 13.9l-2.4-1.9-9.8-9.9c.36-.18.84-.24 1.32 0l13.2 7.5-2.32 4.3z" opacity="0.75"/>
-                        <path d="M17.8 10.6l3.3 1.9c.9.54.9 1.44 0 1.98l-3.3 1.9-2.7-2.9 2.7-2.88z" opacity="0.95"/>
-                        <path d="M15.8 13.9l2.32 4.3-13.2 7.5c-.48.24-.96.18-1.32 0l9.8-9.9 2.4-1.9z" opacity="0.75"/>
-                    </svg>
-                </div>
-                <div class="play-teaser-text">
-                    <h3>Help SplitUp get on Google Play</h3>
-                    <p>Google Play asks for 12 testers who keep the app installed for 14 days before a new app can go public. The closed test has not started yet. Join the tester group and you get the Play link when it opens. You need a Google account.</p>
-                </div>
-                <div class="play-teaser-actions">
-                    <a href="/test" class="btn btn-primary">Join the closed test</a>
-                    <a href="https://github.com/sreejith19931/SplitUp/releases/download/v1.7.2/SplitUp.v1.7.2.apk" class="btn btn-secondary">Download the APK now</a>
-                </div>
-            </div>
-        </div>
-
-        <!-- Two-line example -->
-        <div class="bill-example">
-            <h2>A shared bill, in two lines</h2>
-            <p class="bill-example-lead">Dinner costs €90. Sreejith pays. Split three ways.</p>
-            <div class="bill-lines">
-                <div class="bill-line"><span class="bill-who">Anita</span><span class="bill-arrow">→</span><span class="bill-to">Sreejith</span><span class="bill-amount">€30</span></div>
-                <div class="bill-line"><span class="bill-who">Rahul</span><span class="bill-arrow">→</span><span class="bill-to">Sreejith</span><span class="bill-amount">€30</span></div>
-            </div>
-            <p class="bill-example-note">Both people open the same group and see the same two lines. When Anita pays, her line goes to zero. Nothing leaves the phone unless you turn on sync. Push notifications use OneSignal, and this website uses Vercel Analytics.</p>
-        </div>
-
-        <!-- What's New Section -->
-        <div class="release-card">
-            <div class="release-header">
-                <div class="release-title">
-                    <span id="whats-new-title">What's New in v1.7.2</span>
-                </div>
-                <div class="release-tag">Latest Release</div>
-            </div>
-            <div class="release-grid">
-                <span id="release-notes-start" hidden></span>
-                <div class="release-item">
-                    <span class="release-icon">✦</span>
-                    <div class="release-text">
-                        <strong>A member who is settled up shows 0,00 in a group on a German phone, not 0.00.</strong>
-                    </div>
-                </div>
-                <div class="release-item">
-                    <span class="release-icon">✦</span>
-                    <div class="release-text">
-                        <strong>A PDF statement shows the date of each row instead of the word "Today".</strong>
-                    </div>
-                </div>
-                <div class="release-item">
-                    <span class="release-icon">✦</span>
-                    <div class="release-text">
-                        <strong>Dates and amounts follow your phone language on every screen and in the PDF. A German phone shows 13.12.2026 and 1.234,56.</strong>
-                    </div>
-                </div>
-                <div class="release-item">
-                    <span class="release-icon">✦</span>
-                    <div class="release-text">
-                        <strong>Every screen speaks German and English, and the text lives in one place per language.</strong>
-                    </div>
-                </div>
-                <span id="release-notes-end" hidden></span>
-            </div>
-        </div>
-
-        <!-- Features Grid -->
-        <div class="features-grid">
-            <div class="feature-card">
-                <div class="feature-icon-wrapper">
-                    <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V6m0 12v-2m0 0c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                    </svg>
-                </div>
-                <h3>Smart Expense Splitting</h3>
-                <p>Split group costs equally or custom per member with balance simplification to minimize total transactions.</p>
-            </div>
-            <div class="feature-card">
-                <div class="feature-icon-wrapper">
-                    <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path>
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path>
-                    </svg>
-                </div>
-                <h3>Receipt Scanning</h3>
-                <p>Photograph a paper receipt and SplitUp reads the items and prices on the phone. The photo stays on the device unless you turn on cloud sync.</p>
-            </div>
-            <div class="feature-card">
-                <div class="feature-icon-wrapper">
-                    <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 002 2h1.5a2.5 2.5 0 002.5-2.5V11a2 2 0 00-2-2h-1c-1 0-2-.5-2-1.5V6a2 2 0 00-2-2H9c-.5 0-1 .5-1 1z"></path>
-                    </svg>
-                </div>
-                <h3>Live Currency Conversion</h3>
-                <p>Real-time exchange rates for multi-currency international trips so everyone settles in their home currency.</p>
-            </div>
-            <div class="feature-card">
-                <div class="feature-icon-wrapper">
-                    <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path>
-                    </svg>
-                </div>
-                <h3>Works Offline</h3>
-                <p>Your expenses stay on your phone. Sync with your own account is optional, and the app works with no signal.</p>
-            </div>
-        </div>
-
-        <!-- Screenshots Gallery Section -->
-        <div class="screenshots-section">
-            <div class="section-header">
-                <h2 class="section-title">How it works</h2>
-            </div>
-            <div class="howitworks-grid">
-                <div class="howitworks-step">
-                    <div class="howitworks-num">1</div>
-                    <h3>Create a group</h3>
-                    <p>Add roommates, trip friends, or colleagues — by contact, email, or a shareable invite link.</p>
-                </div>
-                <div class="howitworks-step">
-                    <div class="howitworks-num">2</div>
-                    <h3>Scan &amp; split</h3>
-                    <p>Photograph the receipt. SplitUp reads the items and prices on the phone, then you split with a tap.</p>
-                </div>
-                <div class="howitworks-step">
-                    <div class="howitworks-num">3</div>
-                    <h3>Settle up</h3>
-                    <p>SplitUp turns every balance into the fewest possible payments, so the group needs two or three transfers, not ten.</p>
-                </div>
-            </div>
-        </div>
-
-        <div class="screenshots-section">
-            <div class="section-header">
-                <h2 class="section-title">App Screenshots</h2>
-            </div>
-            <div class="screenshots-grid">
-                <div class="screenshot-card">
-                    <div class="screenshot-frame">
-                        <img src="./screenshots/Groups.webp" alt="Groups Screen" loading="lazy" width="720" height="1447">
-                    </div>
-                    <span class="screenshot-label">Groups</span>
-                </div>
-                <div class="screenshot-card">
-                    <div class="screenshot-frame">
-                        <img src="./screenshots/PersonalExpenses.webp" alt="Personal Expense Manager" loading="lazy" width="720" height="1447">
-                    </div>
-                    <span class="screenshot-label">Personal Expenses</span>
-                </div>
-                <div class="screenshot-card">
-                    <div class="screenshot-frame">
-                        <img src="./screenshots/Dashboard.webp" alt="Dashboard Overview" loading="lazy" width="720" height="1447">
-                    </div>
-                    <span class="screenshot-label">Dashboard</span>
-                </div>
-                <div class="screenshot-card">
-                    <div class="screenshot-frame">
-                        <img src="./screenshots/Insights.webp" alt="Spending insights screen" loading="lazy" width="720" height="1447">
-                    </div>
-                    <span class="screenshot-label">Insights</span>
-                </div>
-                <div class="screenshot-card">
-                    <div class="screenshot-frame">
-                        <img src="./screenshots/Settings.webp" alt="Settings & Data Controls" loading="lazy" width="720" height="1447">
-                    </div>
-                    <span class="screenshot-label">Settings</span>
-                </div>
-            </div>
-
-            <!-- FAQ -->
-            <div class="section-header" style="margin-top: 3rem;">
-                <h2 class="section-title">Frequently asked questions</h2>
-            </div>
-            <div class="faq-list">
-                <details class="faq-item">
-                    <summary>Is SplitUp really free?</summary>
-                    <p>Yes. There are no ads, no in-app purchases and no premium tier. The app is open source under the MIT License.</p>
-                </details>
-                <details class="faq-item">
-                    <summary>Where can I download it?</summary>
-                    <p>The v1.7.2 APK (69.4 MB) is on GitHub Releases — use the download button at the top of this page. Android 8.0 or newer is needed. If you already have SplitUp, the new file installs over it and keeps your data.</p>
-                </details>
-                <details class="faq-item">
-                    <summary>How do I join the Google Play closed test?</summary>
-                    <p>Join the <a href="https://groups.google.com/g/splitup-testers" target="_blank" rel="noopener">splitup-testers Google Group</a> with the Google account on your phone, then wait for the Play test link. The test needs 12 testers for 14 days. <a href="/test">Full steps</a>.</p>
-                </details>
-                <details class="faq-item">
-                    <summary>Does my data leave my phone?</summary>
-                    <p>Not unless you turn on cloud sync. Your expenses stay on your phone; sync is off by default and needs your own Google sign-in. When sync is on, your expenses, groups and receipt photos are stored in Firebase. Push notifications use OneSignal, and this website uses Vercel Analytics.</p>
-                </details>
-                <details class="faq-item">
-                    <summary>Which permissions does it ask for?</summary>
-                    <p>Camera, to read a receipt photo on the phone. Contacts, to find friends who already use SplitUp. Notifications, to remind you. Each one is optional: notification reading for bank alerts is a separate switch that is off by default. No permission is needed for the basic split.</p>
-                </details>
-                <details class="faq-item">
-                    <summary>Does receipt scanning need internet?</summary>
-                    <p>No. Text recognition runs on the phone with Google ML Kit. Your receipt photo stays on the phone unless you turn on cloud sync, which stores it in Firebase so it can be restored on another device.</p>
-                </details>
-                <details class="faq-item">
-                    <summary>How are currencies handled?</summary>
-                    <p>Live exchange rates are fetched when the phone is online, with an offline fallback, so a mixed-currency group still settles.</p>
-                </details>
-                <details class="faq-item">
-                    <summary>How do I report a bug?</summary>
-                    <p>Open SplitUp and go to <strong>Settings → Report a bug</strong>. The app shows the version, the device and its log with private data removed, and lets you share it. You can also use the <a href="/report">report form</a>, which opens a public GitHub issue.</p>
-                </details>
-                <details class="faq-item">
-                    <summary>Is an iOS version planned?</summary>
-                    <p>SplitUp is Android-first today. Star or watch the GitHub repository — platform announcements will be posted there.</p>
-                </details>
-            </div>
-        </div>
-
+      </details>
     </div>
+  </div>
+</header>
+<main id="main">
 
-    <footer>
-                    <p><strong>Your privacy in one line:</strong> your expenses are kept on your phone. If you turn on sync, your data and receipt photos go to Firebase. Push uses OneSignal, and the website uses Vercel Analytics. <a href="/privacy">Read the full privacy policy</a>.</p>
-        <p style="margin-top: 0.6rem;">Made by Sreejith Rajagopalan · MIT License · No ads · <a href="mailto:sreejith19931@gmail.com">sreejith19931@gmail.com</a></p>
-        <p style="margin-top: 0.6rem;">
-            <a href="/test">Join the closed test</a> |
-            <a href="https://github.com/sreejith19931/SplitUp/releases/download/v1.7.2/SplitUp.v1.7.2.apk">Download v1.7.2</a> |
-            <a href="/report">Report a bug</a> |
-            <a href="https://github.com/sreejith19931/SplitUp" target="_blank">GitHub</a>
-        </p>
-        <p style="margin-top: 0.6rem;">
-            <a href="/privacy">Privacy Policy</a> |
-            <a href="/terms">Terms of Service</a> |
-            <a href="/delete-account">Account Deletion</a>
-        </p>
-    </footer>
+<section class="hero">
+  <div class="container hero-inner">
+    <div class="hero-copy">
+      <p class="badge"><span class="badge-dot" aria-hidden="true"></span>Closed test open · 12 testers needed</p>
+      <h1>Split a shared bill.<span class="accent">See who owes what.</span></h1>
+      <p class="hero-lead">A free Android app for shared costs with friends and family. Make a group, add a bill or scan a receipt, and everyone sees one clear list of who pays whom. Works offline, and your data stays on your phone.</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary btn-lg" href="/test">Join the closed test</a>
+        <a class="btn btn-secondary btn-lg" href="https://github.com/sreejith19931/SplitUp/releases/download/v1.7.2/SplitUp.v1.7.2.apk">Download v1.7.2 APK</a>
+      </div>
+      <p class="trust-line">Free<span class="dot" aria-hidden="true">·</span>No ads<span class="dot" aria-hidden="true">·</span>No account needed<span class="dot" aria-hidden="true">·</span>Android 8.0+</p>
+    </div>
+    <div class="hero-visual">
+      <div class="chip chip-rates"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 8.5c-.5-1-1.5-1.5-3-1.5-1.7 0-3 1-3 2.5s1.3 2 3 2.5 3 1 3 2.5-1.3 2.5-3 2.5c-1.5 0-2.5-.5-3-1.5M12 5v2M12 17v2"/></svg><span>Live rates · offline fallback</span></div>
+      <div class="chip chip-offline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Online or offline, same list</span></div>
+      <div class="phone">
+        <img src="/screenshots/dashboard-light.webp" alt="SplitUp dashboard in light mode: this month&#x27;s spending, group balances, budget chart and the new SplitUp header mark." width="720" height="1559" fetchpriority="high" decoding="async">
+      </div>
+    </div>
+  </div>
+</section>
 
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            const urlParams = new URLSearchParams(window.location.search);
-            const groupId = urlParams.get('groupId') || urlParams.get('id');
-            const email = urlParams.get('email');
-            const name = urlParams.get('name') || (email ? email.split('@')[0] : '');
+<div class="status-strip">
+  <div class="container strip-inner">
+    <span>SplitUp 1.7.3</span><span>APK v1.7.2 · 69.4 MB</span><span>Android 8.0 and newer</span><span>MIT licence · Open source</span><span>English and German</span>
+    <span class="strip-tagline">See the split, then join the test</span>
+  </div>
+</div>
 
-            if (groupId || email) {
-                const bannerContainer = document.getElementById('invite-banner-container');
-                if (bannerContainer) {
-                    let inviteTitle = '';
-                    let inviteDesc = '';
-                    let openAppUrl = '';
+<section class="section" id="how-it-works">
+  <div class="container">
+    <div class="section-head">
+      <span class="kicker">How it works</span>
+      <h2>A shared bill, in two lines</h2>
+      <p class="section-lead">Dinner costs €90. Sreejith pays. Split three ways. Both people open the same group and see the same list.</p>
+    </div>
+    <div class="split-grid">
+      <div class="card bill-card">
+        <div class="bill-head">
+          <h3>Dinner</h3>
+          <span class="bill-amount">€90</span>
+        </div>
+        <p class="bill-meta">Paid by Sreejith · Split 3 ways</p>
+        <div class="bill-rows"><div class="bill-row"><span class="avatar avatar-a" aria-hidden="true">A</span><span class="who">Anita</span><span class="arrow" aria-hidden="true">→</span><span class="who">Sreejith</span><span class="amount">€30</span></div><div class="bill-row"><span class="avatar avatar-r" aria-hidden="true">R</span><span class="who">Rahul</span><span class="arrow" aria-hidden="true">→</span><span class="who">Sreejith</span><span class="amount">€30</span></div></div>
+        <p class="bill-after">After Anita pays, her line goes to €0.</p>
+        <p class="bill-note">The same list on every phone. Sync is optional.</p>
+      </div>
+      <ol class="steps"><li><div><strong>Create a group</strong><span>Add roommates, trip friends or colleagues by contact, email or a shareable invite link.</span></div></li><li><div><strong>Add or scan a bill</strong><span>Enter it by hand or scan the receipt. Text recognition runs on your phone.</span></div></li><li><div><strong>Settle up</strong><span>SplitUp turns every balance into the fewest payments, so the group needs two or three transfers, not ten.</span></div></li></ol>
+    </div>
+  </div>
+</section>
 
-                    if (groupId) {
-                        inviteTitle = 'Group Invitation Request 📩';
-                        inviteDesc = 'You have been invited to join a shared expense group on SplitUp. Open the app to view expenses and settle balances.';
-                        openAppUrl = `splitup://group/invite?groupId=${encodeURIComponent(groupId)}`;
-                    } else if (email) {
-                        inviteTitle = `Connect with ${name} on SplitUp 🤝`;
-                        inviteDesc = `Add ${name} (${email}) to your SplitUp contacts to share bills and track group expenses easily.`;
-                        openAppUrl = `splitup://user?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`;
-                    }
+<section class="section" id="features">
+  <div class="container">
+    <div class="section-head">
+      <span class="kicker">What you get</span>
+      <h2>Built for real shared costs</h2>
+      <p class="section-lead">Plain tools for trips, flats and dinners. No ads, and no account needed for local use.</p>
+    </div>
+    <div class="feature-grid"><div class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M5 8l7-5 7 5M7 16l5 4 5-4"/></svg></div><h3>Split it fairly</h3><p>Split equally, enter custom amounts, or assign receipt items to the people who shared them. Two members with the same name stay separate.</p></div><div class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg></div><h3>Scan a receipt</h3><p>Photograph a paper receipt and SplitUp reads the items and prices on the phone. Edit any line before you split.</p></div><div class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 8.5c-.5-1-1.5-1.5-3-1.5-1.7 0-3 1-3 2.5s1.3 2 3 2.5 3 1 3 2.5-1.3 2.5-3 2.5c-1.5 0-2.5-.5-3-1.5M12 5v2M12 17v2"/></svg></div><h3>Multi-currency</h3><p>Live exchange rates when you are online, with an offline fallback. Each expense keeps the rate from the day you entered it.</p></div><div class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></div><h3>Private and offline</h3><p>Your data stays on your phone. Turn on sync with your Google account only if you want it. Receipt photos upload only when sync is on.</p></div></div>
+  </div>
+</section>
 
-                    bannerContainer.innerHTML = `
-                        <div class="invite-card">
-                            <img src="./logo.svg" alt="SplitUp App Logo" class="invite-card-logo">
-                            <div class="invite-card-content">
-                                <h2>${inviteTitle}</h2>
-                                <p>${inviteDesc}</p>
-                                <div class="invite-card-actions">
-                                    <a href="${openAppUrl}" class="btn btn-primary">Open in SplitUp App</a>
-                                    <a href="https://github.com/sreejith19931/SplitUp/releases/download/v1.7.2/SplitUp.v1.7.2.apk" class="btn btn-secondary">Download SplitUp v1.7.2</a>
-                                </div>
-                            </div>
-                        </div>
-                    `;
-                    bannerContainer.style.display = 'block';
-                    // Invite links should land straight on the invitation, not the
-                    // full marketing pitch: jump to the card as soon as it renders.
-                    requestAnimationFrame(() => {
-                        bannerContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    });
-                }
-            }
+<section class="section" id="screenshots">
+  <div class="container">
+    <div class="section-head">
+      <span class="kicker">Screenshots</span>
+      <h2>See it in the app</h2>
+      <p class="section-lead">Real screens from SplitUp, in light and dark mode. Tap one to enlarge.</p>
+    </div>
+    <div class="shots-grid"><button type="button" class="shot" data-shot data-full="/screenshots/dashboard-light.webp" data-caption="Dashboard in light mode: this month&#x27;s spending, group balances and budget in one view." aria-label="Light dashboard — Dashboard in light mode: this month&#x27;s spending, group balances and budget in one view."><span class="shot-frame"><img src="/screenshots/dashboard-light.webp" alt="SplitUp dashboard in light mode with spending, group balances and a budget chart" width="720" height="1559" loading="lazy" decoding="async"></span><span class="shot-caption"><strong>Light dashboard</strong>Dashboard in light mode: this month&#x27;s spending, group balances and budget in one view.</span></button><button type="button" class="shot" data-shot data-full="/screenshots/dashboard-dark.webp" data-caption="The same dashboard in dark mode. SplitUp follows your phone theme, or you can pick Light or Dark." aria-label="Dark dashboard — The same dashboard in dark mode. SplitUp follows your phone theme, or you can pick Light or Dark."><span class="shot-frame"><img src="/screenshots/dashboard-dark.webp" alt="SplitUp dashboard in dark mode with the same spending and group balances" width="720" height="1559" loading="lazy" decoding="async"></span><span class="shot-caption"><strong>Dark dashboard</strong>The same dashboard in dark mode. SplitUp follows your phone theme, or you can pick Light or Dark.</span></button><button type="button" class="shot" data-shot data-full="/screenshots/receipt-split.webp" data-caption="Receipt cost allocation: SplitUp reads a receipt and you choose who shared each item." aria-label="Receipt split — Receipt cost allocation: SplitUp reads a receipt and you choose who shared each item."><span class="shot-frame"><img src="/screenshots/receipt-split.webp" alt="Receipt cost allocation screen with a scanned receipt total, group selector and split mode" width="720" height="1559" loading="lazy" decoding="async"></span><span class="shot-caption"><strong>Receipt split</strong>Receipt cost allocation: SplitUp reads a receipt and you choose who shared each item.</span></button><button type="button" class="shot" data-shot data-full="/screenshots/settings-light.webp" data-caption="Settings: default currency, live exchange rates with an offline fallback, theme and Data &amp; Backups." aria-label="Settings — Settings: default currency, live exchange rates with an offline fallback, theme and Data &amp; Backups."><span class="shot-frame"><img src="/screenshots/settings-light.webp" alt="SplitUp settings showing default currency, live exchange rates including CNY, app theme and Data &amp; Backups" width="720" height="1559" loading="lazy" decoding="async"></span><span class="shot-caption"><strong>Settings</strong>Settings: default currency, live exchange rates with an offline fallback, theme and Data &amp; Backups.</span></button></div>
+  </div>
+</section>
 
-            // Keep the site version in lock-step with the latest GitHub release
-            // (same source the app's in-app UpdateChecker uses). Falls back to
-            // the static v1.3 content when the API is unreachable.
-            Promise.all([
-                fetch('https://api.github.com/repos/sreejith19931/SplitUp/releases/latest', {
-                    headers: { 'Accept': 'application/vnd.github+json' }
-                }).then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; }),
-                fetch('https://api.github.com/repos/sreejith19931/SplitUp', {
-                    headers: { 'Accept': 'application/vnd.github+json' }
-                }).then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; })
-            ])
-                .then(function(results) {
-                    const release = results[0];
-                    const repo = results[1];
+<section class="section" id="release">
+  <div class="container">
+    <div class="whatsnew-card">
+      <div class="whatsnew-head">
+        <h2>What&#x27;s new in 1.7.3</h2>
+        <span class="version-chip">Latest release</span>
+      </div>
+      <p class="whatsnew-meta">16 Dec 2026 · versionCode 29</p>
+      <ul class="whatsnew-list"><li>One SplitUp mark on the launcher, splash screen and header, with a clean launch reveal.</li><li>A faster first screen: startup work moved off the launch path.</li><li>Deep links open the right screen on a cold or warm start, including Settings and Personal Expenses.</li><li>Sync, invite and contact lookup fixes from phone testing.</li></ul>
+      <p class="whatsnew-note">The latest GitHub APK is v1.7.2. 1.7.3 goes to the Google Play closed test first.</p>
+      <p class="inline-links">
+        <a href="/changelog">Read the changelog</a>
+        <a href="https://github.com/sreejith19931/SplitUp/releases" target="_blank" rel="noopener noreferrer">All releases on GitHub</a>
+      </p>
+    </div>
+  </div>
+</section>
 
-                    if (!release || !release.tag_name) return;
-                    const ver = release.tag_name.replace(/^v/, '');
-                    const heroVersion = document.getElementById('hero-version');
-                    const heroDownload = document.getElementById('hero-download-text');
-                    const whatsNew = document.getElementById('whats-new-title');
-                    if (heroVersion) heroVersion.textContent = 'SplitUp v' + ver + ' is out';
-                    if (heroDownload) heroDownload.textContent = 'Download v' + ver + ' APK';
-                    if (whatsNew) whatsNew.textContent = "What's New in v" + ver;
+<section class="section" id="install">
+  <div class="container">
+    <div class="section-head">
+      <span class="kicker">Install</span>
+      <h2>Which file should I use?</h2>
+      <p class="section-lead">Google Play is the main path and the closed test is open for sign-ups. The GitHub APK is the fallback.</p>
+    </div>
+    <div class="install-grid">
+      <div class="install-card recommended">
+        <h3>Google Play closed test <span class="pill-label">Recommended</span></h3>
+        <p class="install-version">SplitUp 1.7.3 (versionCode 29)</p>
+        <ul class="install-list"><li>Needs a Google account and the Play Store</li><li>Automatic updates</li><li>Signed for Play; may use a different signing key from the GitHub APK</li><li>Help SplitUp reach 12 testers for 14 days</li></ul>
+        <a class="btn btn-primary" href="/test">Join the closed test</a>
+        <p class="check-block">The 1.7.3 bundle is ready and the splitup-testers group is open now.</p>
+      </div>
+      <div class="install-card">
+        <h3>GitHub APK</h3>
+        <p class="install-version">SplitUp v1.7.2 · 69.4 MB</p>
+        <ul class="install-list"><li>Sideload: allow installs from unknown sources</li><li>Manual updates</li><li>Signed with the SplitUp release key, not with Play</li><li>Good if you do not use Google Play</li></ul>
+        <a class="btn btn-secondary" href="https://github.com/sreejith19931/SplitUp/releases/download/v1.7.2/SplitUp.v1.7.2.apk">Download v1.7.2 APK</a>
+        <details class="check-block">
+          <summary>Verify the APK</summary>
+          <p>Android 8.0+ · package com.finance.splitup</p>
+          <p>Size: 69.4 MB (72790063 bytes)</p>
+          <p>SHA-256: <code>275a7999b4962cecf25baaae1480836647d6bf1d888197895437290a8d22a8ad</code></p>
+          <p>Signing certificate SHA-256: <code>20:DF:F4:97:2F:91:10:3B:99:7A:49:BB:79:C7:E8:97:62:39:DF:40:03:FB:96:86:10:FA:E0:23:B5:E1:B0:77</code></p>
+        </details>
+      </div>
+    </div>
+    <p class="signing-note"><strong>Switching between Play and the APK:</strong> the Play build and the GitHub APK can have different signing keys, and Android then refuses to install one over the other. Before you switch, back up your data (Settings → Data & Backups) or turn on cloud sync, uninstall the old build, then install the other one. Uninstalling removes local data on the phone.</p>
+  </div>
+</section>
 
-                    // Point the download button at the APK of the latest release,
-                    // not the releases index page.
-                    if (Array.isArray(release.assets)) {
-                        const apk = release.assets.filter(function(a) { return /\.apk$/i.test(a.name); })[0];
-                        const heroLink = document.getElementById('hero-download');
-                        if (apk && apk.browser_download_url && heroLink) {
-                            heroLink.href = apk.browser_download_url;
-                        }
-                    }
+<section class="privacy-band">
+  <div class="container privacy-inner">
+    <div>
+      <h2>Private by default</h2>
+      <p>Your expenses and groups stay on your phone unless you turn on sync with your Google account. Push notifications use OneSignal, and this website uses Vercel Analytics. No ads, no data sale.</p>
+    </div>
+    <div class="privacy-links">
+      <a href="/privacy">Privacy Policy</a>
+      <a href="/delete-account">Delete your account</a>
+      <a href="https://github.com/sreejith19931/SplitUp" target="_blank" rel="noopener noreferrer">Open source on GitHub</a>
+    </div>
+  </div>
+</section>
 
-                    // Render release notes (top 4 bullet items) when available.
-                    // Accept both "- **Title:** text" and plain CHANGELOG bullets
-                    // "- text" (the current release-notes format), and escape all
-                    // text before inserting it into the page.
-                    function escapeHtml(value) {
-                        return String(value)
-                            .replace(/&/g, '&amp;')
-                            .replace(/</g, '&lt;')
-                            .replace(/>/g, '&gt;')
-                            .replace(/"/g, '&quot;')
-                            .replace(/'/g, '&#39;');
-                    }
-                    if (release.body) {
-                        const bullets = release.body
-                            .split(/\r?\n/)
-                            .map(function(l) { return l.trim(); })
-                            .filter(function(l) { return /^[-*] \S/.test(l); })
-                            .slice(0, 4)
-                            .map(function(l) {
-                                const text = l.replace(/^[-*]\s+/, '');
-                                const bold = text.match(/^\*\*(.+?)\*\*\s*:?\s*(.*)$/);
-                                if (bold) return { title: bold[1], desc: bold[2] };
-                                const colon = text.indexOf(':');
-                                if (colon > 0 && colon < 60) {
-                                    return { title: text.slice(0, colon).trim(), desc: text.slice(colon + 1).trim() };
-                                }
-                                return { title: text, desc: '' };
-                            })
-                            .filter(function(b) { return b.title; });
-                        if (bullets.length) {
-                            const start = document.getElementById('release-notes-start');
-                            const end = document.getElementById('release-notes-end');
-                            const grid = document.querySelector('.release-grid');
-                            if (grid) {
-                                const html = bullets.map(function(b) {
-                                    return '<div class="release-item">' +
-                                        '<span class="release-icon">\u2726</span>' +
-                                        '<div class="release-text"><strong>' + escapeHtml(b.title) + '</strong>' + (b.desc ? ' ' + escapeHtml(b.desc) : '') + '</div>' +
-                                        '</div>';
-                                }).join('');
-                                if (start && end) {
-                                    const range = document.createRange();
-                                    range.setStartAfter(start);
-                                    range.setEndBefore(end);
-                                    range.deleteContents();
-                                    range.insertNode(range.createContextualFragment(html));
-                                } else {
-                                    grid.innerHTML = html;
-                                }
-                            }
-                        }
-                    }
-                })
-                .catch(function() { /* keep static fallback */ });
-        });
-    </script>
+<section class="section" id="faq">
+  <div class="container">
+    <div class="section-head">
+      <span class="kicker">FAQ</span>
+      <h2>Questions, answered</h2>
+      <p class="section-lead">Short answers about price, installs, privacy and the closed test.</p>
+    </div>
+    <div class="faq-list">
+<details class="faq-item">
+  <summary>Is SplitUp really free?</summary>
+  <p>Yes. There are no ads, no in-app purchases and no premium tier. The app is open source under the MIT licence.</p>
+</details>
+<details class="faq-item">
+  <summary>Which Android version does it need?</summary>
+  <p>Android 8.0 (API 26) or newer. The GitHub APK is 69.4 MB; the Google Play build is installed by Play.</p>
+</details>
+<details class="faq-item">
+  <summary>Do I need an account?</summary>
+  <p>No for local use. Your data stays on the phone without an account. Sign in with Google only if you want cloud sync across devices.</p>
+</details>
+<details class="faq-item">
+  <summary>Does SplitUp speak German?</summary>
+  <p>Yes. The app speaks English and German, and follows your phone language for dates, amounts and screen text.</p>
+</details>
+<details class="faq-item">
+  <summary>How do I join the closed test?</summary>
+  <p>The <a href="https://groups.google.com/g/splitup-testers" target="_blank" rel="noopener noreferrer">splitup-testers Google Group</a> is open. Join it with the Google account on your phone, then install SplitUp from Google Play when the opt-in link arrives. Google Play asks for 12 testers who keep the app installed for 14 days. <a href="/test">Full steps</a>.</p>
+</details>
+<details class="faq-item">
+  <summary>Is the Play build the same as the GitHub APK?</summary>
+  <p>They share the same code, but they are separate builds: the closed test carries 1.7.3 (29), while the GitHub APK is v1.7.2. Google Play may sign its build with a different key from the GitHub release key. If Android refuses to install one over the other, back up first, uninstall the old build, then install the other one.</p>
+</details>
+<details class="faq-item">
+  <summary>Where can I download the APK?</summary>
+  <p>The latest GitHub APK is v1.7.2 (69.4 MB). Use the <a href="https://github.com/sreejith19931/SplitUp/releases/download/v1.7.2/SplitUp.v1.7.2.apk">download link</a>. Android 8.0 or newer is needed. Check the SHA-256 on the install card if you want to verify the file.</p>
+</details>
+<details class="faq-item">
+  <summary>Does my data leave my phone?</summary>
+  <p>Not unless you turn on cloud sync. Your expenses stay on your phone; sync is off by default and needs your Google sign-in. With sync on, expenses, groups and receipt photos are stored in Firebase over HTTPS/TLS. Push notifications use OneSignal, and this website uses Vercel Analytics.</p>
+</details>
+<details class="faq-item">
+  <summary>Does receipt scanning need internet?</summary>
+  <p>No. Text recognition runs on the phone with Google ML Kit. A receipt photo stays on the phone unless you turn on sync, which stores it in Firebase Storage so you can restore it on another device.</p>
+</details>
+<details class="faq-item">
+  <summary>How are currencies handled?</summary>
+  <p>SplitUp fetches live exchange rates when the phone is online and has an offline fallback. Each expense keeps the rate from the day you entered it, so old bills do not change.</p>
+</details>
+<details class="faq-item">
+  <summary>How do I report a bug?</summary>
+  <p>Open SplitUp and go to Settings → Report a bug. The app shows the log with private data removed. You can also use the <a href="/report">report form</a>, which opens a public GitHub issue, or email the report.</p>
+</details>
+<details class="faq-item">
+  <summary>Is there an iOS version?</summary>
+  <p>SplitUp is Android-first today. Watch the GitHub repository for platform news.</p>
+</details>
+    </div>
+  </div>
+</section>
 
+<section class="section section-tight">
+  <div class="container">
+    <div class="cta-band">
+      <div>
+        <h2>Ready to settle up?</h2>
+        <p>Join the closed test and help SplitUp reach Google Play. It takes 2 minutes, and you can leave at any time.</p>
+      </div>
+      <div class="cta-actions">
+        <a class="btn btn-primary btn-lg" href="/test">Join the closed test</a>
+        <a class="btn btn-secondary btn-lg" href="https://github.com/sreejith19931/SplitUp/releases/download/v1.7.2/SplitUp.v1.7.2.apk">Download v1.7.2 APK</a>
+      </div>
+      <p class="cta-small">Free · Open source · Android 8.0+ · APK v1.7.2 (69.4 MB)</p>
+    </div>
+  </div>
+</section>
+
+</main>
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-grid">
+      <div>
+        <a class="footer-brand" href="/">
+          <img src="/assets/icon.svg" alt="" width="32" height="32"><span>SplitUp</span>
+        </a>
+        <p class="footer-privacy">Your expenses stay on your phone unless you turn on sync. With sync on, data and receipt photos go to Firebase over HTTPS/TLS. Push uses OneSignal, and this website uses Vercel Analytics. No ads, no data sale.</p>
+      </div>
+      <nav class="footer-links" aria-label="Footer navigation">
+        <a href="/test">Join the closed test</a>
+        <a href="/report">Report a bug</a>
+        <a href="/changelog">Changelog</a>
+        <a href="https://github.com/sreejith19931/SplitUp" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/sreejith19931/SplitUp/releases" target="_blank" rel="noopener noreferrer">GitHub releases</a>
+        <a href="/privacy">Privacy Policy</a>
+        <a href="/terms">Terms of Service</a>
+        <a href="/delete-account">Delete your account</a>
+        <a href="mailto:sreejith19931@gmail.com">sreejith19931@gmail.com</a>
+      </nav>
+    </div>
+    <div class="footer-bottom">
+      <p>Made by Sreejith Rajagopalan · MIT licence · Built with Jetpack Compose</p>
+      <div class="footer-lang" role="group" aria-label="Language">
+        <strong>EN</strong>
+        <a href="/de/" hreflang="de" lang="de">Deutsch</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>Also by Sreejith: <a href="https://myusiq.vercel.app" target="_blank" rel="noopener noreferrer">Myusiq</a> · <a href="https://srflasher.vercel.app" target="_blank" rel="noopener noreferrer">SR Flasher</a></p>
+      <p><a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a></p>
+    </div>
+  </div>
+</footer>
+<dialog class="lightbox" id="lightbox" aria-label="Screenshot">
+  <img src="/screenshots/dashboard-light.webp" alt="" width="720" height="1559">
+  <div class="lightbox-bar">
+    <p data-lightbox-caption></p>
+    <button type="button" class="lightbox-close" aria-label="Close screenshot">×</button>
+  </div>
+</dialog>
+<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments);};</script>
+<script defer src="/_vercel/insights/script.js"></script>
+<script src="/assets/site.js" defer></script>
 </body>
 </html>

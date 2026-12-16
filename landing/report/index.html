@@ -1,476 +1,178 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
     <title>Report a bug — SplitUp</title>
-    <meta name="description" content="Report a bug in SplitUp. Say what you did, what you expected and what happened. The form opens a public GitHub issue; no server is used.">
+    <meta name="description" content="Report a SplitUp bug: write what happened, open a public GitHub issue, copy the report or email it. This page sends nothing by itself.">
+    <link rel="canonical" href="https://splitupfin.vercel.app/report">
+    <meta name="robots" content="index, follow">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="SplitUp">
-    <meta property="og:title" content="Report a bug in SplitUp">
-    <meta property="og:description" content="Say what you did, what you expected and what happened. The form opens a public GitHub issue.">
+    <meta property="og:title" content="Report a bug — SplitUp">
+    <meta property="og:description" content="Report a SplitUp bug: write what happened, open a public GitHub issue, copy the report or email it. This page sends nothing by itself.">
     <meta property="og:url" content="https://splitupfin.vercel.app/report">
     <meta property="og:image" content="https://splitupfin.vercel.app/og-card.png">
-    <meta property="og:image:alt" content="SplitUp app icon and name on a dark background">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="SplitUp app icon and the headline: Split a shared bill. See who owes what.">
+    <meta property="og:locale" content="en_GB">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Report a bug in SplitUp">
-    <meta name="twitter:description" content="Say what you did, what you expected and what happened. The form opens a public GitHub issue.">
+    <meta name="twitter:title" content="Report a bug — SplitUp">
+    <meta name="twitter:description" content="Report a SplitUp bug: write what happened, open a public GitHub issue, copy the report or email it. This page sends nothing by itself.">
     <meta name="twitter:image" content="https://splitupfin.vercel.app/og-card.png">
-    <meta name="theme-color" content="#0B0F17">
-    <link rel="canonical" href="https://splitupfin.vercel.app/report">
-    <link rel="icon" href="../logo.svg" type="image/svg+xml">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --brand-blue: #1D4ED8;
-            --brand-emerald: #047857;
-            --brand-cyan: #38BDF8;
-            --bg-main: #0B0F17;
-            --card-bg: #151C2C;
-            --card-border: #232D42;
-            --text-heading: #F8FAFC;
-            --text-body: #94A3B8;
-            --text-bright: #CBD5E1;
-            --font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-        }
-
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-
-        body {
-            background-color: var(--bg-main);
-            color: var(--text-heading);
-            font-family: var(--font-family);
-            line-height: 1.6;
-            -webkit-font-smoothing: antialiased;
-            overflow-x: hidden;
-        }
-
-        nav {
-            position: sticky;
-            top: 0;
-            z-index: 100;
-            background: rgba(11, 15, 23, 0.85);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            border-bottom: 1px solid var(--card-border);
-            padding: 0.85rem 1.5rem;
-        }
-
-        .nav-inner {
-            max-width: 900px;
-            margin: 0 auto;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 0.75rem;
-        }
-
-        .nav-brand {
-            display: flex;
-            align-items: center;
-            gap: 0.6rem;
-            text-decoration: none;
-            color: var(--text-heading);
-            font-weight: 800;
-            font-size: 1.3rem;
-        }
-
-        .nav-brand img {
-            width: 32px;
-            height: 32px;
-        }
-
-        .nav-back {
-            color: var(--text-bright);
-            text-decoration: none;
-            font-weight: 600;
-            font-size: 0.88rem;
-            white-space: nowrap;
-        }
-
-        .container {
-            max-width: 760px;
-            margin: 2.5rem auto;
-            padding: 0 1.5rem 4rem;
-        }
-
-        h1 {
-            font-size: clamp(1.9rem, 5vw, 2.6rem);
-            font-weight: 800;
-            line-height: 1.15;
-            letter-spacing: -0.025em;
-            margin-bottom: 1rem;
-        }
-
-        h1 span {
-            background: linear-gradient(135deg, #38BDF8 0%, #3B82F6 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-
-        .lead {
-            color: var(--text-bright);
-            font-size: 1.05rem;
-            margin-bottom: 1.5rem;
-        }
-
-        .card {
-            background-color: var(--card-bg);
-            border: 1px solid var(--card-border);
-            border-radius: 18px;
-            padding: 1.75rem;
-            margin-bottom: 1.5rem;
-        }
-
-        .card h2 {
-            font-size: 1.2rem;
-            font-weight: 800;
-            margin-bottom: 0.75rem;
-        }
-
-        .card p {
-            color: var(--text-bright);
-            font-size: 0.95rem;
-            margin-bottom: 0.75rem;
-        }
-
-        .card p:last-child {
-            margin-bottom: 0;
-        }
-
-        .card a {
-            color: var(--brand-cyan);
-            font-weight: 600;
-        }
-
-        ul.plain {
-            padding-left: 1.15rem;
-            color: var(--text-bright);
-            font-size: 0.95rem;
-        }
-
-        ul.plain li {
-            margin-bottom: 0.45rem;
-        }
-
-        ul.plain strong {
-            color: var(--text-heading);
-        }
-
-        .field {
-            margin-bottom: 1.1rem;
-        }
-
-        label {
-            display: block;
-            font-size: 0.9rem;
-            font-weight: 700;
-            color: var(--text-heading);
-            margin-bottom: 0.35rem;
-        }
-
-        .optional {
-            color: var(--text-body);
-            font-weight: 500;
-        }
-
-        input[type="text"],
-        textarea {
-            width: 100%;
-            background-color: #0F1523;
-            border: 1px solid var(--card-border);
-            color: var(--text-heading);
-            border-radius: 10px;
-            padding: 0.7rem 0.85rem;
-            font-family: inherit;
-            font-size: 0.92rem;
-            line-height: 1.5;
-        }
-
-        input[type="text"]:focus,
-        textarea:focus {
-            outline: 2px solid rgba(56, 189, 248, 0.45);
-            outline-offset: 1px;
-            border-color: var(--brand-cyan);
-        }
-
-        textarea {
-            min-height: 100px;
-            resize: vertical;
-        }
-
-        textarea.log {
-            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-            font-size: 0.78rem;
-            min-height: 180px;
-        }
-
-        .hint {
-            color: var(--text-body);
-            font-size: 0.8rem;
-            margin-top: 0.3rem;
-        }
-
-        .actions {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.75rem;
-            margin: 1.5rem 0 0.5rem;
-        }
-
-        .btn {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 0.5rem;
-            padding: 0.75rem 1.35rem;
-            border-radius: 10px;
-            font-weight: 700;
-            font-size: 0.95rem;
-            font-family: inherit;
-            text-decoration: none;
-            transition: all 0.2s ease;
-            border: 1px solid transparent;
-            cursor: pointer;
-        }
-
-        .btn-primary {
-            background-color: var(--brand-blue);
-            color: #FFFFFF;
-            box-shadow: 0 4px 14px rgba(29, 78, 216, 0.35);
-        }
-
-        .btn-primary:hover {
-            background-color: #2563EB;
-        }
-
-        .btn-secondary {
-            background-color: rgba(255, 255, 255, 0.04);
-            color: var(--text-bright);
-            border: 1px solid var(--card-border);
-        }
-
-        .btn-secondary:hover {
-            color: #FFFFFF;
-            border-color: #334155;
-        }
-
-        .notice {
-            color: var(--text-body);
-            font-size: 0.85rem;
-            margin-top: 0.75rem;
-        }
-
-        .copied {
-            color: #34D399;
-            font-size: 0.85rem;
-            margin-top: 0.5rem;
-            min-height: 1.2rem;
-        }
-
-        footer {
-            border-top: 1px solid var(--card-border);
-            padding: 2.5rem 1.5rem;
-            text-align: center;
-            color: var(--text-body);
-            font-size: 0.88rem;
-            background: rgba(11, 15, 23, 0.9);
-        }
-
-        footer a {
-            color: var(--brand-cyan);
-            text-decoration: none;
-            font-weight: 600;
-        }
-
-        footer p + p {
-            margin-top: 0.6rem;
-        }
-
-        @media (max-width: 640px) {
-            nav {
-                padding: 0.75rem 1rem;
-            }
-            .container {
-                margin: 1.75rem auto;
-                padding: 0 1rem 3rem;
-            }
-            .card {
-                padding: 1.25rem;
-            }
-            .actions .btn {
-                width: 100%;
-            }
-        }
-    </style>
-    <script>
-        window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
-    </script>
-    <script defer src="/_vercel/insights/script.js"></script>
+    <meta name="twitter:image:alt" content="SplitUp app icon and the headline: Split a shared bill. See who owes what.">
+    <meta name="theme-color" content="#FCFBF9">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+    <link rel="manifest" href="/site.webmanifest">
+    <link rel="preload" href="/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <script>try{var t=localStorage.getItem('splitup-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+    <link rel="stylesheet" href="/assets/site.css">
 </head>
 <body>
-
-    <nav>
-        <div class="nav-inner">
-            <a href="/" class="nav-brand">
-                <img src="../logo.svg" alt="SplitUp logo">
-                <span>SplitUp</span>
-            </a>
-            <a href="/" class="nav-back">← Back to home</a>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="nav-inner">
+    <a class="brand" href="/" aria-label="SplitUp home">
+      <img src="/assets/icon.svg" alt="" width="36" height="36">
+      <span class="brand-name">SplitUp</span>
+    </a>
+    <nav class="nav-links" aria-label="Main navigation"><a href="/#how-it-works">How it works</a><a href="/#screenshots">Screenshots</a><a href="/#faq">FAQ</a><a href="https://github.com/sreejith19931/SplitUp" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
+    <div class="nav-actions">
+      <div class="nav-lang" role="group" aria-label="Language"><span aria-current="true">EN</span><a href="/de/" hreflang="de" lang="de">DE</a></div>
+      <button class="theme-toggle" id="theme-toggle" type="button" data-label-light="Switch to light mode" data-label-dark="Switch to dark mode" aria-label="Switch to dark mode" title="Switch to dark mode"><svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
+      <a class="btn btn-primary btn-sm nav-cta" href="/test"><span class="nav-cta-full">Join the closed test</span><span class="nav-cta-short">Join test</span></a>
+      <details class="nav-menu">
+        <summary aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
+        <div class="nav-panel">
+          <a href="/#how-it-works">How it works</a>
+          <a href="/#screenshots">Screenshots</a>
+          <a href="/#faq">FAQ</a>
+          <a href="https://github.com/sreejith19931/SplitUp" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <div class="panel-lang"><span>EN</span><a href="/de/" hreflang="de" lang="de">Deutsch</a></div>
+          <a class="btn btn-primary btn-sm" href="/test">Join the closed test</a>
         </div>
-    </nav>
+      </details>
+    </div>
+  </div>
+</header>
+<main id="main">
 
-    <div class="container">
-        <h1>Report a <span>bug</span></h1>
-        <p class="lead">A good report says what you did, what you expected and what happened, in that order and in short sentences.</p>
+<div class="page-main">
+  <div class="container page-narrow">
+    <header class="page-header">
+      <h1>Report a <span class="accent">bug</span></h1>
+      <p class="page-lead">A good report says what you did, what you expected and what happened, in that order and in short sentences.</p>
+    </header>
 
-        <div class="card">
-            <h2>Include three things</h2>
-            <ul class="plain">
-                <li><strong>What you did.</strong> The steps, from the start, that lead to the problem.</li>
-                <li><strong>What you expected.</strong> The result you thought you would get.</li>
-                <li><strong>What happened.</strong> The result you got, and the words on the screen.</li>
-            </ul>
-        </div>
-
-        <div class="card">
-            <h2>Write the report</h2>
-            <form id="report-form" novalidate>
-                <div class="field">
-                    <label for="what">What happened</label>
-                    <textarea id="what" placeholder="The balance shows €10 more than the sum of the bills."></textarea>
-                </div>
-                <div class="field">
-                    <label for="expected">What I expected</label>
-                    <textarea id="expected" placeholder="The balance should show €0."></textarea>
-                </div>
-                <div class="field">
-                    <label for="steps">Steps</label>
-                    <textarea id="steps" placeholder="1. Open the group&#10;2. Add a bill for €20&#10;3. Look at the balance"></textarea>
-                </div>
-                <div class="field">
-                    <label for="version">App version</label>
-                    <input type="text" id="version" placeholder="1.7.2 (28)">
-                    <p class="hint">Settings shows the version at the bottom of the page.</p>
-                </div>
-                <div class="field">
-                    <label for="device">Device and Android version</label>
-                    <input type="text" id="device" placeholder="Pixel 7, Android 14">
-                </div>
-                <div class="field">
-                    <label for="log">Log <span class="optional">(optional)</span></label>
-                    <textarea id="log" class="log" placeholder="Paste the log here."></textarea>
-                    <p class="hint">In the app: Settings → Report a bug. It shows the log with private data removed. Tap Share or Copy, then paste it here.</p>
-                </div>
-
-                <div class="actions">
-                    <button type="submit" class="btn btn-primary">Open a GitHub issue</button>
-                    <button type="button" class="btn btn-secondary" id="copy">Copy the report</button>
-                </div>
-                <p class="notice">This opens GitHub in a new tab. The report is public.</p>
-                <p class="copied" id="copied" role="status" aria-live="polite"></p>
-            </form>
-        </div>
-
-        <div class="card">
-            <h2>Before you send</h2>
-            <p><strong>Do not paste anything private.</strong> No passwords, no card or bank numbers, no one else's email address, name or amount. The app removes these from the log; you must keep them out of the other fields.</p>
-        </div>
-
-        <div class="card">
-            <h2>Where the log is</h2>
-            <p>Open SplitUp and go to <strong>Settings → Report a bug</strong>. The app shows the last 300 lines of its own log, or the crash file if the app closed by a crash. It removes file paths, email addresses, member and group names, amounts and the device serial first, and it says in one line what it removed.</p>
-            <p>Tap <strong>Share</strong> to send the text and the log file with your phone's share sheet, or <strong>Open the report page</strong> to come back to this form. The app sends nothing by itself, so this works offline.</p>
-        </div>
+    <div class="card">
+      <h2>Include three things</h2>
+      <ul>
+        <li><strong>What you did.</strong> The steps, from the start, that lead to the problem.</li>
+        <li><strong>What you expected.</strong> The result you thought you would get.</li>
+        <li><strong>What happened.</strong> The result you got, and the words on the screen.</li>
+      </ul>
     </div>
 
-    <footer>
-        <p>Made by Sreejith Rajagopalan · <a href="mailto:sreejith19931@gmail.com">sreejith19931@gmail.com</a></p>
-        <p>
-            <a href="/">Home</a> |
-            <a href="/test">Join the closed test</a> |
-            <a href="/report">Report a bug</a> |
-            <a href="/privacy">Privacy Policy</a> |
-            <a href="/terms">Terms of Service</a> |
-            <a href="https://github.com/sreejith19931/SplitUp" target="_blank" rel="noopener">GitHub</a>
-        </p>
-    </footer>
+    <div class="card">
+      <h2>Write the report</h2>
+      <form id="report-form" novalidate>
+        <div class="field">
+          <label for="what">What happened</label>
+          <textarea id="what" placeholder="The balance shows €10 more than the sum of the bills." aria-describedby="what-error" required></textarea>
+          <p class="field-error" id="what-error" hidden></p>
+        </div>
+        <div class="field">
+          <label for="expected">What I expected <span class="optional">(optional)</span></label>
+          <textarea id="expected" placeholder="The balance should show €0." aria-describedby="expected-error"></textarea>
+          <p class="field-error" id="expected-error" hidden></p>
+        </div>
+        <div class="field">
+          <label for="steps">Steps <span class="optional">(optional)</span></label>
+          <textarea id="steps" placeholder="1. Open the group&#10;2. Add a bill for €20&#10;3. Look at the balance"></textarea>
+        </div>
+        <div class="field">
+          <label for="version">App version</label>
+          <input type="text" id="version" placeholder="1.7.3 (29)" aria-describedby="version-hint version-error" autocomplete="off" required>
+          <p class="hint" id="version-hint">Find it at the bottom of Settings.</p>
+          <p class="field-error" id="version-error" hidden></p>
+        </div>
+        <div class="field">
+          <label for="device">Device and Android version</label>
+          <input type="text" id="device" placeholder="Pixel 7, Android 14" aria-describedby="device-error" autocomplete="off" required>
+          <p class="field-error" id="device-error" hidden></p>
+        </div>
+        <div class="field">
+          <label for="log">Log <span class="optional">(optional)</span></label>
+          <textarea id="log" class="log" placeholder="Paste the log here." spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+          <p class="hint">In the app: Settings → Report a bug. It shows the log with private data removed. Tap Share or Copy, then paste it here.</p>
+        </div>
 
-    <script>
-        (function () {
-            var ids = ['what', 'expected', 'steps', 'version', 'device', 'log'];
+        <div class="actions">
+          <button type="submit" class="btn btn-primary">Open a GitHub issue</button>
+          <button type="button" class="btn btn-secondary" id="copy">Copy the report</button>
+          <button type="button" class="btn btn-secondary" id="email">Email the report</button>
+        </div>
+        <p class="notice">GitHub opens in a new tab. The report is public. The email button opens your mail app with the same text; you can attach the log file there.</p>
+        <p class="copied" id="copied" role="status" aria-live="polite"></p>
+      </form>
+    </div>
 
-            function value(id) {
-                var el = document.getElementById(id);
-                return el ? el.value.trim() : '';
-            }
+    <div class="card">
+      <h2>Before you send</h2>
+      <p><strong>Do not paste anything private.</strong> No passwords, no card or bank numbers, no one else's email address, name or amount. The app removes these from the log; you must keep them out of the other fields.</p>
+    </div>
 
-            function buildBody() {
-                return [
-                    '## What happened', value('what') || '(not filled in)', '',
-                    '## What I expected', value('expected') || '(not filled in)', '',
-                    '## Steps to reproduce', value('steps') || '(not filled in)', '',
-                    '## App version', value('version') || '(not filled in)', '',
-                    '## Device', value('device') || '(not filled in)', '',
-                    '## Log (optional)', '```', value('log') || '(no log)', '```'
-                ].join('\n');
-            }
+    <div class="card">
+      <h2>Where the log is</h2>
+      <p>Open SplitUp and go to <strong>Settings → Report a bug</strong>. The app shows the last 300 lines of its own log, or the crash file if the app closed by a crash. It removes file paths, email addresses, member and group names, amounts and the device serial first, and it says in one line what it removed.</p>
+      <p>Tap <strong>Share</strong> to send the text and the log file with your phone's share sheet, or <strong>Open the report page</strong> to come back to this form. The app sends nothing by itself, so this works offline.</p>
+    </div>
+  </div>
+</div>
 
-            function buildTitle() {
-                var first = value('what').split('\n')[0].trim();
-                if (!first) return 'Bug: report from the SplitUp app';
-                return 'Bug: ' + (first.length > 80 ? first.slice(0, 77) + '...' : first);
-            }
-
-            function issueUrl() {
-                return 'https://github.com/sreejith19931/SplitUp/issues/new'
-                    + '?title=' + encodeURIComponent(buildTitle())
-                    + '&body=' + encodeURIComponent(buildBody());
-            }
-
-            document.getElementById('report-form').addEventListener('submit', function (event) {
-                event.preventDefault();
-                if (!value('what')) {
-                    document.getElementById('what').focus();
-                    document.getElementById('copied').textContent = 'Write one line about what happened first.';
-                    return;
-                }
-                window.open(issueUrl(), '_blank', 'noopener');
-            });
-
-            document.getElementById('copy').addEventListener('click', function () {
-                var text = 'Bug: ' + value('what').split('\n')[0].trim() + '\n\n' + buildBody();
-                var status = document.getElementById('copied');
-                function done() {
-                    status.textContent = 'Copied. Paste it in a GitHub issue or an email.';
-                }
-                if (navigator.clipboard && navigator.clipboard.writeText) {
-                    navigator.clipboard.writeText(text).then(done, fallback);
-                } else {
-                    fallback();
-                }
-                function fallback() {
-                    var area = document.createElement('textarea');
-                    area.value = text;
-                    document.body.appendChild(area);
-                    area.select();
-                    try {
-                        document.execCommand('copy');
-                        done();
-                    } catch (e) {
-                        status.textContent = 'Copy failed. Select the text and copy it by hand.';
-                    }
-                    document.body.removeChild(area);
-                }
-            });
-        })();
-    </script>
-
+</main>
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-grid">
+      <div>
+        <a class="footer-brand" href="/">
+          <img src="/assets/icon.svg" alt="" width="32" height="32"><span>SplitUp</span>
+        </a>
+        <p class="footer-privacy">Your expenses stay on your phone unless you turn on sync. With sync on, data and receipt photos go to Firebase over HTTPS/TLS. Push uses OneSignal, and this website uses Vercel Analytics. No ads, no data sale.</p>
+      </div>
+      <nav class="footer-links" aria-label="Footer navigation">
+        <a href="/test">Join the closed test</a>
+        <a href="/report">Report a bug</a>
+        <a href="/changelog">Changelog</a>
+        <a href="https://github.com/sreejith19931/SplitUp" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/sreejith19931/SplitUp/releases" target="_blank" rel="noopener noreferrer">GitHub releases</a>
+        <a href="/privacy">Privacy Policy</a>
+        <a href="/terms">Terms of Service</a>
+        <a href="/delete-account">Delete your account</a>
+        <a href="mailto:sreejith19931@gmail.com">sreejith19931@gmail.com</a>
+      </nav>
+    </div>
+    <div class="footer-bottom">
+      <p>Made by Sreejith Rajagopalan · MIT licence · Built with Jetpack Compose</p>
+      <div class="footer-lang" role="group" aria-label="Language">
+        <strong>EN</strong>
+        <a href="/de/" hreflang="de" lang="de">Deutsch</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>Also by Sreejith: <a href="https://myusiq.vercel.app" target="_blank" rel="noopener noreferrer">Myusiq</a> · <a href="https://srflasher.vercel.app" target="_blank" rel="noopener noreferrer">SR Flasher</a></p>
+      <p><a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a></p>
+    </div>
+  </div>
+</footer>
+<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments);};</script>
+<script defer src="/_vercel/insights/script.js"></script>
+<script src="/assets/site.js" defer></script>
 </body>
 </html>

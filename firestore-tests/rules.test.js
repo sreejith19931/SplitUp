@@ -195,7 +195,7 @@ it("a non-owner member cannot change accounts, invites or tombstones", async () 
     updateDoc(doc(asFriend(), "groups/g1"), { memberAccounts: [] })
   );
   await assertFails(
-    updateDoc(doc(asFriend(), "groups/g1"), { pendingMembers: [] })
+    updateDoc(doc(asFriend(), "groups/g1"), { pendingMembers: ["new@x.com"] })
   );
   await assertFails(
     updateDoc(doc(asFriend(), "groups/g1"), { removedMemberKeys: ["owner@x.com"] })

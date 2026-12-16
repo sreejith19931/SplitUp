@@ -116,6 +116,48 @@ class AccountDeletionTest {
     }
 
     @Test
+    fun lookupDeleteReadsAndDeletesTheExactEmailDocument() = runTest {
+        val ops = mutableListOf<String>()
+
+        val deleted = CloudSyncManager.deleteExactLookupDocument(
+            email = "  Me@Example.com ",
+            documentExists = { id -> ops += "read:$id"; true },
+            deleteDocument = { id -> ops += "delete:$id" }
+        )
+
+        assertTrue(deleted)
+        assertEquals(listOf("read:me@example.com", "delete:me@example.com"), ops)
+    }
+
+    @Test
+    fun lookupDeleteDoesNothingWhenTheExactDocumentIsMissing() = runTest {
+        val ops = mutableListOf<String>()
+
+        val deleted = CloudSyncManager.deleteExactLookupDocument(
+            email = "missing@example.com",
+            documentExists = { id -> ops += "read:$id"; false },
+            deleteDocument = { id -> ops += "delete:$id" }
+        )
+
+        assertFalse(deleted)
+        assertEquals(listOf("read:missing@example.com"), ops)
+    }
+
+    @Test
+    fun lookupDeleteIgnoresABlankEmail() = runTest {
+        val ops = mutableListOf<String>()
+
+        val deleted = CloudSyncManager.deleteExactLookupDocument(
+            email = "  ",
+            documentExists = { id -> ops += "read:$id"; true },
+            deleteDocument = { id -> ops += "delete:$id" }
+        )
+
+        assertFalse(deleted)
+        assertTrue(ops.isEmpty())
+    }
+
+    @Test
     fun aBlankEmailStillClearsPrivateDataAndGroups() = runTest {
         val fake = FakeEraser()
         val result = AccountDeletion.run("uid-1", null, fake)

@@ -51,6 +51,27 @@ class PushFailureKeysTest {
     }
 
     @Test
+    fun aSuccessfulBatchClearsEveryKeyItUploaded() {
+        var log = PushFailureLog.empty()
+        for (key in allKeys) log = log.record(key, "Row $key")
+
+        log = log.clear(
+            listOf(
+                PushFailures.expenseKey("x1"),
+                PushFailures.groupKey("x1"),
+                PushFailures.PERSONAL_DATA
+            )
+        )
+
+        assertEquals(allKeys.size - 3, log.count())
+        assertNull(log.labelOf(PushFailures.expenseKey("x1")))
+        assertNull(log.labelOf(PushFailures.groupKey("x1")))
+        assertNull(log.labelOf(PushFailures.PERSONAL_DATA))
+        assertTrue(log.keys().contains(PushFailures.incomeKey("x1")))
+        assertTrue(log.keys().contains(PushFailures.budgetKey("Food")))
+    }
+
+    @Test
     fun twoRowsOfTheSameKindDoNotOverwriteEachOther() {
         val log = PushFailureLog.empty()
             .record(PushFailures.incomeKey("a"), "Salary")

@@ -167,8 +167,8 @@ class FinanceViewModel @JvmOverloads constructor(
     val recentFriends: StateFlow<List<com.finance.splitup.data.AppContact>> = _recentFriends.asStateFlow()
 
     init {
-        fetchRegisteredUsers()
         loadRecentFriends()
+        fetchRegisteredUsers()
         loadPendingApprovalRequests()
         try {
             com.finance.splitup.data.CategoryDetector.init(getApplication())
@@ -282,55 +282,46 @@ class FinanceViewModel @JvmOverloads constructor(
         }
     }
 
+    /**
+     * R54: no directory scan. Build the registered-users list from the small
+     * set of addresses this phone already knows (device contacts, existing
+     * group members, recent friends), one exact user_lookup/{email} read each.
+     */
     fun fetchRegisteredUsers() {
         viewModelScope.launch {
             try {
                 val db = try { com.google.firebase.firestore.FirebaseFirestore.getInstance() } catch (_: Exception) { null } ?: return@launch
-
-                // Preferred: bounded user_lookup collection (public fields only).
-                val lookupSnapshot = try {
-                    db.collection("user_lookup").get().await()
-                } catch (_: Exception) { null }
-
-                if (lookupSnapshot != null && !lookupSnapshot.isEmpty) {
-                    val users = lookupSnapshot.documents.mapNotNull { doc ->
-                        val email = doc.getString("email") ?: return@mapNotNull null
-                        toAppContact(doc.getString("name"), email, doc)
-                    }
-                    _registeredUsers.value = users
-                    _registeredUserEmails.value = users.map { it.email.lowercase() }.toSet()
-                    return@launch
+                val app = getApplication<Application>()
+                val contacts = if (app is DummyApplication) emptyList() else {
+                    com.finance.splitup.data.SampleContacts.loadDeviceContacts(app)
                 }
+                val groups = try {
+                    repository?.getAllGroups()?.firstOrNull() ?: _groupsFallback.value
+                } catch (_: Exception) {
+                    _groupsFallback.value
+                }
+                val candidates = com.finance.splitup.data.ContactDiscoveryPolicy.candidateEmails(
+                    contacts = contacts,
+                    groups = groups,
+                    recentFriends = _recentFriends.value,
+                    selfEmail = currentUserEmail
+                )
+                if (candidates.isEmpty()) return@launch
 
-                // Fallback: legacy scan over the users collection.
-                val snapshot = db.collection("users").get().await()
-                val users = snapshot.documents.mapNotNull { doc ->
-                    val email = doc.getString("email") ?: return@mapNotNull null
-                    val rawName = doc.getString("name") ?: doc.getString("displayName")
-                    val name = if (!rawName.isNullOrBlank() && rawName != email) {
-                        rawName
-                    } else {
-                        val prefix = email.substringBefore("@")
-                        prefix.replace(".", " ").replace("_", " ").split(" ").joinToString(" ") {
-                            if (it.isNotEmpty()) it.replaceFirstChar { c -> c.uppercase() } else ""
+                val found = mutableListOf<com.finance.splitup.data.AppContact>()
+                for (email in candidates) {
+                    try {
+                        val doc = db.collection("user_lookup").document(email).get().await()
+                        if (doc.exists()) {
+                            found += toAppContact(doc.getString("name"), doc.getString("email") ?: email, doc)
                         }
-                    }
-                    val upiVpa = doc.getString("upiVpa") ?: ""
-                    val paypalHandle = doc.getString("paypalHandle") ?: ""
-                    val venmoHandle = doc.getString("venmoHandle") ?: ""
-                    val revolutHandle = doc.getString("revolutHandle") ?: ""
-                    com.finance.splitup.data.AppContact(
-                        name = name,
-                        email = email,
-                        isSplitUpMember = true,
-                        upiVpa = upiVpa,
-                        paypalHandle = paypalHandle,
-                        venmoHandle = venmoHandle,
-                        revolutHandle = revolutHandle
-                    )
+                    } catch (_: Exception) {}
                 }
-                _registeredUsers.value = users
-                _registeredUserEmails.value = users.map { it.email.lowercase() }.toSet()
+                if (found.isNotEmpty()) {
+                    _registeredUsers.value = (found + _registeredUsers.value)
+                        .distinctBy { it.email.lowercase() }
+                    _registeredUserEmails.value = _registeredUserEmails.value + found.map { it.email.lowercase() }
+                }
             } catch (_: Exception) {}
         }
     }
@@ -1357,29 +1348,42 @@ class FinanceViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             try {
                 val db = try { com.google.firebase.firestore.FirebaseFirestore.getInstance() } catch (_: Exception) { null } ?: return@launch
-                val auth = try { com.google.firebase.auth.FirebaseAuth.getInstance() } catch (_: Exception) { null }
-
                 val contacts = com.finance.splitup.data.SampleContacts.loadDeviceContacts(app)
                 if (contacts.isEmpty()) return@launch
 
-                val snapshot = db.collection("users").get().await()
-                val registeredEmails = snapshot.documents.mapNotNull { it.getString("email")?.lowercase() }.toSet()
+                fun alreadyNotified(email: String): Boolean =
+                    prefs?.getBoolean("notified_joined_$email", false) == true
 
-                val currentUserEmail = auth?.currentUser?.email?.lowercase()
+                // R54: check each contact with one exact user_lookup/{email} read.
+                val pending = com.finance.splitup.data.ContactDiscoveryPolicy.pendingChecks(
+                    contacts = contacts,
+                    selfEmail = currentUserEmail,
+                    alreadyNotified = ::alreadyNotified
+                )
+                if (pending.isEmpty()) return@launch
 
-                for (contact in contacts) {
-                    val email = contact.email.lowercase()
-                    if (email.isNotBlank() && registeredEmails.contains(email) && email != currentUserEmail) {
-                        val prefsKey = "notified_joined_$email"
-                        val alreadyNotified = prefs?.getBoolean(prefsKey, false) ?: false
-                        if (!alreadyNotified) {
-                            postSystemNotification(
-                                "Friend Joined SplitUp!",
-                                "Your contact ${contact.name} ($email) is now on SplitUp. Start splitting expenses with them!"
-                            )
-                            prefs?.edit()?.putBoolean(prefsKey, true)?.apply()
-                        }
-                    }
+                val registeredEmails = mutableSetOf<String>()
+                for (contact in pending) {
+                    val email = com.finance.splitup.data.ContactDiscoveryPolicy.normalizeEmail(contact.email)
+                    if (email.isEmpty()) continue
+                    try {
+                        val doc = db.collection("user_lookup").document(email).get().await()
+                        if (doc.exists()) registeredEmails += email
+                    } catch (_: Exception) {}
+                }
+
+                val toNotify = com.finance.splitup.data.ContactDiscoveryPolicy.contactsToNotify(
+                    pending = pending,
+                    registeredEmails = registeredEmails,
+                    alreadyNotified = ::alreadyNotified
+                )
+                for (contact in toNotify) {
+                    val email = com.finance.splitup.data.ContactDiscoveryPolicy.normalizeEmail(contact.email)
+                    postSystemNotification(
+                        "Friend Joined SplitUp!",
+                        "Your contact ${contact.name} ($email) is now on SplitUp. Start splitting expenses with them!"
+                    )
+                    prefs?.edit()?.putBoolean("notified_joined_$email", true)?.apply()
                 }
             } catch (_: Exception) {}
         }
@@ -2825,12 +2829,12 @@ class FinanceViewModel @JvmOverloads constructor(
                 memberAccounts = updatedAccounts,
                 removedMemberKeys = removedKeys.takeLast(100)
             )
-            if (removedUid.isNotBlank()) {
-                try {
-                    val db = com.google.firebase.firestore.FirebaseFirestore.getInstance()
-                    db.collection("users").document(removedUid).collection("groups").document(groupId).delete()
-                } catch (_: Exception) {}
-            }
+            // R53/R54: users/{uid}/** is owner-only, so the owner's phone cannot
+            // delete another account's user-group link (the write is refused with
+            // PERMISSION_DENIED). Access is revoked by removing the member from
+            // memberUids and memberEmails on the group document: the removed
+            // account's next sync then gets PERMISSION_DENIED on the group read
+            // and drops its stale link and local copy (see fetchAllUserDataFromCloud).
             // Notify remaining members about the departure
             if (updatedMembers.isNotEmpty()) {
                 postSystemNotification("Group Member Left", "$memberName has left ${group.name} group.", CHANNEL_GROUP_ACTIVITY)

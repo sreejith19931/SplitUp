@@ -125,6 +125,15 @@ object CloudSyncManager {
     }
 
     /**
+     * A PERMISSION_DENIED read of a group this account still links to means the
+     * owner removed this account: R53/R54 only let current members read the
+     * group document. Network faults are NOT revocation and keep the local copy.
+     */
+    internal fun isAccessRevoked(error: Throwable?): Boolean =
+        (error as? com.google.firebase.firestore.FirebaseFirestoreException)?.code ==
+            com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED
+
+    /**
      * Builds a memberEmails array positionally aligned with [orderedNames]
      * (members ++ pendingMembers). The arrays have historically been appended
      * in invite order while members kept join order, so positional
@@ -646,15 +655,30 @@ object CloudSyncManager {
                         repository.deleteGroup(groupId)
                         continue
                     }
+                    var accessRevoked = false
                     val globalDoc = try {
                         db.collection("groups").document(groupId).get().await()
                     } catch (e: Exception) {
-                        // A THROWN read is a network failure, not proof of deletion.
-                        // Treating it as "gone" once tombstoned Saturday Plan on a
-                        // flaky connection and erased the group for every device.
-                        // Keep the link and the local group; the next sync retries.
-                        AppLog.w(TAG, "Global-doc read for $groupId failed transiently — skipping, no tombstone", e)
-                        null
+                        if (isAccessRevoked(e)) {
+                            // The owner removed this account. The user link and the
+                            // local copy are stale; drop both so the removed member
+                            // no longer sees the group on this phone either.
+                            accessRevoked = true
+                            null
+                        } else {
+                            // A THROWN read is a network failure, not proof of deletion.
+                            // Treating it as "gone" once tombstoned Saturday Plan on a
+                            // flaky connection and erased the group for every device.
+                            // Keep the link and the local group; the next sync retries.
+                            AppLog.w(TAG, "Global-doc read for $groupId failed transiently — skipping, no tombstone", e)
+                            null
+                        }
+                    }
+                    if (accessRevoked) {
+                        AppLog.w(TAG, "Group $groupId is no longer readable for this account — removing the stale local copy")
+                        runCatching { doc.reference.delete().await() }
+                        repository.deleteGroup(groupId)
+                        continue
                     }
                     if (globalDoc == null) {
                         continue
@@ -952,6 +976,7 @@ object CloudSyncManager {
                 repository.deleteGroup(it.id)
             }
             val groupIds = dirtyGroups.map { it.id }
+            val skippedGroupIds = mutableSetOf<String>()
             for (grp in dirtyGroups) {
                 val userName = user.displayName?.ifBlank { null } ?: user.email?.substringBefore("@") ?: "You"
                 val uids = (if (grp.memberUids.contains(user.uid)) grp.memberUids else grp.memberUids + user.uid).toMutableSet()
@@ -962,32 +987,10 @@ object CloudSyncManager {
                 // WRONG member (balances collapsed into the owner).
                 val emails = buildAlignedMemberEmails(db, updatedMembers + grp.pendingMembers, grp.memberEmails, userName, user.email)
 
-                if (emails.isNotEmpty()) {
-                    try {
-                        // Resolve member uids via the lookup collection (one doc-get per
-                        // email) instead of scanning the entire users collection.
-                        var allResolved = true
-                        for (email in emails) {
-                            val uidResolved = resolveUidByEmail(db, email)
-                            if (uidResolved != null) {
-                                uids.add(uidResolved)
-                            } else {
-                                allResolved = false
-                            }
-                        }
-                        if (!allResolved) {
-                            // Fallback for members who haven't written a lookup doc yet.
-                            val usersSnapshot = db.collection("users").get().await()
-                            for (doc in usersSnapshot.documents) {
-                                val userEmail = doc.getString("email")?.lowercase()
-                                if (userEmail != null && emails.contains(userEmail)) {
-                                    uids.add(doc.id)
-                                }
-                            }
-                        }
-                    } catch (e: Exception) {
-                        AppLog.w(TAG, "Failed to resolve member UIDs from Firestore in batch push", e)
-                    }
+                // R54: resolve member uids by exact lookup doc per email. The old
+                // users-collection scan is refused by the deployed rules.
+                for (email in emails) {
+                    resolveUidByEmail(db, email)?.let { uids.add(it) }
                 }
 
                 var updatedGroup = grp.copy(
@@ -1021,6 +1024,7 @@ object CloudSyncManager {
                     // group, so the shared list can never be replaced by an
                     // empty one.
                     AppLog.w(TAG, "No expense source for ${updatedGroup.id} — skipping batch push")
+                    skippedGroupIds.add(updatedGroup.id)
                     continue
                 }
 
@@ -1051,7 +1055,15 @@ object CloudSyncManager {
             batch.commit().await()
 
             // Everything in this batch reached the cloud: nothing is waiting.
-            PushFailures.clear(appContextFor(null), PushFailures.PERSONAL_DATA)
+            // Clear every per-row failure key too, not only the personal-data
+            // key. A row that failed its single push earlier and was uploaded by
+            // this batch (or was deleted since) must lose its stale marker. Only
+            // a group that the batch skipped still has something to upload.
+            val failureContext = appContextFor(null)
+            val staleKeys = PushFailures.log(failureContext).keys().filterNot { key ->
+                key.startsWith("group:") && key.removePrefix("group:") in skippedGroupIds
+            }
+            PushFailures.clearBatch(failureContext, staleKeys)
 
             // Mark local records clean
             if (expenseIds.isNotEmpty()) repository.markExpensesClean(expenseIds)
@@ -1498,6 +1510,7 @@ object CloudSyncManager {
                 writePersonalTombstone(db, user.uid, key)
             }
             clearPendingDelete(context, key)
+            pushFailureKeyFor(type, id)?.let { PushFailures.clear(context, it) }
             if (type == "expense") {
                 ReceiptCleanup.onExpenseDeleted(user.uid, id) { deleteReceiptImage(it) }
             }
@@ -1511,6 +1524,14 @@ object CloudSyncManager {
         "income" -> "incomes"
         "investment" -> "investments"
         "recurring" -> "recurring_expenses"
+        else -> null
+    }
+
+    private fun pushFailureKeyFor(type: String, id: String): String? = when (type) {
+        "expense" -> PushFailures.expenseKey(id)
+        "income" -> PushFailures.incomeKey(id)
+        "investment" -> PushFailures.investmentKey(id)
+        "recurring" -> PushFailures.recurringKey(id)
         else -> null
     }
 
@@ -1530,6 +1551,7 @@ object CloudSyncManager {
                     writePersonalTombstone(db, uid, key)
                 }
                 clearPendingDelete(context, key)
+                pushFailureKeyFor(parsed.first, parsed.second)?.let { PushFailures.clear(context, it) }
                 if (parsed.first == "expense") {
                     ReceiptCleanup.onExpenseDeleted(uid, parsed.second) { deleteReceiptImage(it) }
                 }
@@ -1648,18 +1670,10 @@ object CloudSyncManager {
                     group.memberEmails.filter { userEmailLower.isBlank() || it.lowercase() != userEmailLower }.map { it.lowercase() }.distinct()
                 }
 
-                if (emails.isNotEmpty()) {
-                    try {
-                        val usersSnapshot = db.collection("users").get().await()
-                        for (doc in usersSnapshot.documents) {
-                            val userEmail = doc.getString("email")?.lowercase()
-                            if (userEmail != null && emails.contains(userEmail)) {
-                                uids.add(doc.id)
-                            }
-                        }
-                    } catch (e: Exception) {
-                        AppLog.w(TAG, "Failed to resolve member UIDs from Firestore", e)
-                    }
+                // R54: resolve member uids by exact lookup doc per email. The old
+                // users-collection scan is refused by the deployed rules.
+                for (email in emails) {
+                    resolveUidByEmail(db, email)?.let { uids.add(it) }
                 }
 
                 val processedExpenses = group.expenses.map { exp ->
@@ -2362,6 +2376,23 @@ object CloudSyncManager {
         }
     }
 
+    /**
+     * R54: the lookup document id is the lowercase email. Read and delete only
+     * that exact document; the collection cannot be listed by the client.
+     * Returns true when the document existed and was deleted.
+     */
+    internal suspend fun deleteExactLookupDocument(
+        email: String?,
+        documentExists: suspend (String) -> Boolean,
+        deleteDocument: suspend (String) -> Unit
+    ): Boolean {
+        val address = email?.trim()?.lowercase().orEmpty()
+        if (address.isBlank()) return false
+        if (!documentExists(address)) return false
+        deleteDocument(address)
+        return true
+    }
+
     /** Removes the public lookup entry that Find Friends reads by email. */
     private suspend fun deleteLookupFor(email: String?): List<String> {
         val db = firestore ?: return listOf("no cloud connection")
@@ -2370,13 +2401,15 @@ object CloudSyncManager {
         val failures = mutableListOf<String>()
         try {
             withTimeout(SYNC_TIMEOUT_MS) {
-                db.collection("user_lookup").document(address).delete().await()
-                // Older installs wrote a document keyed by something other than
-                // the email, so also remove any document that carries it.
-                val matches = db.collection("user_lookup").whereEqualTo("email", address).get().await()
-                for (doc in matches.documents) {
-                    doc.reference.delete().await()
-                }
+                deleteExactLookupDocument(
+                    email = address,
+                    documentExists = { id ->
+                        db.collection("user_lookup").document(id).get().await().exists()
+                    },
+                    deleteDocument = { id ->
+                        db.collection("user_lookup").document(id).delete().await()
+                    }
+                )
             }
         } catch (e: Exception) {
             AppLog.e(TAG, "Failed deleting the lookup entry for $address", e)

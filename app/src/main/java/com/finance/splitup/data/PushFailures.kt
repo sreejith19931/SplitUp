@@ -40,6 +40,17 @@ class PushFailureLog private constructor(private val entries: Map<String, String
         return PushFailureLog(next)
     }
 
+    /** Rows that reached the cloud in a batch are no longer "not yet uploaded". */
+    fun clear(keys: Collection<String>): PushFailureLog {
+        if (keys.isEmpty() || entries.isEmpty()) return this
+        val next = LinkedHashMap(entries)
+        var changed = false
+        for (key in keys) {
+            if (next.remove(key) != null) changed = true
+        }
+        return if (changed) PushFailureLog(next) else this
+    }
+
     fun clearAll(): PushFailureLog = PushFailureLog(emptyMap())
 
     fun encoded(): String = entries.entries.joinToString("\n") { (key, label) -> "$key|$label" }
@@ -101,6 +112,12 @@ object PushFailures {
         val current = log(context)
         if (!current.keys().contains(key)) return
         save(context, current.clear(key))
+    }
+
+    fun clearBatch(context: Context?, keys: Collection<String>) {
+        val current = log(context)
+        val next = current.clear(keys)
+        if (next !== current) save(context, next)
     }
 
     fun clearAll(context: Context?) {

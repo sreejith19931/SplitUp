@@ -41,6 +41,28 @@ class GroupSafetyTest {
         deletedExpenseIds = tombstones
     )
 
+    // ---------- removed members must lose cloud and local access ----------
+
+    @Test
+    fun `a permission-denied group read means the member was removed`() {
+        val denied = com.google.firebase.firestore.FirebaseFirestoreException(
+            "refused",
+            com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED
+        )
+        assertTrue(CloudSyncManager.isAccessRevoked(denied))
+    }
+
+    @Test
+    fun `a network error is not a removed member`() {
+        val offline = com.google.firebase.firestore.FirebaseFirestoreException(
+            "offline",
+            com.google.firebase.firestore.FirebaseFirestoreException.Code.UNAVAILABLE
+        )
+        assertFalse(CloudSyncManager.isAccessRevoked(offline))
+        assertFalse(CloudSyncManager.isAccessRevoked(RuntimeException("boom")))
+        assertFalse(CloudSyncManager.isAccessRevoked(null))
+    }
+
     // ---------- removed members must stay removed ----------
 
     private val invite = "test.invite.2026@example.com"

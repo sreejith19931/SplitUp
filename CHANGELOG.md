@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.7.3] - 2026-12-16 (versionCode 29)
+
+### Changed
+- One SplitUp mark on the launcher, splash screen and header, with a clean launch reveal.
+- A faster first screen: startup work moved off the launch path.
+- Deep links open the right screen on a cold or warm start, including Settings and Personal Expenses.
+- Sync, invite and contact lookup fixes from phone testing.
+
 ## [1.7.2] - 2026-12-13 (versionCode 28)
 
 ### Fixed

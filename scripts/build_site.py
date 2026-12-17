@@ -48,6 +48,7 @@ TEST_DAYS = CT["daysRequired"]
 GROUP_URL = CT["groupUrl"]
 PLAY_OPTIN_URL = CT["playOptInUrl"]
 PLAY_LIVE = bool(CT["playTrackLive"])
+PLAY_CTA = "Join the closed test on Google Play" if PLAY_LIVE else "Join the closed test"
 EMAIL = LINKS["email"]
 GITHUB = LINKS["github"]
 ISSUES = LINKS["issues"]
@@ -88,7 +89,7 @@ UI = {
     "nav_shots": "Screenshots",
     "nav_faq": "FAQ",
     "nav_github": "GitHub",
-    "nav_cta": "Join the closed test",
+    "nav_cta": "Get it on Google Play" if PLAY_LIVE else "Join the closed test",
     "theme_to_light": "Switch to light mode",
     "theme_to_dark": "Switch to dark mode",
     "footer_nav_label": "Footer navigation",
@@ -97,7 +98,7 @@ UI = {
         "data and receipt photos go to Firebase over HTTPS/TLS. Push uses OneSignal, "
         "and this website uses Vercel Analytics. No ads, no data sale."
     ),
-    "footer_test": "Join the closed test",
+    "footer_test": "Google Play closed test" if PLAY_LIVE else "Join the closed test",
     "footer_report": "Report a bug",
     "footer_changelog": "Changelog",
     "footer_releases": "GitHub releases",
@@ -186,6 +187,11 @@ def head(title, desc, path, *, noindex=False, jsonld=None):
 
 def site_header():
     u = UI
+    nav_cta_link = (
+        f'href="{PLAY_OPTIN_URL}" target="_blank" rel="noopener noreferrer"'
+        if PLAY_LIVE
+        else 'href="/test"'
+    )
     nav_links = (
         f'<a href="/#how-it-works">{u["nav_how"]}</a>'
         f'<a href="/#screenshots">{u["nav_shots"]}</a>'
@@ -207,7 +213,7 @@ def site_header():
     <nav class="nav-links" aria-label="{u['nav_label']}">{nav_links}</nav>
     <div class="nav-actions">
       {theme_btn}
-      <a class="btn btn-primary btn-sm nav-cta" href="/test">{u['nav_cta']}</a>
+      <a class="btn btn-primary btn-sm nav-cta" {nav_cta_link}>{u['nav_cta']}</a>
       <details class="nav-menu">
         <summary aria-label="{u['menu']}">{ICONS['menu']}</summary>
         <div class="nav-panel">
@@ -215,7 +221,7 @@ def site_header():
           <a href="/#screenshots">{u['nav_shots']}</a>
           <a href="/#faq">{u['nav_faq']}</a>
           <a href="{GITHUB}" target="_blank" rel="noopener noreferrer">{u['nav_github']}</a>
-          <a class="btn btn-primary btn-sm" href="/test">{u['nav_cta']}</a>
+          <a class="btn btn-primary btn-sm" {nav_cta_link}>{u['nav_cta']}</a>
         </div>
       </details>
     </div>
@@ -259,7 +265,7 @@ def site_footer():
 
 def lightbox():
     return f"""<dialog class="lightbox" id="lightbox" aria-label="Screenshot">
-  <img src="/screenshots/dashboard-light.webp" alt="" width="720" height="1559">
+  <img src="/screenshots/dashboard-light.webp" alt="" width="720" height="1600">
   <div class="lightbox-bar">
     <p data-lightbox-caption></p>
     <button type="button" class="lightbox-close" aria-label="Close screenshot">×</button>
@@ -353,7 +359,11 @@ def home_copy():
         "desc": (
             f"SplitUp is a free Android app to split shared bills with friends and family. "
             f"Add a bill or scan a receipt, and see one clear list of who owes what. Works offline. "
-            f"The Google Play closed test is open. APK v{APK_VERSION} ({APK_SIZE})."
+            + (
+                f"SplitUp {VERSION} is live in the Google Play closed test. APK v{APK_VERSION} ({APK_SIZE})."
+                if PLAY_LIVE
+                else f"The Google Play closed test is open. APK v{APK_VERSION} ({APK_SIZE})."
+            )
         ),
         "badge": CT["badge"],
         "h1a": "Split a shared bill.",
@@ -363,7 +373,7 @@ def home_copy():
             "scan a receipt, and everyone sees one clear list of who pays whom. Works offline, and your "
             "data stays on your phone."
         ),
-        "cta_primary": "Join the closed test",
+        "cta_primary": PLAY_CTA,
         "cta_apk": f"Download v{APK_VERSION} APK",
         "trust": ["Free", "No ads", "No account needed", f"Android {MIN_ANDROID}+"],
         "chip_rates": "Live rates · offline fallback",
@@ -379,7 +389,7 @@ def home_copy():
             f"{APP['licence']} licence · Open source",
             "English and German",
         ],
-        "strip_tagline": "See the split, then join the test",
+        "strip_tagline": "Live in closed testing on Google Play" if PLAY_LIVE else "See the split, then join the test",
         "how_kicker": "How it works",
         "how_h2": "A shared bill, in two lines",
         "how_lead": (
@@ -419,25 +429,41 @@ def home_copy():
         "whatsnew_meta": f"{release_date()} · versionCode {VERSION_CODE}",
         "whatsnew": WHATSNEW,
         "whatsnew_note": (
-            f"The latest GitHub APK is v{APK_VERSION}. {VERSION} goes to the Google Play closed test first."
+            f"The latest GitHub APK is v{APK_VERSION} ({APK_SIZE}). SplitUp {VERSION} is live in the Google Play closed test."
+            if PLAY_LIVE
+            else f"The latest GitHub APK is v{APK_VERSION}. {VERSION} goes to the Google Play closed test first."
         ),
         "whatsnew_chip": "Latest release",
         "whatsnew_link1": "Read the changelog",
         "whatsnew_link2": "All releases on GitHub",
         "install_kicker": "Install",
         "install_h2": "Which file should I use?",
-        "install_lead": "Google Play is the main path and the closed test is open for sign-ups. The GitHub APK is the fallback.",
+        "install_lead": (
+            "SplitUp is live in closed testing on Google Play. The GitHub APK is also available."
+            if PLAY_LIVE
+            else "Google Play is the main path and the closed test is open for sign-ups. The GitHub APK is the fallback."
+        ),
         "play_chip": "Recommended",
-        "play_title": "Google Play closed test",
+        "play_title": "Google Play (closed testing)" if PLAY_LIVE else "Google Play closed test",
         "play_version": f"SplitUp {VERSION} (versionCode {VERSION_CODE})",
         "play_points": [
+            "Live now for closed testers on Google Play",
+            "Needs a Google account and the Play Store",
+            "Automatic updates",
+            "Signed for Play; may use a different signing key from the GitHub APK",
+            f"Help SplitUp reach {TESTERS} testers for {TEST_DAYS} days to move to public release",
+        ] if PLAY_LIVE else [
             "Needs a Google account and the Play Store",
             "Automatic updates",
             "Signed for Play; may use a different signing key from the GitHub APK",
             f"Help SplitUp reach {TESTERS} testers for {TEST_DAYS} days",
         ],
-        "play_btn": "Join the closed test",
-        "play_note": f"The {VERSION} bundle is ready and the splitup-testers group is open now.",
+        "play_btn": PLAY_CTA,
+        "play_note": (
+            f"Live now for closed testers on Google Play."
+            if PLAY_LIVE
+            else f"The {VERSION} bundle is ready and the splitup-testers group is open now."
+        ),
         "apk_title": "GitHub APK",
         "apk_version": f"SplitUp v{APK_VERSION} · {APK_SIZE}",
         "apk_points": [
@@ -471,10 +497,15 @@ def home_copy():
         "faq_lead": "Short answers about price, installs, privacy and the closed test.",
         "cta_h2": "Ready to settle up?",
         "cta_p": (
-            f"Join the closed test and help SplitUp reach Google Play. It takes 2 minutes, and you can "
-            f"leave at any time."
+            "Join the closed test on Google Play and help SplitUp reach the public track. "
+            "It takes 2 minutes, and you can leave at any time."
+            if PLAY_LIVE
+            else (
+                f"Join the closed test and help SplitUp reach Google Play. It takes 2 minutes, and you can "
+                f"leave at any time."
+            )
         ),
-        "cta_primary": "Join the closed test",
+        "cta_primary": PLAY_CTA,
         "cta_secondary": f"Download v{APK_VERSION} APK",
         "cta_small": f"Free · Open source · Android {MIN_ANDROID}+ · APK v{APK_VERSION} ({APK_SIZE})",
     }
@@ -486,7 +517,11 @@ def home_faqs():
         {"q": "Which Android version does it need?", "a": f"Android {MIN_ANDROID} (API {APP['minAndroidApi']}) or newer. The GitHub APK is {APK_SIZE}; the Google Play build is installed by Play."},
         {"q": "Do I need an account?", "a": "No for local use. Your data stays on the phone without an account. Sign in with Google only if you want cloud sync across devices."},
         {"q": "Does SplitUp speak German?", "a": "Yes. The app speaks English and German, and follows your phone language for dates, amounts and screen text."},
-        {"q": "How do I join the closed test?", "a": f"The <a href=\"{GROUP_URL}\" target=\"_blank\" rel=\"noopener noreferrer\">splitup-testers Google Group</a> is open. Join it with the Google account on your phone, then install SplitUp from Google Play when the opt-in link arrives. Google Play asks for {TESTERS} testers who keep the app installed for {TEST_DAYS} days. <a href=\"/test\">Full steps</a>."},
+        {"q": "How do I join the closed test?", "a": (
+            f"SplitUp {VERSION} is live in the Google Play closed test. Open the <a href=\"{PLAY_OPTIN_URL}\" target=\"_blank\" rel=\"noopener noreferrer\">Play opt-in page</a> with the Google account on your phone, tap \"Become a tester\", then install SplitUp from Google Play. If Play asks for access, join the <a href=\"{GROUP_URL}\" target=\"_blank\" rel=\"noopener noreferrer\">splitup-testers Google Group</a> and open the opt-in page again. Google Play asks for {TESTERS} testers who keep the app installed for {TEST_DAYS} days. <a href=\"/test\">Full steps</a>."
+            if PLAY_LIVE
+            else f"The <a href=\"{GROUP_URL}\" target=\"_blank\" rel=\"noopener noreferrer\">splitup-testers Google Group</a> is open. Join it with the Google account on your phone, then install SplitUp from Google Play when the opt-in link arrives. Google Play asks for {TESTERS} testers who keep the app installed for {TEST_DAYS} days. <a href=\"/test\">Full steps</a>."
+        )},
         {"q": "Is the Play build the same as the GitHub APK?", "a": f"They share the same code, but they are separate builds: the closed test carries {VERSION} ({VERSION_CODE}), while the GitHub APK is v{APK_VERSION}. Google Play may sign its build with a different key from the GitHub release key. If Android refuses to install one over the other, back up first, uninstall the old build, then install the other one."},
         {"q": "Where can I download the APK?", "a": f"The latest GitHub APK is v{APK_VERSION} ({APK_SIZE}). Use the <a href=\"{APK_URL}\">download link</a>. Android {MIN_ANDROID} or newer is needed. Check the SHA-256 on the install card if you want to verify the file."},
         {"q": "Does my data leave my phone?", "a": "Not unless you turn on cloud sync. Your expenses stay on your phone; sync is off by default and needs your Google sign-in. With sync on, expenses, groups and receipt photos are stored in Firebase over HTTPS/TLS. Push notifications use OneSignal, and this website uses Vercel Analytics."},
@@ -515,6 +550,24 @@ def home_page():
     faqs = home_faqs()
     jsonld = [software_jsonld(), faq_jsonld(faqs)]
     test_href = "/test"
+    if PLAY_LIVE:
+        main_cta = (
+            f'<a class="btn btn-primary btn-lg" href="{PLAY_OPTIN_URL}" target="_blank" '
+            f'rel="noopener noreferrer">{e(c["cta_primary"])}</a>'
+        )
+        play_btn_html = (
+            f'<a class="btn btn-primary" href="{PLAY_OPTIN_URL}" target="_blank" '
+            f'rel="noopener noreferrer">{e(c["play_btn"])}</a>'
+        )
+        play_note_html = (
+            f'<p class="check-block">{e(c["play_note"])} If Play asks for access, join the '
+            f'<a href="{GROUP_URL}" target="_blank" rel="noopener noreferrer">splitup-testers group</a> '
+            f'as the fallback.</p>'
+        )
+    else:
+        main_cta = f'<a class="btn btn-primary btn-lg" href="{test_href}">{e(c["cta_primary"])}</a>'
+        play_btn_html = f'<a class="btn btn-primary" href="{test_href}">{e(c["play_btn"])}</a>'
+        play_note_html = f'<p class="check-block">{e(c["play_note"])}</p>'
     trust = '<span class="dot" aria-hidden="true">·</span>'.join(e(t) for t in c["trust"])
     strip = "".join(f"<span>{e(x)}</span>" for x in c["strip"])
     bill_rows = (
@@ -537,7 +590,7 @@ def home_page():
     shots_html = "".join(
         f'<button type="button" class="shot" data-shot data-full="/screenshots/{file}" '
         f'data-caption="{e(caption)}" aria-label="{e(title)} — {e(caption)}">'
-        f'<span class="shot-frame"><img src="/screenshots/{file}" alt="{e(alt)}" width="720" height="1559" loading="lazy" decoding="async"></span>'
+        f'<span class="shot-frame"><img src="/screenshots/{file}" alt="{e(alt)}" width="720" height="1600" loading="lazy" decoding="async"></span>'
         f'<span class="shot-caption"><strong>{e(title)}</strong>{e(caption)}</span></button>'
         for file, title, caption, alt in c["shots"]
     )
@@ -552,7 +605,7 @@ def home_page():
       <h1>{e(c['h1a'])}<span class="accent">{e(c['h1b'])}</span></h1>
       <p class="hero-lead">{e(c['lead'])}</p>
       <div class="hero-actions">
-        <a class="btn btn-primary btn-lg" href="{test_href}">{e(c['cta_primary'])}</a>
+        {main_cta}
         <a class="btn btn-secondary btn-lg" href="{APK_URL}">{e(c['cta_apk'])}</a>
       </div>
       <p class="trust-line">{trust}</p>
@@ -561,7 +614,7 @@ def home_page():
       <div class="chip chip-rates">{ICONS['currency']}<span>{e(c['chip_rates'])}</span></div>
       <div class="chip chip-offline">{ICONS['check']}<span>{e(c['chip_offline'])}</span></div>
       <div class="phone">
-        <img src="/screenshots/dashboard-light.webp" alt="{e(c['hero_alt'])}" width="720" height="1559" fetchpriority="high" decoding="async">
+        <img src="/screenshots/dashboard-light.webp" alt="{e(c['hero_alt'])}" width="720" height="1600" fetchpriority="high" decoding="async">
       </div>
     </div>
   </div>
@@ -649,8 +702,8 @@ def home_page():
         <h3>{e(c['play_title'])} <span class="pill-label">{e(c['play_chip'])}</span></h3>
         <p class="install-version">{e(c['play_version'])}</p>
         <ul class="install-list">{play_points}</ul>
-        <a class="btn btn-primary" href="{test_href}">{e(c['play_btn'])}</a>
-        <p class="check-block">{e(c['play_note'])}</p>
+        {play_btn_html}
+        {play_note_html}
       </div>
       <div class="install-card">
         <h3>{e(c['apk_title'])}</h3>
@@ -705,7 +758,7 @@ def home_page():
         <p>{e(c['cta_p'])}</p>
       </div>
       <div class="cta-actions">
-        <a class="btn btn-primary btn-lg" href="{test_href}">{e(c['cta_primary'])}</a>
+        {main_cta}
         <a class="btn btn-secondary btn-lg" href="{APK_URL}">{e(c['cta_secondary'])}</a>
       </div>
       <p class="cta-small">{e(c['cta_small'])}</p>
@@ -728,30 +781,72 @@ def test_copy():
         f'<p class="badge"><span class="badge-dot" aria-hidden="true"></span>{e(CT["badge"])}</p>'
     )
     if PLAY_LIVE:
-        main_btn = f'<a class="btn btn-primary btn-lg" href="{PLAY_OPTIN_URL}" target="_blank" rel="noopener noreferrer">Become a tester on Google Play</a>'
+        main_btn = f'<a class="btn btn-primary btn-lg" href="{PLAY_OPTIN_URL}" target="_blank" rel="noopener noreferrer">{PLAY_CTA}</a>'
         second_btn = f'<a class="btn btn-secondary btn-lg" href="{GROUP_URL}" target="_blank" rel="noopener noreferrer">Join the splitup-testers group</a>'
     else:
         main_btn = f'<a class="btn btn-primary btn-lg" href="{GROUP_URL}" target="_blank" rel="noopener noreferrer">Join the splitup-testers group</a>'
         second_btn = f'<a class="btn btn-secondary btn-lg" href="mailto:{EMAIL}?subject=SplitUp%20closed%20test">Ask a question</a>'
     return {
-        "title": "Join the SplitUp closed test — Google Play, Android",
+        "title": (
+            "Join the SplitUp closed test on Google Play — Android"
+            if PLAY_LIVE
+            else "Join the SplitUp closed test — Google Play, Android"
+        ),
         "desc": (
-            f"SplitUp {VERSION} is built for the Google Play closed test. Join the splitup-testers group "
-            f"and help SplitUp reach {TESTERS} testers for {TEST_DAYS} days."
+            f"SplitUp {VERSION} is live in the Google Play closed test. Join the test on Google Play, "
+            f"or use the splitup-testers group as the fallback."
+            if PLAY_LIVE
+            else (
+                f"SplitUp {VERSION} is built for the Google Play closed test. Join the splitup-testers group "
+                f"and help SplitUp reach {TESTERS} testers for {TEST_DAYS} days."
+            )
         ),
         "path": "/test",
         "status": status,
         "h1": 'Join the SplitUp <span class="accent">closed test</span>',
         "lead": (
-            f"Join the splitup-testers group with the Google account on your phone, then install "
-            f"SplitUp {VERSION} (versionCode {VERSION_CODE}) from Google Play when the opt-in link "
-            f"arrives. Google Play asks for {TESTERS} testers who keep the app installed for "
-            f"{TEST_DAYS} days before SplitUp can go public."
+            f"SplitUp {VERSION} (versionCode {VERSION_CODE}) is live in closed testing on Google Play. "
+            f"Open the Play opt-in page with the Google account on your phone, tap \"Become a tester\", "
+            f"then install SplitUp from Google Play. If Play asks for access, join the splitup-testers "
+            f"group as the fallback. Google Play asks for {TESTERS} testers who keep the app installed "
+            f"for {TEST_DAYS} days before SplitUp can go public."
+            if PLAY_LIVE
+            else (
+                f"Join the splitup-testers group with the Google account on your phone, then install "
+                f"SplitUp {VERSION} (versionCode {VERSION_CODE}) from Google Play when the opt-in link "
+                f"arrives. Google Play asks for {TESTERS} testers who keep the app installed for "
+                f"{TEST_DAYS} days before SplitUp can go public."
+            )
         ),
         "main_btn": main_btn,
         "second_btn": second_btn,
         "steps_title": "How to join",
         "steps": [
+            (
+                "Join the test on Google Play.",
+                f'Open the <a href="{PLAY_OPTIN_URL}" target="_blank" rel="noopener noreferrer">Google Play opt-in page</a> '
+                "on your phone with the Google account that is on the phone, tap \"Become a tester\", then "
+                f"install SplitUp {VERSION} (versionCode {VERSION_CODE}) from Google Play.",
+            ),
+            (
+                "If Play asks for access, join the group.",
+                f'Open <a href="{GROUP_URL}" target="_blank" rel="noopener noreferrer">groups.google.com/g/splitup-testers</a> '
+                "and join with the same Google account. Then open the Play opt-in page again and tap "
+                "\"Become a tester\". The group is the fallback if the Play page does not let you in.",
+            ),
+            (
+                f"Keep it for {TEST_DAYS} days.",
+                f"Use SplitUp as you normally would. Google Play counts {TESTERS} testers who keep the app "
+                f"installed for {TEST_DAYS} days; that is the target to reach, and leaving early means that "
+                "test does not count. You can leave the test at any time on the Play testing page.",
+            ),
+            (
+                "Tell me what broke.",
+                f"Send the bug, the screen and your phone model to <a href=\"mailto:{EMAIL}\">"
+                f"{EMAIL}</a>, use the <a href=\"/report\">report form</a> or open an "
+                f'<a href="{ISSUES}" target="_blank" rel="noopener noreferrer">issue on GitHub</a>.',
+            ),
+        ] if PLAY_LIVE else [
             (
                 "Join the Google Group.",
                 f'Open <a href="{GROUP_URL}" target="_blank" rel="noopener noreferrer">groups.google.com/g/splitup-testers</a> and join. '
@@ -1560,6 +1655,28 @@ def validate(html_paths):
             if path.relative_to(LANDING).as_posix() in ("index.html", "test/index.html"):
                 if PLAY_OPTIN_URL in path.read_text(encoding="utf-8"):
                     err(f"{path.relative_to(LANDING)} links the Play opt-in URL while closedTest.playTrackLive is false")
+    else:
+        for rel in ("index.html", "test/index.html"):
+            raw_live = (LANDING / rel).read_text(encoding="utf-8")
+            for item in (
+                PLAY_OPTIN_URL,
+                PLAY_CTA,
+                "Google Play (closed testing)" if rel == "index.html" else "closed testing on Google Play",
+                GROUP_URL,
+            ):
+                if item not in raw_live:
+                    err(f"{rel} missing live Play string: {item}")
+        for bad in (
+            "when the opt-in link arrives",
+            "goes to the Google Play closed test first",
+            "bundle is ready",
+            "test opens when 12 testers are ready",
+            "closed test is open for sign-ups",
+            "is built for the Google Play closed test",
+        ):
+            for rel in ("index.html", "test/index.html"):
+                if bad.lower() in (LANDING / rel).read_text(encoding="utf-8").lower():
+                    err(f"{rel} still has pre-live text: '{bad}'")
 
     # Per-page structural checks
     for path in html_paths:

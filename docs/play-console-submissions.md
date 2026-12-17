@@ -1,7 +1,7 @@
 # Play Console — Closed Testing Submission Answers
 
 Everything below is copy-paste material for Play Console → Policy → App content.
-Project: com.finance.splitup · package verified against `app/build.gradle.kts` (targetSdk 37, versionCode 28, versionName 1.7.2 — update these numbers before each submission).
+Project: com.finance.splitup · package verified against `app/build.gradle.kts` (targetSdk 37, versionCode 29, versionName 1.7.3 — update these numbers before each submission).
 
 ---
 
@@ -85,5 +85,48 @@ feature toggle.
 - [ ] Data Safety form: fill per §1 in Console
 - [ ] Notification access declaration: paste §2 in Console
 - [ ] Reviewer test account credentials into "App access"
-- [ ] Closed testing release notes (list of what testers should try)
-- [ ] versionCode bump + versionName for the next upload (the 1.7.2 build is versionCode 28)
+- [x] Closed testing release notes (see §5 for the 1.7.3 notes)
+- [x] versionCode bump + versionName: 1.7.3 (versionCode 29) — AAB uploaded to Google Play closed testing; 1.7.3 is live for testers
+
+---
+
+## 5. Release notes and upload facts — SplitUp 1.7.3 (versionCode 29)
+
+Built: 2026-12-16. **Status: 1.7.3 is live in closed testing on Google Play** (confirmed by the project owner on 2026-12-17).
+
+- **Play opt-in URL (closed test):** `https://play.google.com/apps/testing/com.finance.splitup`
+- **Tester group (fallback):** `https://groups.google.com/g/splitup-testers`
+- **Public store listing:** no public Play listing URL is linked; the website points to the closed-test opt-in URL.
+
+- **Package:** `com.finance.splitup`
+- **Version:** `1.7.3` (`versionCode` 29)
+- **File:** `C:\Users\Sreejith\Desktop\SplitUp-v1.7.3.aab`
+- **Size:** 46,654,166 bytes (about 44.5 MiB)
+- **SHA-256:** `a5337f1c5165a097fe924f8524299f2f59e38221447003184679ce1f4c99ca8a`
+- **Signing:** release key, alias `splitup`; signer certificate SHA-256: `20:DF:F4:97:2F:91:10:3B:99:7A:49:BB:79:C7:E8:97:62:39:DF:40:03:FB:96:86:10:FA:E0:23:B5:E1:B0:77`
+- **Checks:**
+  - `keytool -printcert -jarfile` shows the release certificate above.
+  - `jarsigner -verify` reports `jar verified`.
+  - `bundletool dump manifest` shows `android:versionCode="29"`, `android:versionName="1.7.3"` and `package="com.finance.splitup"`.
+  - `./gradlew testDebugUnitTest bundleRelease` passed.
+- **Why 1.7.3 / 29:** the last release was 1.7.2 (versionCode 28), and Play needs a higher code for each upload.
+- **Signing setup:** the repo has one `release` signing config for both the GitHub APK and the Play AAB (no separate Play flavor). This AAB uses that release key as the Play upload key.
+- **Play Console status:** the 1.7.3 AAB is uploaded to the Closed testing track and live for testers. Testers join at the Play opt-in URL above; the splitup-testers group is the fallback if Play asks for access.
+- **Next:** keep the closed test running for the 12-tester / 14-day requirement, then promote 1.7.3 to production when Play Console allows it.
+
+### 1.7.3 release notes (Play Console and GitHub)
+
+- One SplitUp mark on the launcher, splash screen and header, with a clean launch reveal.
+- A faster first screen: startup work moved off the launch path.
+- Deep links open the right screen on a cold or warm start, including Settings and Personal Expenses.
+- Sync, invite and contact lookup fixes from phone testing.
+
+### GitHub release v1.7.3 APK
+
+- **Release:** `https://github.com/sreejith19931/SplitUp/releases/tag/v1.7.3`
+- **Asset:** `SplitUp-v1.7.3.apk`
+- **Download URL:** `https://github.com/sreejith19931/SplitUp/releases/download/v1.7.3/SplitUp-v1.7.3.apk`
+- **Size:** 72,840,975 bytes (69.5 MB)
+- **SHA-256:** `209ca1df783f4af21bc2ad4f72d4c806abd740488a280f6dbe321b11e6860920`
+- **Package / version:** `com.finance.splitup` · versionName `1.7.3` · versionCode `29`
+- **Signing certificate SHA-256:** `20:DF:F4:97:2F:91:10:3B:99:7A:49:BB:79:C7:E8:97:62:39:DF:40:03:FB:96:86:10:FA:E0:23:B5:E1:B0:77` (same release key as v1.7.2)

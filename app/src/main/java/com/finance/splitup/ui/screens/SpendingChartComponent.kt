@@ -192,7 +192,11 @@ fun SpendingVelocityInsightCard(expenses: List<Expense>, defaultCurrency: String
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            // The Dashboard floating "+" button sits over the bottom-end of the
+            // screen, so keep the end of the insight line clear of it.
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 68.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -206,7 +210,8 @@ fun SpendingVelocityInsightCard(expenses: List<Expense>, defaultCurrency: String
                 text = insightText,
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.weight(1f)
             )
         }
     }

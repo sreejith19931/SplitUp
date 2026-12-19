@@ -155,7 +155,7 @@ def head(title, desc, path, *, noindex=False, jsonld=None):
         f'<meta property="og:title" content="{e(title)}">',
         f'<meta property="og:description" content="{e(desc)}">',
         f'<meta property="og:url" content="{canonical}">',
-        f'<meta property="og:image" content="{SITE_URL}/og-card.png">',
+        f'<meta property="og:image" content="{SITE_URL}/og-card-v2.png">',
         '<meta property="og:image:width" content="1200">',
         '<meta property="og:image:height" content="630">',
         f'<meta property="og:image:alt" content="{e(og_alt)}">',
@@ -163,7 +163,7 @@ def head(title, desc, path, *, noindex=False, jsonld=None):
         '<meta name="twitter:card" content="summary_large_image">',
         f'<meta name="twitter:title" content="{e(title)}">',
         f'<meta name="twitter:description" content="{e(desc)}">',
-        f'<meta name="twitter:image" content="{SITE_URL}/og-card.png">',
+        f'<meta name="twitter:image" content="{SITE_URL}/og-card-v2.png">',
         f'<meta name="twitter:image:alt" content="{e(og_alt)}">',
         '<meta name="theme-color" content="#FCFBF9">',
         '<link rel="icon" href="/favicon.ico" sizes="any">',
@@ -1580,7 +1580,7 @@ def validate(html_paths):
         "Settings → Data & Backups → Delete Account" if False else "Settings → Data & Backups",
         "screenshots/dashboard-light.webp",
         "screenshots/dashboard-dark.webp",
-        "og-card.png",
+        "og-card-v2.png",
         "application/ld+json",
     ]
     for item in required_in_home:

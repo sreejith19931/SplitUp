@@ -265,7 +265,7 @@ def site_footer():
 
 def lightbox():
     return f"""<dialog class="lightbox" id="lightbox" aria-label="Screenshot">
-  <img src="/screenshots/dashboard-light.webp" alt="" width="720" height="1600">
+  <img src="/screenshots/dashboard-light-v2.webp" alt="" width="720" height="1600">
   <div class="lightbox-bar">
     <p data-lightbox-caption></p>
     <button type="button" class="lightbox-close" aria-label="Close screenshot">×</button>
@@ -316,10 +316,10 @@ def software_jsonld():
         "isAccessibleForFree": True,
         "inLanguage": "en",
         "screenshot": [
-            SITE_URL + "/screenshots/dashboard-light.webp",
-            SITE_URL + "/screenshots/dashboard-dark.webp",
-            SITE_URL + "/screenshots/receipt-split.webp",
-            SITE_URL + "/screenshots/settings-light.webp",
+            SITE_URL + "/screenshots/dashboard-light-v2.webp",
+            SITE_URL + "/screenshots/dashboard-dark-v2.webp",
+            SITE_URL + "/screenshots/receipt-split-v2.webp",
+            SITE_URL + "/screenshots/settings-light-v2.webp",
         ],
         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"},
         "author": {
@@ -419,10 +419,10 @@ def home_copy():
         "shots_h2": "See it in the app",
         "shots_lead": "Real screens from SplitUp, in light and dark mode. Tap one to enlarge.",
         "shots": [
-            ("dashboard-light.webp", "Light dashboard", "Dashboard in light mode: this month's spending, group balances and budget in one view.", "SplitUp dashboard in light mode with spending, group balances and a budget chart"),
-            ("dashboard-dark.webp", "Dark dashboard", "The same dashboard in dark mode. SplitUp follows your phone theme, or you can pick Light or Dark.", "SplitUp dashboard in dark mode with the same spending and group balances"),
-            ("receipt-split.webp", "Receipt split", "Receipt cost allocation: SplitUp reads a receipt and you choose who shared each item.", "Receipt cost allocation screen with a scanned receipt total, group selector and split mode"),
-            ("settings-light.webp", "Settings", "Settings: default currency, live exchange rates with an offline fallback, theme and Data & Backups.", "SplitUp settings showing default currency, live exchange rates including CNY, app theme and Data & Backups"),
+            ("dashboard-light-v2.webp", "Light dashboard", "Dashboard in light mode: this month's spending, group balances and budget in one view.", "SplitUp dashboard in light mode with spending, group balances and a budget chart"),
+            ("dashboard-dark-v2.webp", "Dark dashboard", "The same dashboard in dark mode. SplitUp follows your phone theme, or you can pick Light or Dark.", "SplitUp dashboard in dark mode with the same spending and group balances"),
+            ("receipt-split-v2.webp", "Receipt split", "Receipt cost allocation: SplitUp reads a receipt and you choose who shared each item.", "Receipt cost allocation screen with a scanned receipt total, group selector and split mode"),
+            ("settings-light-v2.webp", "Settings", "Settings: default currency, live exchange rates with an offline fallback, theme and Data & Backups.", "SplitUp settings showing default currency, live exchange rates including CNY, app theme and Data & Backups"),
         ],
         "whatsnew_kicker": "Release",
         "whatsnew_h2": f"What's new in {VERSION}",
@@ -614,7 +614,7 @@ def home_page():
       <div class="chip chip-rates">{ICONS['currency']}<span>{e(c['chip_rates'])}</span></div>
       <div class="chip chip-offline">{ICONS['check']}<span>{e(c['chip_offline'])}</span></div>
       <div class="phone">
-        <img src="/screenshots/dashboard-light.webp" alt="{e(c['hero_alt'])}" width="720" height="1600" fetchpriority="high" decoding="async">
+        <img src="/screenshots/dashboard-light-v2.webp" alt="{e(c['hero_alt'])}" width="720" height="1600" fetchpriority="high" decoding="async">
       </div>
     </div>
   </div>
@@ -1578,8 +1578,8 @@ def validate(html_paths):
         "versionCode " + str(VERSION_CODE),
         "Data & Backups",
         "Settings → Data & Backups → Delete Account" if False else "Settings → Data & Backups",
-        "screenshots/dashboard-light.webp",
-        "screenshots/dashboard-dark.webp",
+        "screenshots/dashboard-light-v2.webp",
+        "screenshots/dashboard-dark-v2.webp",
         "og-card-v2.png",
         "application/ld+json",
     ]

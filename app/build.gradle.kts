@@ -11,6 +11,8 @@ plugins {
 
 android {
     namespace = "com.finance.splitup"
+    // Pin the build-tools used by the tested 1.7.3 build so CI matches local.
+    buildToolsVersion = "36.0.0"
     compileSdk {
         version = release(37)
     }

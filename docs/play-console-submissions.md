@@ -116,6 +116,7 @@ Built: 2026-12-16. **Status: 1.7.3 is live in closed testing on Google Play** (c
 
 ### 1.7.3 release notes (Play Console and GitHub)
 
+- The dashboard "Financial health" insight line now wraps before the card edge, so the floating + button no longer covers it.
 - One SplitUp mark on the launcher, splash screen and header, with a clean launch reveal.
 - A faster first screen: startup work moved off the launch path.
 - Deep links open the right screen on a cold or warm start, including Settings and Personal Expenses.
@@ -123,10 +124,12 @@ Built: 2026-12-16. **Status: 1.7.3 is live in closed testing on Google Play** (c
 
 ### GitHub release v1.7.3 APK
 
+The GitHub release carries exactly one file: the tested release APK below. The AAB is for Google Play only and is never attached to a GitHub release.
+
 - **Release:** `https://github.com/sreejith19931/SplitUp/releases/tag/v1.7.3`
-- **Asset:** `SplitUp-v1.7.3.apk`
-- **Download URL:** `https://github.com/sreejith19931/SplitUp/releases/download/v1.7.3/SplitUp-v1.7.3.apk`
+- **Asset:** `SplitUp.v1.7.3.apk`
+- **Download URL:** `https://github.com/sreejith19931/SplitUp/releases/download/v1.7.3/SplitUp.v1.7.3.apk`
 - **Size:** 72,840,975 bytes (69.5 MB)
-- **SHA-256:** `209ca1df783f4af21bc2ad4f72d4c806abd740488a280f6dbe321b11e6860920`
+- **SHA-256:** `877c356c2904246b274046d4ff3559e4a86b56d611415a0c4951c4fea8a0a5e5`
 - **Package / version:** `com.finance.splitup` · versionName `1.7.3` · versionCode `29`
 - **Signing certificate SHA-256:** `20:DF:F4:97:2F:91:10:3B:99:7A:49:BB:79:C7:E8:97:62:39:DF:40:03:FB:96:86:10:FA:E0:23:B5:E1:B0:77` (same release key as v1.7.2)

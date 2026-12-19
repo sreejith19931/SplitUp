@@ -16,11 +16,18 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
+      # Pin the exact JDK that built the tested release APK locally:
+      # JetBrains Runtime 25.0.4b508.27 (the Android Studio JBR).
+      - name: Set up JetBrains Runtime 25.0.4b508.27 (same JDK as the tested build)
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/jbr.tar.gz" "https://cache-redirector.jetbrains.com/intellij-jbr/jbrsdk-25.0.4-linux-x64-b508.27.tar.gz"
+          mkdir -p "$RUNNER_TEMP/jbr"
+          tar -xzf "$RUNNER_TEMP/jbr.tar.gz" -C "$RUNNER_TEMP/jbr"
+          JBR_DIR=$(ls -d "$RUNNER_TEMP"/jbr/jbrsdk* | head -1)
+          echo "JAVA_HOME=$JBR_DIR" >> "$GITHUB_ENV"
+          echo "$JBR_DIR/bin" >> "$GITHUB_PATH"
+          "$JBR_DIR/bin/java" -version
 
       - name: Require a release tag that matches the app version
         run: |
@@ -102,7 +109,7 @@ jobs:
           set -euo pipefail
           EXPECTED="20:DF:F4:97:2F:91:10:3B:99:7A:49:BB:79:C7:E8:97:62:39:DF:40:03:FB:96:86:10:FA:E0:23:B5:E1:B0:77"
           WANT=$(echo "$EXPECTED" | tr -d ':' | tr 'A-F' 'a-f')
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          BT="$ANDROID_HOME/build-tools/36.0.0"
           for APK in app/build/outputs/apk/release/*.apk; do
             echo "Checking $APK"
             "$BT/apksigner" verify --print-certs "$APK"
@@ -142,6 +149,19 @@ jobs:
       - name: Check reflected constructors survive R8
         run: bash scripts/check_release_reflection.sh
 
+      # The AAB is for Google Play only. Keep it out of the GitHub release and
+      # store it as a workflow artifact instead. The APK is also kept here so
+      # its hash can be compared with the released file.
+      - name: Upload APK and AAB as workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-build
+          path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Create GitHub Release & Attach Artifacts
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -159,4 +179,14 @@ jobs:
           for f in app/build/outputs/apk/release/*.apk app/build/outputs/bundle/release/*.aab; do
             echo "Artifact: $f ($(stat -c %s "$f") bytes) sha256=$(sha256sum "$f" | cut -d' ' -f1)"
           done
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" app/build/outputs/apk/release/*.apk app/build/outputs/bundle/release/*.aab --clobber
+          # One public file only: upload the APK only when the release has no APK yet.
+          # Never use --clobber, so an existing (tested) APK is never overwritten.
+          EXISTING_APK=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.name | endswith(".apk")) | .name')
+          if [ -n "$EXISTING_APK" ]; then
+            echo "Release $TAG already has APK asset(s): $EXISTING_APK"
+            echo "Leaving the existing asset unchanged."
+          else
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" app/build/outputs/apk/release/*.apk
+            echo "Uploaded the release APK to $TAG."
+          fi
+          # The AAB is never attached to a GitHub release; it lives in the workflow artifact only.

@@ -160,4 +160,75 @@ class CategoryDetectorTest {
         val germanBill = CategoryDetector.detectCategory("monatsmiete und strom")
         assertEquals(ExpenseCategories.BILLS, germanBill.category)
     }
+
+    @Test
+    fun testGeneralTitlesMapToClosestExistingCategory() {
+        val expected = mapOf(
+            "emergency" to ExpenseCategories.HEALTH,
+            "medical" to ExpenseCategories.HEALTH,
+            "ambulance" to ExpenseCategories.HEALTH,
+            "hospital" to ExpenseCategories.HEALTH,
+            "medicine" to ExpenseCategories.HEALTH,
+            "function" to ExpenseCategories.ENTERTAINMENT,
+            "function hall" to ExpenseCategories.ENTERTAINMENT,
+            "event" to ExpenseCategories.ENTERTAINMENT,
+            "party" to ExpenseCategories.ENTERTAINMENT,
+            "festival" to ExpenseCategories.ENTERTAINMENT,
+            "pooja" to ExpenseCategories.ENTERTAINMENT,
+            "relative" to ExpenseCategories.OTHER,
+            "relatives" to ExpenseCategories.OTHER,
+            "family" to ExpenseCategories.OTHER,
+            "family transfer" to ExpenseCategories.OTHER,
+            "transfer" to ExpenseCategories.OTHER,
+            "gift" to ExpenseCategories.OTHER,
+            "rent" to ExpenseCategories.BILLS,
+            "bill" to ExpenseCategories.BILLS,
+            "emi" to ExpenseCategories.BILLS,
+            "fuel" to ExpenseCategories.TRANSPORT,
+            "hotel" to ExpenseCategories.TRAVEL,
+            "trip" to ExpenseCategories.TRAVEL,
+            "travel" to ExpenseCategories.TRAVEL,
+            "donation" to ExpenseCategories.OTHER,
+            "charity" to ExpenseCategories.OTHER
+        )
+        expected.forEach { (title, category) ->
+            val result = CategoryDetector.detectCategory(title, timestamp = noon)
+            assertEquals("Wrong category for title: $title", category, result.category)
+            assertTrue("Expected a confident match for: $title", result.confidence > 0f)
+        }
+    }
+
+    @Test
+    fun testRealPositiveTitles() {
+        val expected = mapOf(
+            "grocery" to ExpenseCategories.GROCERIES,
+            "swiggy" to ExpenseCategories.FOOD,
+            "uber" to ExpenseCategories.TRANSPORT,
+            "electricity bill" to ExpenseCategories.BILLS
+        )
+        expected.forEach { (title, category) ->
+            val result = CategoryDetector.detectCategory(title, timestamp = noon)
+            assertEquals("Wrong category for title: $title", category, result.category)
+        }
+    }
+
+    @Test
+    fun testNonsenseTitleIsNotFoodAndHasNoConfidence() {
+        // Use a timestamp inside the breakfast/lunch window so the temporal
+        // prior would previously have forced Food & Dining.
+        val result = CategoryDetector.detectCategory("zxqv blorptastic", timestamp = morning)
+        assertEquals(ExpenseCategories.OTHER, result.category)
+        assertEquals(0f, result.confidence, 0.001f)
+        assertTrue(result.matchedKeyword == null)
+    }
+
+    private val noon: Long = java.util.Calendar.getInstance().apply {
+        set(java.util.Calendar.HOUR_OF_DAY, 13)
+        set(java.util.Calendar.MINUTE, 0)
+    }.timeInMillis
+
+    private val morning: Long = java.util.Calendar.getInstance().apply {
+        set(java.util.Calendar.HOUR_OF_DAY, 8)
+        set(java.util.Calendar.MINUTE, 0)
+    }.timeInMillis
 }

@@ -110,7 +110,7 @@ object CategoryDetector {
 
     fun detectCategory(title: String, timestamp: Long = System.currentTimeMillis(), context: Context? = null): CategoryResult {
         if (title.isBlank()) {
-            return CategoryResult(ExpenseCategories.OTHER)
+            return CategoryResult(ExpenseCategories.OTHER, confidence = 0f)
         }
 
         try {
@@ -119,6 +119,7 @@ object CategoryDetector {
 
         val normalizedInput = normalizeTitle(title)
         val tokens = tokenize(title)
+        val paddedInput = " $normalizedInput "
 
         // 1. Check direct learned user mappings
         learnedUserMappings[normalizedInput]?.let { learnedCat ->
@@ -133,7 +134,7 @@ object CategoryDetector {
         }
 
         for ((learnedPhrase, cat) in learnedUserMappings) {
-            if (learnedPhrase.length >= 3 && normalizedInput.contains(learnedPhrase)) {
+            if (learnedPhrase.length >= 3 && containsWholePhrase(paddedInput, learnedPhrase)) {
                 return CategoryResult(
                     category = cat,
                     subCategory = inferSubCategory(cat, normalizedInput),
@@ -145,24 +146,23 @@ object CategoryDetector {
             }
         }
 
-        // 2. Multilingual / Multi-word phrase matching dictionary
+        // 2. Whole-word phrase matching: longest phrase wins (stable on ties).
         var bestPhraseMatchCategory: String? = null
         var bestPhraseMatchKeyword: String? = null
         var bestPhraseLength = 0
 
         for ((category, phrases) in PHRASE_DICTIONARY) {
             for (phrase in phrases) {
-                if (normalizedInput.contains(phrase)) {
-                    if (phrase.length > bestPhraseLength) {
-                        bestPhraseLength = phrase.length
-                        bestPhraseMatchCategory = category
-                        bestPhraseMatchKeyword = phrase
-                    }
+                if (containsWholePhrase(paddedInput, phrase) && phrase.length > bestPhraseLength) {
+                    bestPhraseLength = phrase.length
+                    bestPhraseMatchCategory = category
+                    bestPhraseMatchKeyword = phrase
                 }
             }
         }
 
-        // 3. Token-based, Stem-based & Fuzzy Weighted Scoring
+        // 3. Whole-word keyword scoring. No prefix/substring/fuzzy guesses:
+        // an unknown title stays unmatched and falls back to the neutral default.
         val scores = mutableMapOf<String, Float>()
         val matchedKeywords = mutableMapOf<String, String>()
 
@@ -171,38 +171,32 @@ object CategoryDetector {
         }
 
         bestPhraseMatchCategory?.let { phraseCat ->
-            scores[phraseCat] = (scores[phraseCat] ?: 0f) + 40f
+            scores[phraseCat] = (scores[phraseCat] ?: 0f) + PHRASE_SCORE
             matchedKeywords[phraseCat] = bestPhraseMatchKeyword ?: ""
         }
 
         for (token in tokens) {
             if (STOP_WORDS.contains(token)) continue
-
-            for ((category, keywords) in TOKEN_DICTIONARY) {
-                for (keyword in keywords) {
-                    when {
-                        token == keyword -> {
-                            scores[category] = (scores[category] ?: 0f) + 25f
-                            if (!matchedKeywords.containsKey(category)) matchedKeywords[category] = token
-                        }
-                        token.startsWith(keyword) && keyword.length >= 4 -> {
-                            scores[category] = (scores[category] ?: 0f) + 15f
-                            if (!matchedKeywords.containsKey(category)) matchedKeywords[category] = keyword
-                        }
-                        keyword.length >= 5 && token.contains(keyword) -> {
-                            scores[category] = (scores[category] ?: 0f) + 12f
-                            if (!matchedKeywords.containsKey(category)) matchedKeywords[category] = keyword
-                        }
-                        token.length >= 6 && keyword.length >= 6 && levenshteinDistance(token, keyword) <= 1 -> {
-                            scores[category] = (scores[category] ?: 0f) + 10f
-                            if (!matchedKeywords.containsKey(category)) matchedKeywords[category] = keyword
-                        }
-                    }
+            for ((category, keywords) in TOKEN_KEYWORD_SETS) {
+                if (keywords.contains(token)) {
+                    scores[category] = (scores[category] ?: 0f) + KEYWORD_SCORE
+                    if (!matchedKeywords.containsKey(category)) matchedKeywords[category] = token
                 }
             }
         }
 
-        // 4. Temporal Context Prior (Time of day weighting)
+        // No keyword or phrase matched: do not guess, return the neutral default.
+        val hasMatch = matchedKeywords.isNotEmpty()
+        if (!hasMatch) {
+            return CategoryResult(
+                category = ExpenseCategories.OTHER,
+                confidence = 0f,
+                matchedKeyword = null
+            )
+        }
+
+        // 4. Temporal Context Prior: only breaks ties between real matches,
+        // never creates a match on its own.
         try {
             val calendar = java.util.Calendar.getInstance().apply { timeInMillis = timestamp }
             val hour = calendar.get(java.util.Calendar.HOUR_OF_DAY)
@@ -216,20 +210,13 @@ object CategoryDetector {
         } catch (_: Exception) {}
 
         val sortedCategories = scores.entries
-            .filter { it.value > 0f && it.key != ExpenseCategories.OTHER }
+            .filter { it.value > 0f }
             .sortedByDescending { it.value }
-
-        if (sortedCategories.isEmpty()) {
-            return CategoryResult(
-                category = ExpenseCategories.OTHER,
-                confidence = 0f
-            )
-        }
 
         val primaryEntry = sortedCategories[0]
         val primaryCat = primaryEntry.key
         val primaryScore = primaryEntry.value
-        val primaryKeyword = matchedKeywords[primaryCat]
+        val primaryKeyword = matchedKeywords[primaryCat] ?: matchedKeywords.keys.firstOrNull()
 
         val secondaryCat: String? = if (sortedCategories.size > 1) {
             val runnerUp = sortedCategories[1]
@@ -238,7 +225,7 @@ object CategoryDetector {
             } else null
         } else null
 
-        val confidence = (primaryScore / 50f).coerceIn(0.1f, 0.99f)
+        val confidence = (primaryScore / 50f).coerceIn(0.5f, 0.99f)
         val subCategory = inferSubCategory(primaryCat, normalizedInput)
 
         return CategoryResult(
@@ -270,23 +257,6 @@ object CategoryDetector {
         return subList.firstOrNull()
     }
 
-    private fun levenshteinDistance(s1: String, s2: String): Int {
-        val memo = Array(s1.length + 1) { IntArray(s2.length + 1) }
-        for (i in 0..s1.length) memo[i][0] = i
-        for (j in 0..s2.length) memo[0][j] = j
-        for (i in 1..s1.length) {
-            for (j in 1..s2.length) {
-                val cost = if (s1[i - 1] == s2[j - 1]) 0 else 1
-                memo[i][j] = minOf(
-                    memo[i - 1][j] + 1,
-                    memo[i][j - 1] + 1,
-                    memo[i - 1][j - 1] + cost
-                )
-            }
-        }
-        return memo[s1.length][s2.length]
-    }
-
     private fun normalizeTitle(text: String): String {
         return text.lowercase(Locale.ROOT)
             .replace(Regex("(sq\\s*\\*|tst\\s*\\*|paypal\\s*\\*|uber\\s*\\*)"), " ")
@@ -300,6 +270,15 @@ object CategoryDetector {
     private fun tokenize(text: String): List<String> {
         return normalizeTitle(text).split(" ").filter { it.isNotBlank() && it.length > 1 }
     }
+
+    /** Whole-word / whole-phrase check on space-padded normalized text. */
+    private fun containsWholePhrase(paddedText: String, phrase: String): Boolean {
+        if (phrase.isBlank()) return false
+        return paddedText.contains(" $phrase ")
+    }
+
+    private const val KEYWORD_SCORE = 25f
+    private const val PHRASE_SCORE = 40f
 
     private val STOP_WORDS = setOf(
         "the", "a", "an", "and", "or", "for", "with", "at", "to", "from", "in", "on", "of", "by",
@@ -344,17 +323,19 @@ object CategoryDetector {
             "cellular bill", "broadband bill", "wifi bill", "credit card bill", "house rent",
             "room rent", "property tax", "hoa fee", "tuition fee", "school fee", "college tuition",
             "life insurance", "health insurance", "car insurance", "auto insurance", "self storage",
-            "dry cleaner", "dry cleaning"
+            "dry cleaner", "dry cleaning", "emi payment"
         ),
         ExpenseCategories.ENTERTAINMENT to listOf(
             "movie ticket", "cinema ticket", "concert ticket", "broadway show", "amusement park",
             "theme park", "planet fitness", "gold gym", "playstation network", "xbox live",
             "nintendo eshop", "youtube premium", "spotify premium", "apple music", "prime video",
-            "disney plus", "hbo max", "golf course", "bowling alley", "night club", "comedy club"
+            "disney plus", "hbo max", "golf course", "bowling alley", "night club", "comedy club",
+            "function hall", "event hall", "party hall", "wedding reception"
         ),
         ExpenseCategories.HEALTH to listOf(
             "cvs pharmacy", "walgreens pharmacy", "rite aid", "hospital visit", "doctor appointment",
-            "dental clinic", "eye doctor", "optometrist clinic", "urgent care", "physical therapy"
+            "dental clinic", "eye doctor", "optometrist clinic", "urgent care", "physical therapy",
+            "medical emergency"
         ),
         ExpenseCategories.TRAVEL to listOf(
             "flight booking", "hotel booking", "airbnb stay", "booking com", "expedia travel",
@@ -367,6 +348,9 @@ object CategoryDetector {
         ExpenseCategories.INCOME to listOf(
             "monthly salary", "pay day", "payday", "pay check", "paycheck", "direct deposit",
             "interest income", "tax refund", "cash back", "cashback", "side hustle", "freelance work"
+        ),
+        ExpenseCategories.OTHER to listOf(
+            "family transfer", "money transfer", "bank transfer"
         )
     )
 
@@ -379,7 +363,7 @@ object CategoryDetector {
             "noodles", "pasta", "buffet", "bar", "pub", "brewery", "winery", "beer", "wine",
             "cocktail", "cocktails", "drinks", "liquor", "food", "eats", "dining", "eatery",
             "steakhouse", "seafood", "donut", "donuts", "pastry", "bagel", "boba", "swiggy",
-            "zomato", "doordash", "deliveroo", "khana", "chai", "nashta", "dhaba",
+            "zomato", "doordash", "deliveroo", "khana", "chai", "chaya", "nashta", "dhaba", "sadya",
             "essen", "kaffee", "bäckerei", "mittagessen", "abendessen", "frühstück", "bier", "wein"
         ),
         ExpenseCategories.GROCERIES to listOf(
@@ -414,27 +398,33 @@ object CategoryDetector {
             "broadband", "wifi", "telecom", "verizon", "att", "tmobile", "vodafone", "orange",
             "comcast", "xfinity", "spectrum", "centurylink", "cox", "insurance", "geico",
             "progressive", "allstate", "tuition", "tax", "taxes", "loan", "debt",
-            "interest", "bill", "bills", "maintenance", "repair", "repairs", "laundry",
+            "interest", "bill", "bills", "emi", "maintenance", "repair", "repairs", "laundry",
             "laundromat", "cleaner", "cleaners", "plumber", "electrician", "storage",
-            "bijli", "kiraya", "recharge", "miete", "strom", "wasser", "versicherung", "rechnung"
+            "bijli", "kiraya", "vaada", "recharge", "miete", "strom", "wasser", "versicherung", "rechnung"
         ),
         ExpenseCategories.ENTERTAINMENT to listOf(
             "netflix", "spotify", "hulu", "disney", "hbo", "max", "youtube", "twitch", "audible",
             "kindle", "crunchyroll", "soundcloud", "steam", "playstation", "psn", "xbox",
             "nintendo", "roblox", "game", "games", "gaming", "arcade", "cinema", "movie",
             "movies", "theater", "theatre", "concert", "ticket", "tickets", "ticketmaster",
-            "eventbrite", "event", "show", "party", "club", "nightclub", "bowling", "golf", "ski",
+            "eventbrite", "event", "events", "show", "party", "club", "nightclub", "bowling", "golf", "ski",
             "resort", "museum", "gallery", "zoo", "aquarium", "gym", "fitness", "equinox", "ymca",
-            "yoga", "pilates", "crossfit", "festival", "stadium", "kino", "film", "konzert", "spiel"
+            "yoga", "pilates", "crossfit", "festival", "function", "functions", "pooja", "puja",
+            "celebration", "reception", "wedding", "shaadi", "tyohar", "utsav", "stadium",
+            "kino", "film", "konzert", "spiel"
         ),
         ExpenseCategories.HEALTH to listOf(
             "pharmacy", "medicine", "doctor", "hospital", "clinic", "dental", "dentist", "optometrist",
             "prescription", "cvs", "walgreens", "riteaid", "healthcare", "therapy", "vitamin", "vitamins",
+            "emergency", "emergencies", "medical", "ambulance", "dawa", "aspatal",
+            "marunnu", "aashupathri", "asupathri",
             "apotheke", "arzt", "krankenhaus"
         ),
         ExpenseCategories.TRAVEL to listOf(
             "hotel", "airbnb", "hostel", "resort", "booking", "expedia", "agoda", "tripadvisor",
-            "vacation", "luggage", "passport", "visa", "flughafen", "übernachtung"
+            "vacation", "luggage", "passport", "visa", "trip", "trips", "travel", "tour", "tours",
+            "holiday", "holidays", "yathra", "safar",
+            "flughafen", "übernachtung"
         ),
         ExpenseCategories.EDUCATION to listOf(
             "tuition", "school", "university", "college", "course", "courses", "udemy", "coursera",
@@ -446,6 +436,14 @@ object CategoryDetector {
             "refund", "cashback", "bonus", "commission", "grant", "scholarship", "pension",
             "allowance", "deposit", "freelance", "reimbursement", "paisa", "kamai", "tankha",
             "gehalt", "lohn", "einkommen", "rückerstattung"
+        ),
+        ExpenseCategories.OTHER to listOf(
+            "relative", "relatives", "family", "families", "transfer", "transfers",
+            "gift", "gifts", "donation", "donations", "charity", "donate",
+            "daan", "rishtedar", "parivar", "kudumbam", "bandhu", "bandhukkal"
         )
     )
+
+    private val TOKEN_KEYWORD_SETS: Map<String, Set<String>> =
+        TOKEN_DICTIONARY.mapValues { (_, keywords) -> keywords.toSet() }
 }

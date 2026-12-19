@@ -407,6 +407,8 @@ fun DashboardScreen(
                 val rangeFilteredExpenses = remember(expenses, selectedRangeForAnalytics) {
                     expenses.filter { com.finance.splitup.data.DateUtils.matchesDateRange(it.date, it.updatedAt, selectedRangeForAnalytics) }
                 }
+                val cardDashboardState by viewModel.dashboardUiState.collectAsState()
+                val hasRealTransactions = (cardDashboardState as? com.finance.splitup.ui.state.DashboardUiState.Success)?.data?.hasRealTransactions == true
 
                 LazyColumn(
                     modifier = Modifier
@@ -572,7 +574,14 @@ fun DashboardScreen(
                     item {
                         val dashboardState by viewModel.dashboardUiState.collectAsState()
                         val dashboardData = (dashboardState as? com.finance.splitup.ui.state.DashboardUiState.Success)?.data ?: com.finance.splitup.ui.state.DashboardUiData()
-                        val pagerState = rememberPagerState(pageCount = { 4 })
+                        // Hide the Financial Health page until a real entry exists.
+                        val pagerPages = if (dashboardData.hasRealTransactions) listOf(0, 1, 2, 3) else listOf(0, 1, 3)
+                        val pagerState = rememberPagerState(pageCount = { pagerPages.size })
+                        LaunchedEffect(pagerPages.size) {
+                            if (pagerState.currentPage > pagerPages.lastIndex) {
+                                pagerState.scrollToPage(pagerPages.lastIndex)
+                            }
+                        }
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -592,7 +601,7 @@ fun DashboardScreen(
                             state = pagerState,
                             modifier = Modifier.fillMaxWidth()
                         ) { page ->
-                            when (page) {
+                            when (pagerPages.getOrNull(page)) {
                                 0 -> {
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         Row(
@@ -787,7 +796,7 @@ fun DashboardScreen(
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            repeat(4) { index ->
+                            repeat(pagerPages.size) { index ->
                                 val isSelected = pagerState.currentPage == index
                                 val dotWidth by animateDpAsState(
                                     targetValue = if (isSelected) 18.dp else 6.dp,
@@ -916,7 +925,7 @@ fun DashboardScreen(
             // Mirror the hero card: the analytics donut follows the selected
             // date-range chips instead of summing all-time spend against
             // monthly budget limits. Hidden when the range has no data (#12).
-            if (rangeFilteredExpenses.any { it.category != ExpenseCategories.INCOME }) {
+            if (hasRealTransactions && rangeFilteredExpenses.any { it.category != ExpenseCategories.INCOME && it.amount != 0.0 }) {
                 item {
                     BudgetAndCategoryAnalyticsCard(
                         expenses = rangeFilteredExpenses,

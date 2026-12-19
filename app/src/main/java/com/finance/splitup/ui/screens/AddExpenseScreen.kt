@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import com.finance.splitup.R
+import com.finance.splitup.data.CategoryDetector
 import com.finance.splitup.data.Currencies
 import com.finance.splitup.data.ExpenseCategories
 import com.finance.splitup.ui.theme.SplitUpTheme
@@ -58,7 +59,9 @@ fun AddExpenseScreen(
 
     var title by rememberSaveable { mutableStateOf(existingExpense?.title ?: existingInvestment?.title ?: initialTitle ?: viewModel.currentExtractedReceipt?.merchantName ?: "") }
     var amount by rememberSaveable { mutableStateOf(existingExpense?.amount?.let { formatInputNumber(it) } ?: existingInvestment?.amount?.let { formatInputNumber(it) } ?: initialAmount?.let { formatInputNumber(it) } ?: viewModel.currentExtractedReceipt?.totalAmount?.let { formatInputNumber(it) } ?: "") }
-    var selectedCategory by rememberSaveable { mutableStateOf(existingExpense?.category ?: existingInvestment?.category ?: initialCategory ?: ExpenseCategories.FOOD) }
+    var selectedCategory by rememberSaveable { mutableStateOf(existingExpense?.category ?: existingInvestment?.category ?: initialCategory ?: ExpenseCategories.OTHER) }
+    // Confident auto-detected category only; null when nothing matched.
+    var autoDetectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedCurrency by rememberSaveable { mutableStateOf(existingExpense?.currency ?: existingInvestment?.currency ?: initialCurrency ?: viewModel.currentExtractedReceipt?.currency ?: viewModel.defaultCurrency) }
     val currencySymbol = remember(selectedCurrency) { Currencies.getSymbol(selectedCurrency) }
     // Read once here: stringResource cannot run inside a click handler.
@@ -90,6 +93,17 @@ fun AddExpenseScreen(
     }
     val isIncome = entryType == "Income"
     val isInvestment = entryType == "Investment"
+
+    fun autoDetectCategoryForTitle(text: String) {
+        val result = CategoryDetector.detectCategory(text)
+        if (result.confidence > 0f) {
+            selectedCategory = result.category
+            autoDetectedCategory = result.category
+        } else {
+            selectedCategory = ExpenseCategories.OTHER
+            autoDetectedCategory = null
+        }
+    }
     var brokerOrPlatform by rememberSaveable { mutableStateOf(existingInvestment?.brokerOrPlatform ?: "") }
     var investmentType by rememberSaveable { mutableStateOf(existingInvestment?.transactionType ?: "BUY") }
     var selectedSubCategory by rememberSaveable { mutableStateOf("") }
@@ -151,8 +165,9 @@ fun AddExpenseScreen(
                             selected = isSelected,
                             onClick = {
                                 entryType = option
+                                autoDetectedCategory = null
                                 selectedCategory = when (option) {
-                                    "Expense" -> ExpenseCategories.FOOD
+                                    "Expense" -> ExpenseCategories.OTHER
                                     "Income" -> ExpenseCategories.INCOME
                                     else -> com.finance.splitup.data.InvestmentCategories.STOCKS
                                 }
@@ -235,9 +250,13 @@ fun AddExpenseScreen(
                 onValueChange = {
                     title = it
                     errorMessage = null
-                    isCategoryManuallySelected = false
-                    if (it.isNotBlank() && !isIncome) {
-                        selectedCategory = detectCategoryFromTitle(it)
+                    if (it.isBlank()) {
+                        if (!isCategoryManuallySelected && !isIncome && !isInvestment) {
+                            selectedCategory = ExpenseCategories.OTHER
+                            autoDetectedCategory = null
+                        }
+                    } else if (!isCategoryManuallySelected && !isIncome && !isInvestment) {
+                        autoDetectCategoryForTitle(it)
                     }
                 },
                 label = {
@@ -275,9 +294,8 @@ fun AddExpenseScreen(
                         SuggestionChip(
                             onClick = {
                                 title = suggestion
-                                isCategoryManuallySelected = false
-                                if (!isIncome) {
-                                    selectedCategory = detectCategoryFromTitle(suggestion)
+                                if (!isCategoryManuallySelected && !isIncome && !isInvestment) {
+                                    autoDetectCategoryForTitle(suggestion)
                                 }
                             },
                             label = { Text(suggestion, style = SplitUpType.Caption) }
@@ -287,7 +305,7 @@ fun AddExpenseScreen(
             }
 
             androidx.compose.animation.AnimatedVisibility(
-                visible = title.isNotBlank() && !isCategoryManuallySelected && !isIncome,
+                visible = title.isNotBlank() && !isCategoryManuallySelected && !isIncome && !isInvestment && autoDetectedCategory != null,
                 enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
                 exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically()
             ) {
@@ -302,7 +320,7 @@ fun AddExpenseScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                        Text(text = stringResource(R.string.expense_auto_category, selectedCategory), style = SplitUpType.ChipLabelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text(text = stringResource(R.string.expense_auto_category, autoDetectedCategory ?: selectedCategory), style = SplitUpType.ChipLabelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                 }
             }
@@ -545,6 +563,7 @@ fun AddExpenseScreen(
                                 text = { Text(ExpenseCategories.getDisplayName(category)) },
                                 onClick = {
                                     selectedCategory = category
+                                    autoDetectedCategory = null
                                     isCategoryManuallySelected = true
                                     expandedCategoryDropdown = false
                                     if (title.isNotBlank()) {

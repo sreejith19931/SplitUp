@@ -27,7 +27,8 @@ data class DashboardUiData(
     val defaultCurrency: String = "EUR (€)",
     val filteredExpenses: List<Expense> = emptyList(),
     val groups: List<Group> = emptyList(),
-    val isLoading: Boolean = false
+    val isLoading: Boolean = false,
+    val hasRealTransactions: Boolean = false
 )
 
 @Immutable

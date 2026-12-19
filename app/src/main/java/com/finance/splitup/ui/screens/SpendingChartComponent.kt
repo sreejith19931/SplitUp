@@ -172,7 +172,8 @@ fun SpendingDonutChart(
 
 @Composable
 fun SpendingVelocityInsightCard(expenses: List<Expense>, defaultCurrency: String = Currencies.EUR, onClick: () -> Unit = {}) {
-    val spendingExpenses = remember(expenses) { expenses.filter { it.category != ExpenseCategories.INCOME } }
+    val spendingExpenses = remember(expenses) { expenses.filter { it.category != ExpenseCategories.INCOME && it.amount != 0.0 } }
+    if (spendingExpenses.isEmpty()) return
     val totalSpent = remember(spendingExpenses, defaultCurrency) {
         sumConvertedExpenses(spendingExpenses, defaultCurrency)
     }

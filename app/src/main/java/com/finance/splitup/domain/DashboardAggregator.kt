@@ -65,6 +65,10 @@ class DashboardAggregator(
         val income = registeredIncomes + expenseIncomes
         val cashFlow = income - spent
 
+        // The Financial Health card stays hidden until the user has at least
+        // one real (non-zero) income or expense entry.
+        val hasRealTransactions = allExpenses.any { it.amount != 0.0 } || incomes.any { it.amount != 0.0 }
+
         var owedToUser = 0.0
         var userOwes = 0.0
         for (g in groups) {
@@ -116,7 +120,8 @@ class DashboardAggregator(
             defaultCurrency = targetCurrency,
             filteredExpenses = filteredExp,
             groups = groups,
-            isLoading = false
+            isLoading = false,
+            hasRealTransactions = hasRealTransactions
         )
     }
 }

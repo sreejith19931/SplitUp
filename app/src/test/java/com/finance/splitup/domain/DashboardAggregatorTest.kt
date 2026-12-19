@@ -8,6 +8,7 @@ import com.finance.splitup.data.db.IncomeEntity
 import com.finance.splitup.data.db.InvestmentEntity
 import com.finance.splitup.data.db.RecurringExpenseEntity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -173,6 +174,49 @@ class DashboardAggregatorTest {
             range = "This Month", selfName = "You", selfEmail = "", targetCurrency = "EUR"
         )
         assertEquals(600.0, data.totalInvestments, 0.001)
+    }
+
+    private fun aggregateSimple(
+        expenses: List<Expense> = emptyList(),
+        incomes: List<IncomeEntity> = emptyList()
+) = aggregator.aggregate(
+        allExpenses = expenses, groups = emptyList(), budgets = emptyMap(),
+        incomes = incomes, recurring = emptyList(), investments = emptyList(),
+        range = "This Month", selfName = "You", selfEmail = "", targetCurrency = "EUR"
+    )
+
+    @Test
+    fun `financial health hides when there are no entries`() {
+        val data = aggregateSimple()
+        assertFalse(data.hasRealTransactions)
+    }
+
+    @Test
+    fun `financial health shows with only an income entry`() {
+        val data = aggregateSimple(
+            incomes = listOf(IncomeEntity(title = "Salary", amount = 100.0, date = "Today"))
+        )
+        assertTrue(data.hasRealTransactions)
+    }
+
+    @Test
+    fun `financial health shows with only an expense entry`() {
+        val data = aggregateSimple(
+            expenses = listOf(personal("1", "Groceries", 40.0, category = ExpenseCategories.GROCERIES))
+        )
+        assertTrue(data.hasRealTransactions)
+    }
+
+    @Test
+    fun `financial health hides with only zero amount entries`() {
+        val data = aggregateSimple(
+            expenses = listOf(
+                personal("1", "Zero expense", 0.0, category = ExpenseCategories.FOOD),
+                personal("2", "Zero income", 0.0, category = ExpenseCategories.INCOME)
+            ),
+            incomes = listOf(IncomeEntity(title = "Zero income", amount = 0.0, date = "Today"))
+        )
+        assertFalse(data.hasRealTransactions)
     }
 
     @Test

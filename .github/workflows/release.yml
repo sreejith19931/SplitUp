@@ -143,11 +143,20 @@ jobs:
         run: bash scripts/check_release_reflection.sh
 
       - name: Create GitHub Release & Attach Artifacts
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            app/build/outputs/apk/release/*.apk
-            app/build/outputs/bundle/release/*.aab
-          generate_release_notes: true
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # Keep the existing release notes and point the release at this tag's commit.
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq '.body' > "$NOTES_FILE"
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --notes-file "$NOTES_FILE"
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "SplitUp ${TAG#v}" --target "$GITHUB_SHA" --generate-notes
+          fi
+          for f in app/build/outputs/apk/release/*.apk app/build/outputs/bundle/release/*.aab; do
+            echo "Artifact: $f ($(stat -c %s "$f") bytes) sha256=$(sha256sum "$f" | cut -d' ' -f1)"
+          done
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" app/build/outputs/apk/release/*.apk app/build/outputs/bundle/release/*.aab --clobber

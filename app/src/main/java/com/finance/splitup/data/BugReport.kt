@@ -5,8 +5,8 @@ package com.finance.splitup.data
  *
  * Nothing here talks to Android or the network, so both rules are unit-tested.
  * The rules are deliberately narrow: they remove what the app itself writes
- * (paths, addresses, names, amounts, serial numbers) and leave the rest of the
- * text readable.
+ * (paths, addresses, names, amounts, serial numbers, push tokens) and leave the
+ * rest of the text readable.
  */
 object BugReport {
 
@@ -20,6 +20,7 @@ object BugReport {
     const val GROUP_MARK = "<group>"
     const val AMOUNT_MARK = "<amount>"
     const val SERIAL_MARK = "<serial>"
+    const val TOKEN_MARK = "<token>"
 
     /** A text with private data removed, plus one line that says what went. */
     data class Redacted(val text: String, val summary: String)
@@ -33,6 +34,15 @@ object BugReport {
     )
 
     private val EMAIL = Regex("""[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}""")
+
+    /**
+     * A long opaque token, like an FCM push token (150+ URL-safe characters)
+     * or a JWT (three dot-separated parts that start with "eyJ"). Plain words
+     * have spaces and class names have short dot-separated parts, so they stay.
+     */
+    private val TOKEN = Regex(
+        """(?:[A-Za-z0-9_\-:+/=]{40,}|eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,})"""
+    )
 
     /** A UUID is an id, not an amount: "4cad" in it is not a currency code. */
     private val UUID = Regex("""[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}""")
@@ -69,6 +79,7 @@ object BugReport {
         var serialHits = 0
         var nameHits = 0
         var groupHits = 0
+        var tokenHits = 0
 
         // Hold the ids aside while the amount rules run, then put them back.
         val ids = mutableListOf<String>()
@@ -80,6 +91,8 @@ object BugReport {
         text = PATH.replace(text) { pathHits++; PATH_MARK }
 
         text = EMAIL.replace(text) { emailHits++; EMAIL_MARK }
+
+        text = TOKEN.replace(text) { tokenHits++; TOKEN_MARK }
 
         val exactSerials = serials.map { it.trim() }.filter { it.length >= 4 }.distinct()
         for (serial in exactSerials) {
@@ -104,7 +117,7 @@ object BugReport {
             }
         }
 
-        return Redacted(text = text, summary = summaryLine(pathHits, emailHits, nameHits, groupHits, amountHits, serialHits))
+        return Redacted(text = text, summary = summaryLine(pathHits, emailHits, nameHits, groupHits, amountHits, serialHits, tokenHits))
     }
 
     /**
@@ -178,7 +191,8 @@ object BugReport {
         names: Int,
         groups: Int,
         amounts: Int,
-        serials: Int
+        serials: Int,
+        tokens: Int
     ): String {
         val parts = mutableListOf<String>()
         if (paths > 0) parts += count(paths, "file path", "file paths")
@@ -187,6 +201,7 @@ object BugReport {
         if (groups > 0) parts += count(groups, "group name", "group names")
         if (amounts > 0) parts += count(amounts, "amount", "amounts")
         if (serials > 0) parts += count(serials, "device serial", "device serials")
+        if (tokens > 0) parts += count(tokens, "token", "tokens")
         return if (parts.isEmpty()) {
             "Removed: nothing private was found in the log."
         } else {

@@ -440,11 +440,9 @@
         <string name="about_licenses">Open-Source-Lizenzen</string>
         <string name="about_close">Schließen</string>
         <string name="about_whats_new_title">Neu in %1$s</string>
-        <string name="about_whats_new_1">• Der Gruppeninhaber ist jetzt ein Konto, kein Anzeigename.</string>
-        <string name="about_whats_new_2">• Mitglieder können eine Gruppe verlassen; nur der Inhaber kann sie löschen.</string>
-        <string name="about_whats_new_3">• Beim Wiederherstellen einer Sicherung steht, was geklappt hat und was übersprungen wurde.</string>
-        <string name="about_whats_new_4">• Gescannte Belege behalten ihr Foto bei der Ausgabe.</string>
-        <string name="about_whats_new_5">• Sperre: keine eingebaute PIN, längere Sperre nach Fehlversuchen, Zurücksetzen vom Sperrbildschirm.</string>
+        <string name="about_whats_new_1">• Die Karte „Finanzlage &amp; Gruppen“ bleibt verborgen, bis du eine echte Einnahme oder Ausgabe einträgst.</string>
+        <string name="about_whats_new_2">• Bessere Kategorien für Notfall und Gesundheit, Feiern und Partys, Rechnungen und Miete sowie Reisen. Unbekannte Titel landen unter Sonstiges.</string>
+        <string name="about_whats_new_3">• Die Hinweiszeile im Dashboard ändert sich.</string>
         <string name="about_privacy_title">Datenschutz und Daten</string>
         <string name="about_privacy_1">Deine Ausgaben und Gruppen liegen auf diesem Telefon und, wenn du angemeldet bist, in deinem eigenen Firebase-Konto.</string>
         <string name="about_privacy_2">Gruppendaten werden nur mit den Mitgliedern dieser Gruppe geteilt.</string>

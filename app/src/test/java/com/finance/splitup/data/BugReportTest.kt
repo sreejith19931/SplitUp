@@ -82,6 +82,27 @@ class BugReportTest {
     }
 
     @Test
+    fun fcmPushTokenIsRemoved() {
+        val token = "eLkRNDQOSeuI5xc0yjl2q5:APA91bEQv6M3gY9CdYtJfRiTGqswlNrUS-fq2uwI3VUie1thkphrjNERzRXSilqTnuxtB8XIVOSWWcNOMIsZnURtQEVmkGsxgDgpQgn3XssYpt6QsELcXqs"
+        val out = BugReport.redact("12:46:29.744 D/SplitUpMessagingService: Refreshed FCM token: $token")
+        assertFalse(out.text.contains(token))
+        assertTrue(out.text.contains("Refreshed FCM token: ${BugReport.TOKEN_MARK}"))
+        assertTrue(out.summary.contains("1 token"))
+        assertFalse(out.summary.startsWith("Removed: nothing"))
+    }
+
+    @Test
+    fun jwtAndOtherLongTokensAreRemoved() {
+        val jwt = "eyJhbGciOiJSUzI1NiJ9.eyJhdWQiOiJzcGxpdHVwIn0.c2lnbmF0dXJlX2xvbmdfdmFsdWU"
+        val longOpaque = "aB3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0fI3lO6rU9x".repeat(2)
+        val out = BugReport.redact("Auth header: $jwt\nInvite token $longOpaque")
+        assertFalse(out.text.contains("eyJhbGciOiJSUzI1NiJ9"))
+        assertFalse(out.text.contains(longOpaque))
+        assertEquals(2, Regex(Regex.escape(BugReport.TOKEN_MARK)).findAll(out.text).count())
+        assertTrue(out.summary.contains("2 tokens"))
+    }
+
+    @Test
     fun versionNumbersAndApiLevelStay() {
         val text = "SplitUp 1.7.1 (27) on Android 14 (API 34)"
         assertEquals(text, BugReport.redact(text).text)

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.4] - 2026-12-20 (versionCode 30)
+
+### Changed
+- The Financial Health card stays hidden until you add a real income or expense.
+- Smarter categories for emergency and medical, functions and parties, bills and rent, and travel. Unknown titles go to Other.
+- The dashboard insight line changes.
+
 ## [1.7.3] - 2026-12-16 (versionCode 29)
 
 ### Changed

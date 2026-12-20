@@ -49,7 +49,6 @@ fun AboutScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(stringResource(R.string.about_whats_new_1))
                     Text(stringResource(R.string.about_whats_new_2))
-                    Text(stringResource(R.string.about_whats_new_3))
                 }
             },
             confirmButton = { TextButton(onClick = { showWhatsNewDialog = false }) { Text(stringResource(R.string.about_close)) } }

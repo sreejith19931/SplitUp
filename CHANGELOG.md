@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.7.5] - 2026-12-20 (versionCode 31)
+
+### Fixed
+- The What's New text shows the real 1.7.4 items: the Financial Health card, smarter categories, and the dashboard insight line.
+- The bug report log hides push tokens.
+
 ## [1.7.4] - 2026-12-20 (versionCode 30)
 
 ### Changed

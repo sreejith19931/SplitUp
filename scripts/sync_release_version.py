@@ -16,6 +16,7 @@ finds stale values or broken links.
 from __future__ import annotations
 
 import datetime as dt
+import html
 import json
 import os
 import re
@@ -139,6 +140,22 @@ def rebuild_site():
         raise RuntimeError("scripts/build_site.py failed")
 
 
+def verify_whats_new_html(version):
+    """Fail if the generated home page does not show the synced What's New block."""
+    home = (ROOT / "landing/index.html").read_text(encoding="utf-8")
+    data = json.loads(SITE_DATA_PATH.read_text(encoding="utf-8"))
+    heading = html.escape(f"What's new in {version}", quote=True)
+    require_match(re.escape(heading), home, "landing/index.html What's New heading")
+    for bullet in data.get("whatsNew", []):
+        item = f"<li>{html.escape(str(bullet), quote=True)}</li>"
+        if item not in home:
+            raise RuntimeError(
+                "sync_release_version.py: no match for What's New item in landing/index.html: "
+                + str(bullet)
+            )
+    print(f"Verified What's New in landing/index.html matches {version} and {len(data.get('whatsNew', []))} items")
+
+
 def main():
     try:
         version, code = read_gradle()
@@ -153,6 +170,7 @@ def main():
                 file=sys.stderr,
             )
         rebuild_site()
+        verify_whats_new_html(version)
         print("Version synchronization completed successfully.")
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

@@ -16,8 +16,8 @@ SplitUp is a free Android app. Make a group, add a bill, and each person gets on
 | | |
 |---|---|
 | Current build | 1.7.6 (version code 32) |
-| Latest published APK | [SplitUp.v1.7.3.apk](https://github.com/sreejith19931/SplitUp/releases/download/v1.7.3/SplitUp.v1.7.3.apk) - 69.5 MB |
-| APK SHA-256 | `877c356c2904246b274046d4ff3559e4a86b56d611415a0c4951c4fea8a0a5e5` |
+| Latest published APK | [SplitUp.v1.7.6.apk](https://github.com/sreejith19931/SplitUp/releases/download/v1.7.6/SplitUp.v1.7.6.apk) - 69.3 MB |
+| APK SHA-256 | `5b16368211b3570e8169517c49b9819605dc4cf239ec4506d25206d7710971b8` |
 | Google Play | Closed test live on Google Play - [join the test](https://play.google.com/apps/testing/com.finance.splitup) (fallback: [splitup-testers group](https://groups.google.com/g/splitup-testers)) |
 | Price | Free. No ads, no in-app purchases, no account needed for local use |
 | Android | 8.0 (API 26) or newer |

@@ -636,6 +636,8 @@ fun SettingsScreen(
             }
 
             if (!isGuest && showSignOutDialog) {
+                val signOutBlockedText = stringResource(R.string.settings_sign_out_unsynced_blocked)
+                val syncFailedRetryText = stringResource(R.string.settings_sync_failed_retry)
                 AlertDialog(
                     onDismissRequest = { showSignOutDialog = false },
                     title = { Text(stringResource(R.string.settings_sign_out), fontWeight = FontWeight.Bold) },
@@ -661,9 +663,13 @@ fun SettingsScreen(
                                             try {
                                                 val database = com.finance.splitup.data.db.AppDatabase.getDatabase(context)
                                                 val repository = com.finance.splitup.data.repository.OfflineFirstFinanceRepository(database.financeDao())
-                                                com.finance.splitup.data.CloudSyncManager.performCloudSync(repository, context)
-                                                UiMessage.show(syncCompleteText)
-                                                hasUnsyncedChanges = false
+                                                val synced = com.finance.splitup.data.CloudSyncManager.performCloudSync(repository, context)
+                                                if (synced) {
+                                                    UiMessage.show(syncCompleteText)
+                                                    hasUnsyncedChanges = false
+                                                } else {
+                                                    UiMessage.show(syncFailedRetryText)
+                                                }
                                             } catch (e: Exception) {
                                                 UiMessage.show(String.format(syncFailedFormat, e.localizedMessage ?: ""))
                                             }
@@ -675,8 +681,10 @@ fun SettingsScreen(
                             }
                             Button(
                                 onClick = {
-                                    authViewModel.signOut()
-                                    showSignOutDialog = false
+                                    authViewModel.signOut(
+                                        onSyncFailed = { UiMessage.showLong(signOutBlockedText) },
+                                        onComplete = { showSignOutDialog = false }
+                                    )
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                             ) {

@@ -1,5 +1,40 @@
 # Changelog
 
+All notable changes to the SplitUp app will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased] - 2026-12-10 (two-device QA fixes)
+
+### Fixed
+- **Two accounts with the same display name could not share a group:** membership was decided by display name, so the second account was shown as "Already in Group" and an invite link made it look like the creator. Membership now uses `memberEmails` when the group stores emails, and falls back to names only for groups without emails (`isAlreadyMemberOfGroup`, Add Member dialog).
+- **A settlement confirmed by the payee was reported as recorded but queued as a new expense approval:** the direct-record path now skips the add-approval gate (`skipApproval`), so the dialog and the result agree.
+- **Dashboard cash-flow chip used all-time data** while the card used the selected range; the chip now follows the range.
+- **"Owe: -€0.00"** no longer prints a minus sign for a zero balance.
+- **A cleared category limit still raised "budget exceeded"** (a stored `0.0` limit counted as exceeded at €0 spent): the dashboard chip and the notification-hub budget items now require `limit > 0`. Found on the iQOO after clearing the Groceries limit.
+- **The group CSV export could not be re-imported:** the importer read fixed positions (`Title` at 2, `Amount` at 3) while the group export writes `ID,Group,Title,Amount,…`, so a re-import fell into the "No expense rows found" path. Columns are now resolved by header name when a header is present; personal files keep the positional fallback (`group export csv round-trips` test).
+- **"Cloud sync completed" was shown while dirty rows remained:** Data Management forced the unsynced badge to false after a sync instead of re-reading the dirty flags, so the badge said synced and the sign-out dialog still warned about unsynced changes. The badge is recomputed from the database after every sync.
+
+## [1.7.6] - 2026-12-24 (versionCode 32)
+
+### Fixed
+- Signing out with unsynced changes now warns first and never wipes local data when the final sync fails.
+- Account deletion asks for your password or a fresh Google sign-in before touching cloud groups, and works for Google-only accounts.
+- Sync, notifications, approvals and group rules are fixed for offline, member and owner edge cases: a failed push no longer skips the pull, cross-user notifications and non-owner group updates are allowed by the rules, and Settings Sync Now reports the real result.
+- Screenshots are blocked only while the app lock is on.
+- Sync uses separate push and fetch timeouts, server-clamped timestamps and a real result flag, so one slow step no longer marks every synced row as failed.
+- Incoming approval notifications use the shared notification channel, verify the signed-in owner before acting, and carry no emoji in their titles.
+- Onboarding no longer sends existing users back through setup, the budget fields keep decimal separators, and the notification-hub filter can no longer trap you with no chips visible.
+- Group receipts and the group activity log follow the storage and Firestore rules: member-only writes, file type and size limits, and no cross-member overwrite.
+- Deep links and invite links are validated before they are opened or stored, and unknown links fall back safely.
+- Remaining hardcoded user-facing strings are translated in both English and German, with plain emoji-free notification titles.
+
+### Changed
+- Data Management's delete-account dialog supports Google-only sign-in without asking for a password.
+- R8 keep rules allow shrinking app code again while keeping the reflected constructors that crashed 1.7.1.
+- Website and release tooling: honest Play-vs-APK versioning, data-driven legal dates, stricter headers, hardened push relay, and CI checks for the site and scripts.
+
 ## [1.7.5] - 2026-12-20 (versionCode 31)
 
 ### Fixed
@@ -75,22 +110,6 @@
 - Sync: merge conflicts are reported, future clocks are clamped, stale data is flagged.
 - Security: "Sign out other devices".
 - Version code 25.
-
-All notable changes to the SplitUp app will be documented in this file.
-
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.spec/v1.0.0.html).
-
-## [Unreleased] - 2026-12-10 (two-device QA fixes)
-
-### Fixed
-- **Two accounts with the same display name could not share a group:** membership was decided by display name, so the second account was shown as "Already in Group" and an invite link made it look like the creator. Membership now uses `memberEmails` when the group stores emails, and falls back to names only for groups without emails (`isAlreadyMemberOfGroup`, Add Member dialog).
-- **A settlement confirmed by the payee was reported as recorded but queued as a new expense approval:** the direct-record path now skips the add-approval gate (`skipApproval`), so the dialog and the result agree.
-- **Dashboard cash-flow chip used all-time data** while the card used the selected range; the chip now follows the range.
-- **"Owe: -€0.00"** no longer prints a minus sign for a zero balance.
-- **A cleared category limit still raised "budget exceeded"** (a stored `0.0` limit counted as exceeded at €0 spent): the dashboard chip and the notification-hub budget items now require `limit > 0`. Found on the iQOO after clearing the Groceries limit.
-- **The group CSV export could not be re-imported:** the importer read fixed positions (`Title` at 2, `Amount` at 3) while the group export writes `ID,Group,Title,Amount,…`, so a re-import fell into the "No expense rows found" path. Columns are now resolved by header name when a header is present; personal files keep the positional fallback (`group export csv round-trips` test).
-- **"Cloud sync completed" was shown while dirty rows remained:** Data Management forced the unsynced badge to false after a sync instead of re-reading the dirty flags, so the badge said synced and the sign-out dialog still warned about unsynced changes. The badge is recomputed from the database after every sync.
 
 ## [1.6.4-alpha] - 2026-12-11 (namesakes, offline identity & UI polish)
 

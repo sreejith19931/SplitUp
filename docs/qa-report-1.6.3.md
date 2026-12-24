@@ -1,5 +1,8 @@
 # SplitUp 1.6.3-alpha — two-device QA report
 
+> **Status (24 December 2026): historical snapshot** of the 1.6.3-alpha build
+> (versionCode 24). Later fixes are in `CHANGELOG.md`.
+
 **Date:** 10 Dec 2026
 **Build:** `1.6.3-alpha` (versionCode 24), release build on both phones (no skew: iQOO from Play 10 Dec, POCO sideloaded 9 Dec, both versionCode 24)
 **Phones:**

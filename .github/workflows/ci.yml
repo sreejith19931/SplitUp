@@ -1,14 +1,11 @@
-name: Unit Tests
+name: CI
 
 on:
   push:
     branches: [ main ]
     paths-ignore:
       - 'docs/**'
-      - 'landing/**'
-      - 'scripts/**'
       - 'play_store_screenshots/**'
-      - '**.md'
       - '**.png'
       - '**.jpg'
       - '**.jpeg'
@@ -18,10 +15,7 @@ on:
   pull_request:
     paths-ignore:
       - 'docs/**'
-      - 'landing/**'
-      - 'scripts/**'
       - 'play_store_screenshots/**'
-      - '**.md'
       - '**.png'
       - '**.jpg'
       - '**.jpeg'
@@ -42,21 +36,26 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
+      # CI must build with the exact JDK that ships releases (JetBrains Runtime
+      # 25.0.4b508.27), otherwise a build that passes CI is not the one that
+      # ships. Shared with release.yml.
+      - name: Set up JetBrains Runtime 25.0.4b508.27
+        uses: ./.github/actions/setup-jbr
 
       - name: Setup Gradle Caching
         uses: gradle/actions/setup-gradle@v3
 
       - name: Restore google-services.json
+        env:
+          # Secrets reach the shell as environment variables, never interpolated
+          # into the script text, so quotes/$ in the JSON cannot inject shell.
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ -n "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}" ]; then
-            echo "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}" | base64 --decode > app/google-services.json
-          elif [ -n "${{ secrets.GOOGLE_SERVICES_JSON }}" ]; then
-            echo '${{ secrets.GOOGLE_SERVICES_JSON }}' > app/google-services.json
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+          elif [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
           elif [ -f "app/google-services.json.template" ]; then
             cp app/google-services.json.template app/google-services.json
           fi
@@ -96,3 +95,39 @@ jobs:
           name: test-reports
           retention-days: 1
           path: app/build/reports/tests/
+
+  site:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Syntax-check Python scripts and the push relay
+        run: |
+          python -m py_compile scripts/build_site.py scripts/sync_release_version.py
+          node --check landing/api/notify.js
+          node --check landing/assets/site.js
+
+      - name: Check release facts agree (Gradle, changelog, README, site data)
+        run: python scripts/sync_release_version.py --check
+
+      - name: Rebuild the site and fail if generated pages are stale
+        run: |
+          python scripts/build_site.py
+          if [ -n "$(git status --porcelain -- landing)" ]; then
+            echo "::error::landing/ is out of date; run python scripts/build_site.py and commit the result"
+            git status --short -- landing
+            git --no-pager diff -- landing
+            exit 1
+          fi

@@ -96,6 +96,7 @@ fun AuthScreen(
     val errorPasswordMismatch = stringResource(R.string.auth_error_password_mismatch)
     val errorNoGoogle = stringResource(R.string.auth_error_no_google_account)
     val errorGoogleNotSetup = stringResource(R.string.auth_error_google_not_setup)
+    val signOutBlockedText = stringResource(R.string.settings_sign_out_unsynced_blocked)
 
     fun submitForm() {
         keyboardController?.hide()
@@ -138,7 +139,10 @@ fun AuthScreen(
                 userEmail = state.user.email ?: email,
                 onResend = { authViewModel.resendEmailVerification() },
                 onCheckStatus = { authViewModel.checkEmailVerificationStatus() },
-                onSignOut = { authViewModel.signOut() },
+                onSignOut = {
+                    val blocked = signOutBlockedText
+                    authViewModel.signOut(onSyncFailed = { UiMessage.showLong(blocked) })
+                },
                 message = authViewModel.verificationMessage,
                 isResending = authViewModel.isResendingEmail
             )

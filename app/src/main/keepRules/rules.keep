@@ -10,7 +10,25 @@
 }
 
 # Data Models & Moshi / Serialization
--keep class com.finance.splitup.data.** { *; }
+# M13: the old wildcard `-keep class com.finance.splitup.data.** { *; }` kept
+# every class and member in the data package, defeating R8 shrinking. Only the
+# models that are actually (de)serialized by reflection / generated serializers
+# need to stay:
+#  - @Serializable models and navigation routes (kotlinx.serialization),
+#  - Firestore toObject()/set(object) POJOs (Group, GroupExpense, plus Room
+#    entities in data.db, which are kept above),
+#  - Moshi KotlinJsonAdapterFactory models used by Room type converters
+#    (GroupExpense, ReceiptLineItem, GroupMember).
+-keep @kotlinx.serialization.Serializable class * { *; }
+-keep class com.finance.splitup.data.Group { *; }
+-keep class com.finance.splitup.data.GroupExpense { *; }
+-keep class com.finance.splitup.data.GroupMember { *; }
+-keep class com.finance.splitup.data.ReceiptLineItem { *; }
+-keep class com.finance.splitup.data.Expense { *; }
+-keep class com.finance.splitup.data.CategoryBudget { *; }
+-keep class com.finance.splitup.data.PendingPayment { *; }
+-keep class com.finance.splitup.data.AppContact { *; }
+-keep class com.finance.splitup.data.ExtractedReceipt { *; }
 -keepattributes *Annotation*,Signature,EnclosingMethod,InnerClasses
 -keepclassmembers class * {
     @com.squareup.moshi.* <fields>;
@@ -37,9 +55,11 @@
 -keep public class * extends android.app.Service { *; }
 -keep public class * extends android.content.BroadcastReceiver { *; }
 
-# ViewModels & UI
--keep class com.finance.splitup.viewmodel.** { *; }
--keep class com.finance.splitup.ui.** { *; }
+# ViewModels & UI (M13)
+# ViewModels are constructed by reflection through AndroidViewModelFactory,
+# which only needs the constructors kept below. Compose screens are referenced
+# directly, so the old viewmodel.**/ui.** wildcard keeps are removed to let R8
+# shrink and obfuscate app code.
 -keep public class com.finance.splitup.MainActivity { *; }
 
 # ---------- Classes Android creates by reflection ----------

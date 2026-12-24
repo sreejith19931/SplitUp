@@ -1,5 +1,8 @@
 # Phone test — 16 December 2026
 
+> **Status (24 December 2026): historical snapshot** of the 1.7.2 phone test.
+> See `CHANGELOG.md` for the fixes made after it.
+
 Device: POCO F7 (`25053PC47G`), serial `304018ed`, Android 17.
 Account on phone: `punartham1993@gmail.com` (Sreejith Rajagopalan).
 The iQOO phone was not used or touched.

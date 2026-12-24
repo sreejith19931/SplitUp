@@ -1,11 +1,13 @@
 package com.finance.splitup.viewmodel
 
 import android.app.Application
+import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.finance.splitup.R
 import com.finance.splitup.data.Currencies
 import com.finance.splitup.data.Expense
 import com.finance.splitup.data.ExpenseCategories
@@ -171,27 +173,59 @@ class FinanceViewModel @JvmOverloads constructor(
     }
 
     private var deferredLaunchWorkStarted = false
+    /** Account the auth-dependent launch work (cloud sync, listeners, lookups)
+     *  last ran for; a guest session is keyed as "local". */
+    private var authWorkKey: String? = null
+    private var pendingApprovalsJob: kotlinx.coroutines.Job? = null
 
     /** Firestore lookups, sync and listeners start after the launch animation. */
     fun startDeferredLaunchWork() {
-        if (deferredLaunchWorkStarted) return
-        deferredLaunchWorkStarted = true
+        if (!deferredLaunchWorkStarted) {
+            deferredLaunchWorkStarted = true
+            try {
+                com.finance.splitup.data.CategoryDetector.init(getApplication())
+            } catch (_: Exception) {}
+            viewModelScope.launch {
+                try {
+                    com.finance.splitup.data.CurrencyApiService.updateLiveRates()
+                } catch (e: Exception) {
+                    com.finance.splitup.data.AppLog.e("FinanceViewModel", "Failed to update live currency rates", e)
+                }
+            }
+            try {
+                val connectivityObserver = com.finance.splitup.data.NetworkConnectivityObserver(getApplication())
+                viewModelScope.launch {
+                    var initial = true
+                    connectivityObserver.isOnline.collect { online ->
+                        if (initial) {
+                            initial = false
+                            return@collect
+                        }
+                        if (online) {
+                            triggerImmediateSync()
+                            if (repository != null) {
+                                com.finance.splitup.data.CloudSyncManager.performCloudSync(repository, getApplication())
+                            }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                com.finance.splitup.data.AppLog.w("FinanceViewModel", "Connectivity observer setup failed", e)
+            }
+        }
+        // Everything below depends on WHO is signed in. A guest who signs in, or
+        // a user who signs out and back in, keeps the same ViewModel, so a
+        // process-wide one-time flag skipped the cloud pull forever and the
+        // account's data never came back. Re-run whenever the account changes.
+        if (!claimAccountWork(currentUid)) return
         fetchRegisteredUsers()
         loadPendingApprovalRequests()
-        try {
-            com.finance.splitup.data.CategoryDetector.init(getApplication())
-        } catch (_: Exception) {}
         viewModelScope.launch {
-            try {
-                com.finance.splitup.data.CurrencyApiService.updateLiveRates()
-            } catch (e: Exception) {
-                com.finance.splitup.data.AppLog.e("FinanceViewModel", "Failed to update live currency rates", e)
-            }
             if (repository != null) {
                 try {
                     com.finance.splitup.data.CloudSyncManager.performCloudSync(repository, getApplication())
                 } catch (e: Exception) {
-                    com.finance.splitup.data.AppLog.e("FinanceViewModel", "Failed to perform initial cloud sync", e)
+                    com.finance.splitup.data.AppLog.e("FinanceViewModel", "Failed to perform cloud sync", e)
                 }
                 // After the initial sync completes, drop receipt image files no
                 // longer referenced by any expense.
@@ -200,31 +234,33 @@ class FinanceViewModel @JvmOverloads constructor(
         }
         startRealtimeGroupListeners()
         checkContactJoinedNotifications()
+    }
 
-        try {
-            val connectivityObserver = com.finance.splitup.data.NetworkConnectivityObserver(getApplication())
-            viewModelScope.launch {
-                var initial = true
-                connectivityObserver.isOnline.collect { online ->
-                    if (initial) {
-                        initial = false
-                        return@collect
-                    }
-                    if (online) {
-                        triggerImmediateSync()
-                        if (repository != null) {
-                            com.finance.splitup.data.CloudSyncManager.performCloudSync(repository, getApplication())
-                        }
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            com.finance.splitup.data.AppLog.w("FinanceViewModel", "Contact-joined notification check failed", e)
-        }
+    /**
+     * Returns true when the account-scoped launch work (cloud pull, listeners,
+     * lookups) must start for [uid]. A blank uid is a guest session ("local").
+     * Repeat calls for the same account return false; a different account —
+     * or the same one after sign-out reset — returns true.
+     */
+    internal fun claimAccountWork(uid: String): Boolean {
+        val key = uid.ifBlank { "local" }
+        if (authWorkKey == key) return false
+        authWorkKey = key
+        return true
+    }
+
+    /** Sign-out / clear-data: the next sign-in must redo the account work. */
+    internal fun resetAccountWork() {
+        authWorkKey = null
+        // M5: a later sign-in in the same process must re-check the remote
+        // sign-out marker, and the in-flight guard must not stick.
+        remoteSignOutChecked = false
+        remoteSignOutCheckInFlight = false
     }
 
     private fun loadPendingApprovalRequests() {
-        viewModelScope.launch {
+        pendingApprovalsJob?.cancel()
+        pendingApprovalsJob = viewModelScope.launch {
             if (repository != null) {
                 try {
                     repository.getPendingApprovalRequestsForOwner(currentUserEmail).collect { list ->
@@ -472,6 +508,11 @@ class FinanceViewModel @JvmOverloads constructor(
     }
 
     fun clearLocalDataOnSignOut() {
+        // The next sign-in (even with the same account) must redo the
+        // account-scoped sync after the local wipe.
+        resetAccountWork()
+        pendingApprovalsJob?.cancel()
+        pendingApprovalsJob = null
         realtimeGroupListenerRegistration?.remove()
         realtimeGroupListenerRegistration = null
         realtimeEmailGroupListenerRegistration?.remove()
@@ -525,6 +566,9 @@ class FinanceViewModel @JvmOverloads constructor(
     }
 
     suspend fun clearAllData() {
+        resetAccountWork()
+        pendingApprovalsJob?.cancel()
+        pendingApprovalsJob = null
         realtimeGroupListenerRegistration?.remove()
         realtimeGroupListenerRegistration = null
         realtimeEmailGroupListenerRegistration?.remove()
@@ -840,8 +884,13 @@ class FinanceViewModel @JvmOverloads constructor(
         val eurAmount = Currencies.convertToEUR(amount, currency)
         if (eurAmount >= INCOME_ALERT_EUR_THRESHOLD) {
             postSystemNotification(
-                "High Income Recorded",
-                "You logged income '${income.title}' of ${Currencies.getSymbol(currency)}${com.finance.splitup.data.LocaleFormats.fixed2(amount)}.",
+                appString(R.string.notify_high_income_title, fallback = "High Income Recorded"),
+                appString(
+                    R.string.notify_high_income_body,
+                    income.title, Currencies.getSymbol(currency),
+                    com.finance.splitup.data.LocaleFormats.fixed2(amount),
+                    fallback = "You logged income '%1\$s' of %2\$s%3\$s."
+                ),
                 CHANNEL_FINANCIAL_ALERTS
             )
         }
@@ -891,8 +940,13 @@ class FinanceViewModel @JvmOverloads constructor(
         val eurAmount = Currencies.convertToEUR(amount, currency)
         if (eurAmount >= INVESTMENT_ALERT_EUR_THRESHOLD) {
             postSystemNotification(
-                "Investment Recorded",
-                "You logged investment '${investment.title}' of ${Currencies.getSymbol(currency)}${com.finance.splitup.data.LocaleFormats.fixed2(amount)}.",
+                appString(R.string.notify_investment_title, fallback = "Investment Recorded"),
+                appString(
+                    R.string.notify_investment_body,
+                    investment.title, Currencies.getSymbol(currency),
+                    com.finance.splitup.data.LocaleFormats.fixed2(amount),
+                    fallback = "You logged investment '%1\$s' of %2\$s%3\$s."
+                ),
                 CHANNEL_FINANCIAL_ALERTS
             )
         }
@@ -1564,14 +1618,34 @@ class FinanceViewModel @JvmOverloads constructor(
                 val currentSpending = getSpendingForCategory(category)
                 val convertedAmount = Currencies.convert(amount, currency, defaultCurrency)
                 val projected = currentSpending + convertedAmount
+                val symbol = Currencies.getSymbol(currency)
+                val limitSymbol = Currencies.getSymbol(defaultCurrency)
                 if (projected > limit) {
-                    val msg = "Warning: Adding '$title' (${Currencies.getSymbol(currency)}${com.finance.splitup.data.LocaleFormats.fixed2(amount)}) exceeds your monthly $category budget limit (${Currencies.getSymbol(defaultCurrency)}${com.finance.splitup.data.LocaleFormats.fixed0(limit)})!"
+                    val msg = appString(
+                        R.string.notify_budget_exceeded_body,
+                        title, symbol, com.finance.splitup.data.LocaleFormats.fixed2(amount),
+                        category, limitSymbol, com.finance.splitup.data.LocaleFormats.fixed0(limit),
+                        fallback = "Warning: Adding '%1\$s' (%2\$s%3\$s) exceeds your monthly %4\$s budget limit (%5\$s%6\$s)!"
+                    )
                     budgetWarningMessage = msg
-                    postSystemNotification("SplitUp Budget Exceeded", msg, CHANNEL_FINANCIAL_ALERTS)
+                    postSystemNotification(
+                        appString(R.string.notify_budget_exceeded_title, fallback = "SplitUp Budget Exceeded"),
+                        msg,
+                        CHANNEL_FINANCIAL_ALERTS
+                    )
                 } else if (projected >= limit * 0.8) {
-                    val msg = "Alert: $category spending is at ${(projected / limit * 100).toInt()}% of monthly limit (${Currencies.getSymbol(defaultCurrency)}${com.finance.splitup.data.LocaleFormats.fixed0(limit)})."
+                    val msg = appString(
+                        R.string.notify_budget_alert_body,
+                        category, (projected / limit * 100).toInt(), limitSymbol,
+                        com.finance.splitup.data.LocaleFormats.fixed0(limit),
+                        fallback = "Alert: %1\$s spending is at %2\$d%% of monthly limit (%3\$s%4\$s)."
+                    )
                     budgetWarningMessage = msg
-                    postSystemNotification("SplitUp Budget Alert", msg, CHANNEL_FINANCIAL_ALERTS)
+                    postSystemNotification(
+                        appString(R.string.notify_budget_alert_title, fallback = "SplitUp Budget Alert"),
+                        msg,
+                        CHANNEL_FINANCIAL_ALERTS
+                    )
                 }
             }
         }
@@ -1580,14 +1654,24 @@ class FinanceViewModel @JvmOverloads constructor(
         if (eurAmount >= EXPENSE_ALERT_EUR_THRESHOLD) {
             if (category.equals(ExpenseCategories.INCOME, ignoreCase = true)) {
                 postSystemNotification(
-                    "High Income Recorded",
-                    "You logged income '$title' of ${Currencies.getSymbol(currency)}${com.finance.splitup.data.LocaleFormats.fixed2(amount)}.",
+                    appString(R.string.notify_high_income_title, fallback = "High Income Recorded"),
+                    appString(
+                        R.string.notify_high_income_body,
+                        title, Currencies.getSymbol(currency),
+                        com.finance.splitup.data.LocaleFormats.fixed2(amount),
+                        fallback = "You logged income '%1\$s' of %2\$s%3\$s."
+                    ),
                     CHANNEL_FINANCIAL_ALERTS
                 )
             } else {
                 postSystemNotification(
-                    "High-Value Expense Logged",
-                    "You logged '$title' of ${Currencies.getSymbol(currency)}${com.finance.splitup.data.LocaleFormats.fixed2(amount)} under '$category'.",
+                    appString(R.string.notify_high_expense_title, fallback = "High-Value Expense Logged"),
+                    appString(
+                        R.string.notify_high_expense_body,
+                        title, Currencies.getSymbol(currency),
+                        com.finance.splitup.data.LocaleFormats.fixed2(amount), category,
+                        fallback = "You logged '%1\$s' of %2\$s%3\$s under '%4\$s'."
+                    ),
                     CHANNEL_FINANCIAL_ALERTS
                 )
             }
@@ -1771,7 +1855,29 @@ class FinanceViewModel @JvmOverloads constructor(
             val groupsNow = repo.getAllGroups().firstOrNull() ?: return@launch
             groupsNow.forEach { g ->
                 val adopted = com.finance.splitup.data.GroupOwnership.adoptMissingOwner(g, uid, email, name)
-                if (adopted != g) persistAndSyncGroup(g.id, adopted)
+                if (adopted != g) {
+                    // M7: stamp the owner on the shared doc with a field-level write
+                    // first. The rules allow claiming a legacy group only through a
+                    // one-time ownerEmail write, so a full-doc push would be refused
+                    // before the claim ever landed and the group stayed ownerless.
+                    try {
+                        val user = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+                        if (user != null) {
+                            com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                                .collection("groups").document(g.id)
+                                .update(
+                                    "ownerEmail", adopted.ownerEmail,
+                                    "updatedAt", System.currentTimeMillis()
+                                )
+                                .await()
+                        }
+                    } catch (e: Exception) {
+                        com.finance.splitup.data.AppLog.w(
+                            "FinanceViewModel", "Owner claim write failed for ${g.id}", e
+                        )
+                    }
+                    persistAndSyncGroup(g.id, adopted)
+                }
             }
         }
     }
@@ -2061,7 +2167,14 @@ class FinanceViewModel @JvmOverloads constructor(
                 currentUid, selfName, selfEmail
             )
             logActivity(groupId, selfName, "MEMBER_JOINED", "Accepted group invitation")
-            postSystemNotification("Invitation Accepted!", "You joined the group '${group.name}'.", CHANNEL_GROUP_ACTIVITY)
+            postSystemNotification(
+                appString(R.string.notify_invite_accepted_title, fallback = "Invitation Accepted!"),
+                appString(
+                    R.string.notify_invite_accepted_body, group.name,
+                    fallback = "You joined the group '%1\$s'."
+                ),
+                CHANNEL_GROUP_ACTIVITY
+            )
 
             persistAndSyncGroup(groupId, updatedGroup)
         }
@@ -2102,7 +2215,14 @@ class FinanceViewModel @JvmOverloads constructor(
             )
 
             logActivity(groupId, selfName, "MEMBER_DECLINED", "$selfName declined the invitation to join ${group.name}")
-            postSystemNotification("Invitation Declined", "You declined the invitation to join '${group.name}'.", CHANNEL_GROUP_ACTIVITY)
+            postSystemNotification(
+                appString(R.string.notify_invite_declined_title, fallback = "Invitation Declined"),
+                appString(
+                    R.string.notify_invite_declined_body, group.name,
+                    fallback = "You declined the invitation to join '%1\$s'."
+                ),
+                CHANNEL_GROUP_ACTIVITY
+            )
 
             if (repository != null) {
                 com.finance.splitup.data.CloudSyncManager.syncGroupToCloud(updatedGroup, repository, getApplication())
@@ -3091,13 +3211,31 @@ class FinanceViewModel @JvmOverloads constructor(
             val projected = currentSpending + convertedForBudget
             val budgetSymbol = Currencies.getSymbol(defaultCurrency)
             if (limit > 0 && projected > limit) {
-                val msg = "Warning: Adding '$actualTitle' ($symbol${com.finance.splitup.data.LocaleFormats.fixed2(amount)}) exceeds $category budget limit ($budgetSymbol${com.finance.splitup.data.LocaleFormats.fixed0(limit)})!"
+                val msg = appString(
+                    R.string.notify_budget_exceeded_body,
+                    actualTitle, symbol, com.finance.splitup.data.LocaleFormats.fixed2(amount),
+                    category, budgetSymbol, com.finance.splitup.data.LocaleFormats.fixed0(limit),
+                    fallback = "Warning: Adding '%1\$s' (%2\$s%3\$s) exceeds your monthly %4\$s budget limit (%5\$s%6\$s)!"
+                )
                 budgetWarningMessage = msg
-                postSystemNotification("SplitUp Budget Exceeded", msg, CHANNEL_FINANCIAL_ALERTS)
+                postSystemNotification(
+                    appString(R.string.notify_budget_exceeded_title, fallback = "SplitUp Budget Exceeded"),
+                    msg,
+                    CHANNEL_FINANCIAL_ALERTS
+                )
             } else if (limit > 0 && projected >= limit * 0.8) {
-                val msg = "Alert: $category spending reached ${(projected / limit * 100).toInt()}% of monthly limit ($budgetSymbol${com.finance.splitup.data.LocaleFormats.fixed0(limit)})."
+                val msg = appString(
+                    R.string.notify_budget_alert_body,
+                    category, (projected / limit * 100).toInt(), budgetSymbol,
+                    com.finance.splitup.data.LocaleFormats.fixed0(limit),
+                    fallback = "Alert: %1\$s spending is at %2\$d%% of monthly limit (%3\$s%4\$s)."
+                )
                 budgetWarningMessage = msg
-                postSystemNotification("SplitUp Budget Alert", msg, CHANNEL_FINANCIAL_ALERTS)
+                postSystemNotification(
+                    appString(R.string.notify_budget_alert_title, fallback = "SplitUp Budget Alert"),
+                    msg,
+                    CHANNEL_FINANCIAL_ALERTS
+                )
             }
             if (repository != null) {
                 repository.insertGroup(updatedGroup)
@@ -3643,13 +3781,33 @@ class FinanceViewModel @JvmOverloads constructor(
         }
     }
 
+    @Volatile
     private var remoteSignOutChecked = false
+
+    @Volatile
+    private var remoteSignOutCheckInFlight = false
 
     /** Signs this phone out when the account marker is newer than this device. */
     fun checkRemoteSignOutOnce() {
         if (remoteSignOutChecked) return
         remoteSignOutChecked = true
+        runRemoteSignOutCheck()
+    }
+
+    /**
+     * M5: re-checks the remote sign-out marker on resume and periodically, so
+     * "Sign out other devices" reaches an already-open phone instead of only
+     * when the account first became authenticated.
+     */
+    fun checkRemoteSignOutNow() {
+        remoteSignOutChecked = true
+        runRemoteSignOutCheck()
+    }
+
+    private fun runRemoteSignOutCheck() {
+        if (remoteSignOutCheckInFlight) return
         val user = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null } ?: return
+        remoteSignOutCheckInFlight = true
         viewModelScope.launch {
             try {
                 val prefs = com.finance.splitup.data.EncryptedPrefs
@@ -3668,6 +3826,8 @@ class FinanceViewModel @JvmOverloads constructor(
                 }
             } catch (e: Exception) {
                 com.finance.splitup.data.AppLog.w("FinanceViewModel", "Remote sign-out check skipped", e)
+            } finally {
+                remoteSignOutCheckInFlight = false
             }
         }
     }
@@ -3847,6 +4007,27 @@ class FinanceViewModel @JvmOverloads constructor(
     }
 
     @android.annotation.SuppressLint("MissingPermission")
+    /**
+     * Resolves a user-facing string in the device language. JVM unit tests
+     * have no Android resources, so they get the English [fallback] template
+     * (formatted the same way) instead of an empty message.
+     */
+    internal fun appString(@StringRes resId: Int, vararg args: Any, fallback: String = ""): String {
+        val raw: String? = try {
+            getApplication<Application>().getString(resId)
+        } catch (_: Exception) {
+            null
+        }
+        val template = raw ?: fallback
+        if (template.isEmpty()) return ""
+        return try {
+            if (args.isEmpty()) template
+            else String.format(java.util.Locale.getDefault(), template, *args)
+        } catch (_: Exception) {
+            template
+        }
+    }
+
     fun postSystemNotification(
         title: String,
         message: String,

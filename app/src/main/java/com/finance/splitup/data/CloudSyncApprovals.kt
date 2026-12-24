@@ -2,11 +2,13 @@ package com.finance.splitup.data
 
 import android.content.Context
 import android.util.Log
+import com.finance.splitup.R
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.finance.splitup.data.repository.FinanceRepository
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -230,8 +232,13 @@ suspend fun fetchApprovalRequestsFromCloud(repository: FinanceRepository, contex
                             }
                             repository.upsertApprovalRequest(req)
                             if (req.status == "PENDING" && context != null) {
-                                val title = "Approval Needed • ${req.groupName}"
-                                val body = "${req.requestedBy} requested to ${if (req.requestType == "EXPENSE_EDIT") "edit an expense" else if (req.requestType == "EXPENSE_DELETE") "delete an expense" else "record a settlement"} in '${req.groupName}'"
+                                val title = context.getString(R.string.dashboard_approval_needed, req.groupName)
+                                val bodyRes = when (req.requestType) {
+                                    "EXPENSE_EDIT" -> R.string.approval_needed_body_edit
+                                    "EXPENSE_DELETE" -> R.string.approval_needed_body_delete
+                                    else -> R.string.approval_needed_body_settlement
+                                }
+                                val body = context.getString(bodyRes, req.requestedBy, req.groupName)
                                 showSystemNotification(context, title, body, req.id, req.groupId)
                             }
                         } else if (existing.status == "PENDING" && req.status == "PENDING" && isRequestAlreadyApplied(req, repository)) {
@@ -496,6 +503,27 @@ private const val PUSH_RELAY_URL = "https://splitupfin.vercel.app/api/notify"
 
 private val TAG2 = "CloudSyncApprovals"
 
+// L3: one structured scope for relay calls instead of a new unstructured
+// CoroutineScope(Dispatchers.IO) per notification.
+private val pushRelayScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+/**
+ * L3: builds the relay request body with a real JSON writer so quotes,
+ * backslashes and control characters in a group name or message can never
+ * produce malformed JSON.
+ */
+internal fun buildPushRelayPayload(
+    title: String,
+    body: String,
+    targetUids: Collection<String>,
+    groupId: String
+): String = org.json.JSONObject().apply {
+    put("title", title)
+    put("body", body)
+    put("targetUids", org.json.JSONArray(targetUids.toList()))
+    put("groupId", groupId)
+}.toString()
+
 private fun sendOneSignalPushNotification(
     targetUids: Collection<String>,
     title: String,
@@ -503,7 +531,7 @@ private fun sendOneSignalPushNotification(
     groupId: String
 ) {
     if (targetUids.isEmpty()) return
-    CoroutineScope(Dispatchers.IO).launch {
+    pushRelayScope.launch {
         try {
             val idToken = try {
                 CloudSyncManager.auth?.currentUser?.getIdToken(false)?.await()?.token
@@ -518,22 +546,15 @@ private fun sendOneSignalPushNotification(
 
             val url = java.net.URL(PUSH_RELAY_URL)
             val conn = url.openConnection() as java.net.HttpURLConnection
+            // L3: never hang a background push forever on a dead connection.
+            conn.connectTimeout = 10_000
+            conn.readTimeout = 15_000
             conn.requestMethod = "POST"
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             conn.setRequestProperty("Authorization", "Bearer $idToken")
             conn.doOutput = true
 
-            val uidsJsonArray = targetUids.joinToString(prefix = "[", postfix = "]") { "\"$it\"" }
-            val cleanTitle = title.replace("\"", "\\\"").replace("\n", " ")
-            val cleanBody = body.replace("\"", "\\\"").replace("\n", " ")
-            val jsonPayload = """
-                {
-                  "title": "$cleanTitle",
-                  "body": "$cleanBody",
-                  "targetUids": $uidsJsonArray,
-                  "groupId": "$groupId"
-                }
-            """.trimIndent()
+            val jsonPayload = buildPushRelayPayload(title, body, targetUids, groupId)
 
             conn.outputStream.use { os ->
                 val input = jsonPayload.toByteArray(Charsets.UTF_8)
@@ -555,79 +576,15 @@ private fun sendOneSignalPushNotification(
 
 
 internal fun showSystemNotification(context: Context, title: String, body: String, requestId: String? = null, groupId: String? = null) {
-    val hasPermission = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-        androidx.core.content.ContextCompat.checkSelfPermission(
-            context,
-            android.Manifest.permission.POST_NOTIFICATIONS
-        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-    } else true
-
-    if (!hasPermission) return
-
-    // One creator for every channel, with the name from a string resource.
-    NotificationHelper.createAllNotificationChannels(context)
-
-    val intent = android.content.Intent(context, com.finance.splitup.MainActivity::class.java).apply {
-        flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
-        // Deep-link the tap when we know the group (approval requests and
-        // group activity otherwise just opened the app's current screen).
-        if (!groupId.isNullOrBlank()) {
-            putExtra("extra_target_screen", "group_detail")
-            putExtra("extra_group_id", groupId)
-        }
-    }
-    val pendingIntent = android.app.PendingIntent.getActivity(
-        context,
-        System.currentTimeMillis().toInt(),
-        intent,
-        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+    // One notification builder for the whole app: localized Approve/Decline
+    // labels, the group-activity channel, stable ids/request codes and dedupe
+    // all live in NotificationHelper.
+    NotificationHelper.post(
+        context = context,
+        title = title,
+        message = body,
+        channelId = NotificationHelper.CHANNEL_GROUP_ACTIVITY,
+        groupId = groupId,
+        requestId = requestId
     )
-
-    // Full-millisecond ID masked positive — the old "millis % 10000" wrapped
-    // every ~10 s, so two pushes arriving close together replaced each other.
-    val notificationId = (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
-
-    val builder = androidx.core.app.NotificationCompat.Builder(context, SplitUpMessagingService.CHANNEL_ID)
-        .setSmallIcon(com.finance.splitup.R.mipmap.ic_launcher_round)
-        .setLargeIcon(android.graphics.BitmapFactory.decodeResource(context.resources, com.finance.splitup.R.mipmap.ic_launcher_round))
-        .setContentTitle(title)
-        .setContentText(body)
-        .setAutoCancel(true)
-        .setContentIntent(pendingIntent)
-        .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
-
-    if (!requestId.isNullOrBlank()) {
-        val approveIntent = android.content.Intent(context, NotificationActionReceiver::class.java).apply {
-            action = "ACTION_APPROVE_REQUEST"
-            putExtra("request_id", requestId)
-            putExtra("notification_id", notificationId)
-        }
-        val approvePendingIntent = android.app.PendingIntent.getBroadcast(
-            context,
-            (System.currentTimeMillis() + 1).toInt(),
-            approveIntent,
-            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
-        )
-        builder.addAction(android.R.drawable.ic_input_add, "Approve", approvePendingIntent)
-
-        val declineIntent = android.content.Intent(context, NotificationActionReceiver::class.java).apply {
-            action = "ACTION_DECLINE_REQUEST"
-            putExtra("request_id", requestId)
-            putExtra("notification_id", notificationId)
-        }
-        val declinePendingIntent = android.app.PendingIntent.getBroadcast(
-            context,
-            (System.currentTimeMillis() + 2).toInt(),
-            declineIntent,
-            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
-        )
-        builder.addAction(android.R.drawable.ic_delete, "Decline", declinePendingIntent)
-    }
-
-    try {
-        @android.annotation.SuppressLint("MissingPermission")
-        androidx.core.app.NotificationManagerCompat.from(context).notify(notificationId, builder.build())
-    } catch (e: Exception) {
-        AppLog.e(TAG2, "Failed to show system notification", e)
-    }
 }

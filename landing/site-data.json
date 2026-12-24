@@ -2,9 +2,9 @@
   "app": {
     "name": "SplitUp",
     "package": "com.finance.splitup",
-    "version": "1.7.3",
-    "versionCode": 29,
-    "releaseDate": "2026-12-16",
+    "version": "1.7.6",
+    "versionCode": 32,
+    "releaseDate": "2026-12-24",
     "minAndroid": "8.0",
     "minAndroidApi": 26,
     "licence": "MIT",
@@ -21,19 +21,20 @@
   },
   "closedTest": {
     "badge": "Closed test live on Google Play",
-    "statusLine": "SplitUp 1.7.3 is live in closed testing on Google Play. The splitup-testers group is the fallback if Play asks for access.",
+    "statusLine": "The SplitUp closed test is live on Google Play. The splitup-testers group is the fallback if Play asks for access.",
     "groupUrl": "https://groups.google.com/g/splitup-testers",
     "playOptInUrl": "https://play.google.com/apps/testing/com.finance.splitup",
     "playTrackLive": true,
+    "playVersion": "1.7.3",
     "testersNeeded": 12,
     "daysRequired": 14,
     "bundleBuilt": true
   },
   "whatsNew": [
-    "One SplitUp mark on the launcher, splash screen and header, with a clean launch reveal.",
-    "A faster first screen: startup work moved off the launch path.",
-    "Deep links open the right screen on a cold or warm start, including Settings and Personal Expenses.",
-    "Sync, invite and contact lookup fixes from phone testing."
+    "Signing out with unsynced changes now warns first and never wipes local data when the final sync fails.",
+    "Account deletion asks for your password or a fresh Google sign-in before touching cloud groups, and works for Google-only accounts.",
+    "Sync, notifications, approvals and group rules are fixed for offline, member and owner edge cases: a failed push no longer skips the pull, cross-user notifications and non-owner group updates are allowed by the rules, and Settings Sync Now reports the real result.",
+    "Screenshots are blocked only while the app lock is on."
   ],
   "links": {
     "github": "https://github.com/sreejith19931/SplitUp",
@@ -47,6 +48,7 @@
   },
   "site": {
     "url": "https://splitupfin.vercel.app",
-    "lastUpdated": "2026-12-16"
+    "lastUpdated": "2026-12-24",
+    "legalRevised": "2026-12-24"
   }
 }

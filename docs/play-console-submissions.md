@@ -1,7 +1,7 @@
 # Play Console — Closed Testing Submission Answers
 
 Everything below is copy-paste material for Play Console → Policy → App content.
-Project: com.finance.splitup · package verified against `app/build.gradle.kts` (targetSdk 37, versionCode 29, versionName 1.7.3 — update these numbers before each submission).
+Project: com.finance.splitup · package verified against `app/build.gradle.kts` (targetSdk 37, versionCode 32, versionName 1.7.6 — update these numbers before each submission).
 
 ---
 

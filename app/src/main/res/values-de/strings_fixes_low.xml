@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- L2: Bestätigung, bevor ein Freund über einen Link hinzugefügt wird -->
+    <string name="friend_link_title">Freund über Link hinzufügen?</string>
+    <string name="friend_link_body">%1$s (%2$s) wurde über einen Link geteilt. Füge die Person nur hinzu, wenn du der Herkunft dieses Links vertraust.</string>
+    <string name="friend_link_add">Freund hinzufügen</string>
+    <string name="friend_link_cancel">Abbrechen</string>
+    <string name="friend_link_added">%1$s wurde zu den Freunden hinzugefügt!</string>
+</resources>

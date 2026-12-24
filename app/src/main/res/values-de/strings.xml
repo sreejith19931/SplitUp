@@ -343,6 +343,7 @@
         <string name="data_delete_wipe">Alle Daten werden vollständig aus der Cloud und vom Gerät gelöscht.</string>
         <string name="data_delete_password_hint">Gib dein Kontopasswort ein, damit wir wissen, dass du es bist. Vorher wird nichts gelöscht.</string>
         <string name="data_account_password">Kontopasswort</string>
+        <string name="data_delete_google_hint">Du bist mit Google angemeldet, daher gibt es kein SplitUp-Passwort. Wenn du dich in den letzten 5 Minuten angemeldet hast, tippe auf Alles löschen. Melde dich sonst ab, melde dich erneut mit Google an und komm innerhalb von 5 Minuten hierher zurück.</string>
         <string name="data_delete_everything">Alles löschen</string>
         <string name="data_account_deleted">Konto und alle Daten erfolgreich gelöscht.</string>
         <string name="data_backup_protect_title">Backup-Datei schützen</string>
@@ -1165,6 +1166,8 @@
         <string name="settings_sync_now">Jetzt synchronisieren</string>
         <string name="settings_sync_complete">Synchronisierung abgeschlossen!</string>
         <string name="settings_sync_failed">Synchronisierung fehlgeschlagen: %1$s</string>
+        <string name="settings_sync_failed_retry">Synchronisierung fehlgeschlagen. Prüfe deine Verbindung und versuche es erneut.</string>
+        <string name="settings_sign_out_unsynced_blocked">Abmeldung gestoppt, weil nicht synchronisierte Änderungen nicht hochgeladen werden konnten. Stelle eine Internetverbindung her, tippe auf „Jetzt synchronisieren“ und melde dich dann erneut ab.</string>
         <string name="payment_review_title">Erkannte Zahlungen</string>
         <string name="payment_review_back">Zurück</string>
         <string name="payment_review_empty_title">Nichts zu prüfen</string>

@@ -137,10 +137,25 @@
     return 'Bug: ' + (first.length > 80 ? first.slice(0, 77) + '...' : first);
   }
 
-  function issueUrl() {
+  function buildShortBody() {
+    return [
+      '## What happened', value('what') || '(not filled in)', '',
+      '## What I expected', value('expected') || '(not filled in)', '',
+      '## Steps to reproduce', value('steps') || '(not filled in)', '',
+      '## App version', value('version') || '(not filled in)', '',
+      '## Device', value('device') || '(not filled in)', '',
+      '## Log (optional)', '```',
+      '(The log was too long for this link. Use "Copy the report" on the report page and paste the full report here.)',
+      '```'
+    ].join('\n');
+  }
+
+  var MAX_URL = 7000;
+
+  function issueUrl(body) {
     return 'https://github.com/sreejith19931/SplitUp/issues/new'
       + '?title=' + encodeURIComponent(buildTitle())
-      + '&body=' + encodeURIComponent(buildBody());
+      + '&body=' + encodeURIComponent(body || buildBody());
   }
 
   function showStatus(text) {
@@ -148,62 +163,86 @@
     if (status) status.textContent = text;
   }
 
-  form.addEventListener('submit', function (event) {
-    event.preventDefault();
+  function copyText(text, done, failed) {
+    function fallback() {
+      var area = document.createElement('textarea');
+      area.value = text;
+      document.body.appendChild(area);
+      area.select();
+      try {
+        document.execCommand('copy');
+        if (done) done();
+      } catch (e) {
+        if (failed) failed();
+      }
+      document.body.removeChild(area);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { if (done) done(); }, fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  function reportErrors() {
     var errors = validate();
     if (errors.length) {
       var first = field(errors[0]);
       if (first) first.focus();
       showStatus(errors.length === 1 ? 'Fix the field marked in red first.' : 'Fix the fields marked in red first.');
-      return;
+      return true;
     }
+    return false;
+  }
+
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    if (reportErrors()) return;
     showStatus('');
-    window.open(issueUrl(), '_blank', 'noopener');
+    var fullBody = buildBody();
+    var url = issueUrl(fullBody);
+    if (url.length > MAX_URL) {
+      // A long log can exceed what GitHub accepts in a query string. Copy the
+      // full report and open the issue with the fields plus a placeholder.
+      copyText(buildTitle() + '\n\n' + fullBody,
+        function () { showStatus('The log was too long for the link, so the full report was copied. Paste it into the issue body.'); },
+        function () { showStatus('The log was too long for the link. Use Copy the report and paste it into the issue body.'); });
+      url = issueUrl(buildShortBody());
+    }
+    window.open(url, '_blank', 'noopener');
   });
 
   var copyBtn = field('copy');
   if (copyBtn) {
     copyBtn.addEventListener('click', function () {
-      if (!validate().length) showStatus('');
+      if (reportErrors()) return;
+      showStatus('');
       var text = buildTitle() + '\n\n' + buildBody();
-      function done() { showStatus('Copied. Paste it in a GitHub issue or an email.'); }
-      function fallback() {
-        var area = document.createElement('textarea');
-        area.value = text;
-        document.body.appendChild(area);
-        area.select();
-        try {
-          document.execCommand('copy');
-          done();
-        } catch (e) {
-          showStatus('Copy failed. Select the text and copy it by hand.');
-        }
-        document.body.removeChild(area);
-      }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(done, fallback);
-      } else {
-        fallback();
-      }
+      copyText(text,
+        function () { showStatus('Copied. Paste it in a GitHub issue or an email.'); },
+        function () { showStatus('Copy failed. Select the text and copy it by hand.'); });
     });
   }
 
   var emailBtn = field('email');
   if (emailBtn) {
     emailBtn.addEventListener('click', function () {
-      var errors = validate();
-      if (errors.length) {
-        var first = field(errors[0]);
-        if (first) first.focus();
-        showStatus('Fix the field marked in red first.');
-        return;
-      }
+      if (reportErrors()) return;
       showStatus('');
       var subject = buildTitle();
-      var body = buildBody() + '\n\n(Tip: in SplitUp open Settings → Report a bug and tap Share to attach the log file to your email.)';
-      window.location.href = 'mailto:sreejith19931@gmail.com'
+      var fullBody = buildBody() + '\n\n(Tip: in SplitUp open Settings → Report a bug and tap Share to attach the log file to your email.)';
+      var mailUrl = 'mailto:sreejith19931@gmail.com'
         + '?subject=' + encodeURIComponent(subject)
-        + '&body=' + encodeURIComponent(body);
+        + '&body=' + encodeURIComponent(fullBody);
+      if (mailUrl.length > MAX_URL) {
+        copyText(buildTitle() + '\n\n' + fullBody,
+          function () { showStatus('The log was too long for the email link, so the full report was copied. Paste it into the email.'); },
+          function () { showStatus('The log was too long for the email link. Use Copy the report and paste it into the email.'); });
+        mailUrl = 'mailto:sreejith19931@gmail.com'
+          + '?subject=' + encodeURIComponent(subject)
+          + '&body=' + encodeURIComponent(buildShortBody());
+      }
+      window.location.href = mailUrl;
     });
   }
 })();

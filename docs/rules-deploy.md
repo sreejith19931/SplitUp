@@ -1,5 +1,12 @@
 # Deploy the group read rules
 
+> **Status (24 December 2026):** the repo rules were updated for 1.7.6
+> (verified-email checks, member-only receipt/activity writes, storage type and
+> size limits) and covered by `firestore-tests/rules.test.js` and
+> `firestore-tests/storage.test.js`. They still need a manual
+> `firebase deploy --only firestore:rules,storage` after every tester is on a
+> build that reads the invite preview. Nothing is deployed by CI.
+
 Current state: `firestore.rules` already closes group read to members only,
 keeps invite previews and join requests, and has been tested with the rules
 test suite (33 cases in `firestore-tests/rules.test.js`). `firestore.rules.phase1`

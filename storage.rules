@@ -12,6 +12,7 @@ service firebase.storage {
 
     function userEmail() {
       return isSignedIn() && request.auth.token.email != null
+        && request.auth.token.email_verified == true
         ? request.auth.token.email.lower()
         : '';
     }
@@ -36,9 +37,28 @@ service firebase.storage {
       allow read, write: if isSignedIn() && uid() == userId;
     }
 
-    // Group receipt images: group_receipts/{groupId}/{expenseId}.jpg — members only.
+    function isGroupOwner(groupId) {
+      return isSignedIn()
+        && userEmail() != ''
+        && firestore.exists(/databases/(default)/documents/groups/$(groupId))
+        && 'ownerEmail' in groupData(groupId)
+        && groupData(groupId).ownerEmail is string
+        && groupData(groupId).ownerEmail.lower() == userEmail();
+    }
+
+    // Group receipt images: group_receipts/{groupId}/{expenseId}.jpg.
+    // M9: members may read and add images for their group, but an existing
+    // receipt is never replaced or deleted by another member — only the
+    // original uploader (the uploadedBy custom metadata written by the app)
+    // or the group owner may do that. Uploads are images under 5 MB.
     match /group_receipts/{groupId}/{fileName} {
-      allow read, write: if isGroupMember(groupId);
+      allow read: if isGroupMember(groupId);
+      allow create: if isGroupMember(groupId)
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow update, delete: if isGroupMember(groupId)
+        && (isGroupOwner(groupId)
+            || ('uploadedBy' in resource.metadata && resource.metadata.uploadedBy == uid()));
     }
 
     // Everything else: deny by default.

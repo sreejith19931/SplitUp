@@ -384,9 +384,17 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun deleteAccount(
-        password: String? = null,
-        onSuccess: () -> Unit,
+    /**
+     * Step 1 of account deletion: prove it is the account holder.
+     *
+     * Runs the password / fresh-sign-in gate and re-authenticates BEFORE any
+     * cloud record (including shared group ownership) is touched. Only when
+     * this succeeds should the caller transfer groups and then call
+     * [deleteAccount] with `alreadyVerified = true`.
+     */
+    fun verifyAccountDeletion(
+        password: String?,
+        onVerified: () -> Unit,
         onError: (String) -> Unit
     ) {
         val user = currentUser
@@ -394,8 +402,6 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             onError("No logged in user found.")
             return
         }
-        // 0. Confirm it is the account holder BEFORE any cloud record goes.
-        //    A stolen unlocked phone must not be able to erase the account.
         val hasPasswordSignIn = try {
             user.providerData.any { it.providerId == "password" }
         } catch (_: Exception) {
@@ -413,10 +419,62 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 onError(message)
                 return
             }
+        if (!hasPasswordSignIn) {
+            onVerified()
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val credential = com.google.firebase.auth.EmailAuthProvider.getCredential(
+                    user.email.orEmpty(),
+                    password.orEmpty()
+                )
+                user.reauthenticate(credential).await()
+                onVerified()
+            } catch (e: com.google.firebase.auth.FirebaseAuthInvalidCredentialsException) {
+                onError("That password is not correct. Your account was not deleted.")
+            } catch (e: Exception) {
+                onError("SplitUp could not confirm your password. Your account was not deleted. Check your internet connection and try again.")
+            }
+        }
+    }
+
+    fun deleteAccount(
+        password: String? = null,
+        alreadyVerified: Boolean = false,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val user = currentUser
+        if (user == null) {
+            onError("No logged in user found.")
+            return
+        }
+        // 0. Confirm it is the account holder BEFORE any cloud record goes.
+        //    A stolen unlocked phone must not be able to erase the account.
+        val hasPasswordSignIn = try {
+            user.providerData.any { it.providerId == "password" }
+        } catch (_: Exception) {
+            true
+        }
+        if (!alreadyVerified) {
+            val minutesSinceSignIn = try {
+                val last = user.metadata?.lastSignInTimestamp ?: 0L
+                if (last <= 0L) null else (System.currentTimeMillis() - last) / 60_000L
+            } catch (_: Exception) {
+                null
+            }
+            com.finance.splitup.data.DeleteAccountGate
+                .check(hasPasswordSignIn, password, minutesSinceSignIn)
+                ?.let { message ->
+                    onError(message)
+                    return
+                }
+        }
         viewModelScope.launch {
             _authState.value = AuthState.Loading
             try {
-                if (hasPasswordSignIn) {
+                if (!alreadyVerified && hasPasswordSignIn) {
                     // A wrong password stops here: nothing has been removed yet.
                     try {
                         val credential = com.google.firebase.auth.EmailAuthProvider.getCredential(
@@ -555,38 +613,57 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun signOut(onComplete: () -> Unit = {}) {
-        rememberGuestSession(false)
+    /**
+     * Signs out after one final cloud sync.
+     *
+     * If the sync fails while unsynced edits or pending deletes are still
+     * waiting, the sign-out is aborted and [onSyncFailed] runs instead of
+     * wiping the local data (see [com.finance.splitup.data.SignOutPolicy]).
+     */
+    fun signOut(
+        onSyncFailed: () -> Unit = {},
+        onComplete: () -> Unit = {}
+    ) {
         viewModelScope.launch {
+            val app = getApplication<Application>()
+            var syncOk = false
+            var repository: com.finance.splitup.data.repository.FinanceRepository? = null
             try {
-                val app = getApplication<Application>()
                 val database = com.finance.splitup.data.db.AppDatabase.getDatabase(app)
-                val repository = com.finance.splitup.data.repository.OfflineFirstFinanceRepository(database.financeDao())
-                com.finance.splitup.data.CloudSyncManager.performCloudSync(repository, app)
+                repository = com.finance.splitup.data.repository.OfflineFirstFinanceRepository(database.financeDao())
+                syncOk = com.finance.splitup.data.CloudSyncManager.performCloudSync(repository, app)
             } catch (e: Exception) {
                 com.finance.splitup.data.AppLog.e("AuthViewModel", "Failed final sync on sign out", e)
-            } finally {
-                try {
-                    stopEmailVerificationPolling()
-                    com.finance.splitup.data.CloudSyncManager.stopListeningForIncomingNotifications()
-                } catch (_: Exception) {}
-                try {
-                    val app = getApplication<Application>()
-                    com.finance.splitup.data.LocalDataWipe.wipe(app)
-                    val database = com.finance.splitup.data.db.AppDatabase.getDatabase(app)
-                    database.financeDao().clearAllLocalData()
-                } catch (e: Exception) {
-                    com.finance.splitup.data.AppLog.e("AuthViewModel", "Failed to clear local DB on sign out", e)
-                }
-                try {
-                    auth?.signOut()
-                } catch (_: Exception) {}
-                try {
-                    com.onesignal.OneSignal.logout()
-                } catch (_: Exception) {}
-                _authState.value = AuthState.Unauthenticated
-                onComplete()
             }
+            val unsynced = com.finance.splitup.data.CloudSyncManager.hasUnsyncedLocalData(repository, app)
+            if (!com.finance.splitup.data.SignOutPolicy.canWipeLocalData(syncOk, unsynced)) {
+                com.finance.splitup.data.AppLog.w(
+                    "AuthViewModel",
+                    "Sign-out stopped: unsynced data could not be uploaded"
+                )
+                onSyncFailed()
+                return@launch
+            }
+            rememberGuestSession(false)
+            try {
+                stopEmailVerificationPolling()
+                com.finance.splitup.data.CloudSyncManager.stopListeningForIncomingNotifications()
+            } catch (_: Exception) {}
+            try {
+                com.finance.splitup.data.LocalDataWipe.wipe(app)
+                val database = com.finance.splitup.data.db.AppDatabase.getDatabase(app)
+                database.financeDao().clearAllLocalData()
+            } catch (e: Exception) {
+                com.finance.splitup.data.AppLog.e("AuthViewModel", "Failed to clear local DB on sign out", e)
+            }
+            try {
+                auth?.signOut()
+            } catch (_: Exception) {}
+            try {
+                com.onesignal.OneSignal.logout()
+            } catch (_: Exception) {}
+            _authState.value = AuthState.Unauthenticated
+            onComplete()
         }
     }
 }

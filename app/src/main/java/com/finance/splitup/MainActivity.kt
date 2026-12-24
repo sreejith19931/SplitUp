@@ -13,6 +13,7 @@ import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.*
@@ -48,6 +49,7 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
 import com.finance.splitup.ui.navigation.*
 import com.finance.splitup.ui.screens.*
@@ -67,11 +69,29 @@ class MainActivity : FragmentActivity() {
         var isExternalActionInProgress: Boolean = false
     }
 
+    private fun applySecureFlag(enabled: Boolean) {
+        if (enabled) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Gap #4: keep balances and names out of screenshots and the Recents
-        // thumbnail.
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        // thumbnail while the optional app lock is on. With the lock off,
+        // screenshots are allowed (see the privacy policy). Read the pref here
+        // so the flag is already set for the first frame, then keep it in sync
+        // with the setting inside Compose.
+        val lockEnabledAtStart = try {
+            com.finance.splitup.data.EncryptedPrefs
+                .getPreferences(this, "splitup_prefs")
+                .getBoolean("biometrics_enabled", false)
+        } catch (_: Exception) {
+            false
+        }
+        applySecureFlag(lockEnabledAtStart)
         currentIntentState.value = intent
         enableEdgeToEdge()
         val skipHandoff = savedInstanceState != null || com.finance.splitup.ui.components.LaunchHandoffTarget.handoffShown
@@ -104,6 +124,10 @@ class MainActivity : FragmentActivity() {
             val authViewModel: com.finance.splitup.viewmodel.AuthViewModel = viewModel()
             val authState by authViewModel.authState.collectAsState()
             val context = LocalContext.current
+            // Screenshot/Recents protection follows the optional app lock.
+            LaunchedEffect(viewModel.isBiometricLockEnabled) {
+                applySecureFlag(viewModel.isBiometricLockEnabled)
+            }
             val prefs = remember { com.finance.splitup.data.EncryptedPrefs.getPreferences(context, "splitup_prefs") }
             // Gap #21: a merge that had to choose between two edits says so.
             LaunchedEffect(Unit) {
@@ -135,23 +159,17 @@ class MainActivity : FragmentActivity() {
                     // covers even cold Play-Services token fetches; a SUCCESSFUL
                     // read with exists=false is definitive (real new account) and
                     // stops retrying immediately.
+                    //
+                    // M4: ANY existing users/{uid} doc means already onboarded (legacy
+                    // docs may lack the flags; OnboardingGate writes them back best-effort).
+                    // A failed read is NOT proof of a new account.
                     var checkDone = false
+                    var existingUser = false
                     for (attempt in 0 until 5) {
                         try {
                             com.finance.splitup.data.AppLog.d("MainActivity", "Onboarding check attempt ${attempt + 1} uid=$currentUserId")
-                            val userDoc = com.google.firebase.firestore.FirebaseFirestore.getInstance()
-                                .collection("users")
-                                .document(currentUserId)
-                                .get()
-                                .await()
-                            com.finance.splitup.data.AppLog.d("MainActivity", "Onboarding check doc exists=${userDoc.exists()} isOnboardingCompleted=${userDoc.getBoolean("isOnboardingCompleted")} has_completed=${userDoc.getBoolean("has_completed_onboarding")} fields=${userDoc.data?.keys}")
-                            if (userDoc.exists() && (userDoc.getBoolean("isOnboardingCompleted") == true || userDoc.getBoolean("has_completed_onboarding") == true)) {
-                                prefs.edit()
-                                    .putBoolean("has_completed_onboarding_$currentUserId", true)
-                                    .putBoolean("has_completed_onboarding", true)
-                                    .apply()
-                                hasCompletedOnboarding = true
-                            }
+                            existingUser = com.finance.splitup.data.OnboardingGate.checkExistingUser(currentUserId)
+                            com.finance.splitup.data.AppLog.d("MainActivity", "Onboarding check exists=$existingUser")
                             checkDone = true
                             break
                         } catch (e: Exception) {
@@ -159,13 +177,16 @@ class MainActivity : FragmentActivity() {
                             kotlinx.coroutines.delay(1500L * (1 shl attempt))
                         }
                     }
-                    com.finance.splitup.data.AppLog.d("MainActivity", "Onboarding check finished checkDone=$checkDone hasCompletedOnboarding=$hasCompletedOnboarding")
-                    // checkDone=false means the network is simply unavailable: treat
-                    // like a fresh install (the destructive-write guard inside
-                    // onboarding completion still protects existing cloud data).
+                    if (existingUser) {
+                        prefs.edit()
+                            .putBoolean("has_completed_onboarding_$currentUserId", true)
+                            .putBoolean("has_completed_onboarding", true)
+                            .apply()
+                        hasCompletedOnboarding = true
+                    }
                     // Guest-to-account transfer: the new account has no cloud doc yet, but the
                     // local DB already holds the guest's data — skip re-onboarding.
-                    if (!hasCompletedOnboarding) {
+                    if (checkDone && !hasCompletedOnboarding) {
                         val transferredGuestData = try {
                             viewModel.hasLocalData()
                         } catch (_: Exception) {
@@ -179,7 +200,50 @@ class MainActivity : FragmentActivity() {
                             hasCompletedOnboarding = true
                         }
                     }
+                    com.finance.splitup.data.AppLog.d("MainActivity", "Onboarding check finished checkDone=$checkDone existingUser=$existingUser hasCompletedOnboarding=$hasCompletedOnboarding")
                     isCheckingCloudOnboarding = false
+
+                    // M4: offline / failed read must not force an existing user through
+                    // onboarding. Let the app run without persisting the skip, and keep
+                    // re-checking in the background: if the account turns out to be a
+                    // real new one (exists=false), onboarding appears once reachable.
+                    if (!checkDone && !prefs.getBoolean("has_completed_onboarding_$currentUserId", false)) {
+                        hasCompletedOnboarding = true
+                        while (true) {
+                            kotlinx.coroutines.delay(30_000L)
+                            if (prefs.getBoolean("has_completed_onboarding_$currentUserId", false)) break
+                            val exists = try {
+                                com.finance.splitup.data.OnboardingGate.checkExistingUser(currentUserId)
+                            } catch (_: Exception) {
+                                null
+                            }
+                            if (exists == true) {
+                                prefs.edit()
+                                    .putBoolean("has_completed_onboarding_$currentUserId", true)
+                                    .putBoolean("has_completed_onboarding", true)
+                                    .apply()
+                                hasCompletedOnboarding = true
+                                break
+                            }
+                            if (exists == false) {
+                                val hasLocal = try {
+                                    viewModel.hasLocalData()
+                                } catch (_: Exception) {
+                                    false
+                                }
+                                if (hasLocal) {
+                                    prefs.edit()
+                                        .putBoolean("has_completed_onboarding_$currentUserId", true)
+                                        .putBoolean("has_completed_onboarding", true)
+                                        .apply()
+                                    hasCompletedOnboarding = true
+                                } else {
+                                    hasCompletedOnboarding = false
+                                }
+                                break
+                            }
+                        }
+                    }
                 } else {
                     isCheckingCloudOnboarding = false
                 }
@@ -209,12 +273,28 @@ class MainActivity : FragmentActivity() {
                         // Keep Firestore work off the first frames: start it
                         // after the launch reveal and hand-off are done.
                         launch {
-                            com.finance.splitup.ui.components.awaitLaunchReady()
+                            // M11: the launch hand-off only exists inside SplitUpApp.
+                            // When the onboarding check or onboarding form is shown
+                            // instead, skip it and release every awaitLaunchReady()
+                            // waiter so startup work is not parked behind those screens.
+                            if (isCheckingCloudOnboarding || !hasCompletedOnboarding) {
+                                com.finance.splitup.ui.components.LaunchHandoffTarget.handoffShown = true
+                            } else {
+                                com.finance.splitup.ui.components.awaitLaunchReady()
+                            }
+                            // A sign-in can happen mid-session (guest → account, or
+                            // after sign-out) where SplitUpApp was already composed
+                            // and its launch effect will not run again. Start the
+                            // new account's sync/listeners here so cloud data loads.
+                            viewModel.startDeferredLaunchWork()
                             viewModel.checkRemoteSignOutOnce()
                             com.finance.splitup.data.SplitUpMessagingService.uploadTokenToFirestore()
                         }
                     }
                     is com.finance.splitup.viewmodel.AuthState.Unauthenticated -> {
+                        // M11: AuthScreen is an early-return screen; do not replay the
+                        // launch animation over the dashboard if the user signs in later.
+                        com.finance.splitup.ui.components.LaunchHandoffTarget.handoffShown = true
                         // Only wipe local data for a real sign-out (an authenticated session that
                         // ended in this process). At cold start with no Firebase user this must NOT
                         // run, otherwise a returning guest's local data is destroyed on every app
@@ -223,7 +303,12 @@ class MainActivity : FragmentActivity() {
                             viewModel.clearLocalDataOnSignOut()
                         }
                     }
-                    else -> {}
+                    is com.finance.splitup.viewmodel.AuthState.EmailVerificationPending -> {
+                        com.finance.splitup.ui.components.LaunchHandoffTarget.handoffShown = true
+                    }
+                    else -> {
+                        com.finance.splitup.ui.components.LaunchHandoffTarget.handoffShown = true
+                    }
                 }
             }
 
@@ -319,6 +404,8 @@ fun SplitUpApp(
             var invitePreview by remember { mutableStateOf<com.finance.splitup.data.InvitePreview?>(null) }
             var inviteToken by remember { mutableStateOf<String?>(null) }
             var inviteFailed by remember { mutableStateOf(false) }
+            // L2: a friend link never adds anyone silently; it asks first.
+            var pendingFriendLink by remember { mutableStateOf<Pair<String, String>?>(null) }
 
             LaunchedEffect(authState, pendingInvite) {
                 val pending = pendingInvite ?: return@LaunchedEffect
@@ -369,9 +456,45 @@ fun SplitUpApp(
                 )
             }
 
+            // L2: confirm a friend deep link before anything is stored.
+            pendingFriendLink?.let { (name, email) ->
+                val friendLinkTitle = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.friend_link_title)
+                val friendLinkBody = androidx.compose.ui.res.stringResource(
+                    com.finance.splitup.R.string.friend_link_body, name, email
+                )
+                val friendLinkAdd = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.friend_link_add)
+                val friendLinkCancel = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.friend_link_cancel)
+                val friendLinkAdded = androidx.compose.ui.res.stringResource(com.finance.splitup.R.string.friend_link_added, name)
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { pendingFriendLink = null },
+                    title = { androidx.compose.material3.Text(friendLinkTitle) },
+                    text = { androidx.compose.material3.Text(friendLinkBody) },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = {
+                            pendingFriendLink = null
+                            viewModel.addRecentFriend(name, email)
+                            backStack.add(FindFriendsRoute)
+                            com.finance.splitup.data.UiMessage.show(friendLinkAdded)
+                        }) {
+                            androidx.compose.material3.Text(friendLinkAdd)
+                        }
+                    },
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(onClick = { pendingFriendLink = null }) {
+                            androidx.compose.material3.Text(friendLinkCancel)
+                        }
+                    }
+                )
+            }
+
     LaunchedEffect(Unit) {
         // Keep WorkManager, OneSignal and Firestore listeners off the first frames.
         com.finance.splitup.ui.components.awaitLaunchReady()
+        // M11: never run startup work behind the lock screen. Wait until unlocked.
+        if (viewModel.isBiometricLockEnabled && !isAppUnlocked) {
+            androidx.compose.runtime.snapshotFlow { viewModel.isBiometricLockEnabled && !isAppUnlocked }
+                .first { locked -> !locked }
+        }
         viewModel.startDeferredLaunchWork()
         val constraints = androidx.work.Constraints.Builder()
             .setRequiredNetworkType(androidx.work.NetworkType.NOT_REQUIRED)
@@ -431,7 +554,11 @@ fun SplitUpApp(
         }
     }
 
-    LaunchedEffect(currentIntent) {
+    // M11: a deep link (including addRecentFriend) must not run behind the lock
+    // overlay. The intent is left untouched while locked; unlocking flips
+    // isAppUnlocked and restarts this effect, which then handles it.
+    LaunchedEffect(currentIntent, isAppUnlocked) {
+        if (viewModel.isBiometricLockEnabled && !isAppUnlocked) return@LaunchedEffect
         val activity = context as? FragmentActivity
         val intent = currentIntent ?: activity?.intent ?: return@LaunchedEffect
         val data = intent.data
@@ -502,9 +629,17 @@ fun SplitUpApp(
                 )
                 return@LaunchedEffect
             } else if (!userEmail.isNullOrBlank()) {
-                viewModel.addRecentFriend(userName, userEmail)
-                backStack.add(FindFriendsRoute)
-                UiMessage.show("Added $userName to friends!")
+                // L2: any app can launch splitup://user?email=…&name=…, so this
+                // link is untrusted input: only a signed-in account may use it,
+                // the email must look like a real address, and the user confirms
+                // it in a dialog before it is added.
+                if (authState is com.finance.splitup.viewmodel.AuthState.Authenticated &&
+                    com.finance.splitup.data.LinkValidation.isValidFriendEmail(userEmail)
+                ) {
+                    val cleanEmail = userEmail.trim()
+                    val cleanName = com.finance.splitup.data.LinkValidation.friendDisplayName(userName, cleanEmail)
+                    pendingFriendLink = cleanName to cleanEmail
+                }
                 return@LaunchedEffect
             }
         }
@@ -614,6 +749,10 @@ fun SplitUpApp(
                         isAppUnlocked = false
                     }
                 }
+            } else if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                // M5: re-check "Sign out other devices" whenever the app comes back
+                // to the foreground, not only when the account first signed in.
+                viewModel.checkRemoteSignOutNow()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -622,7 +761,24 @@ fun SplitUpApp(
         }
     }
 
+    // M5: also re-check periodically while the screen is visible, so an open
+    // phone obeys a remote sign-out without needing a background/foreground trip.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000L)
+            if (lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                viewModel.checkRemoteSignOutNow()
+            }
+        }
+    }
+
     if (viewModel.isBiometricLockEnabled && !isAppUnlocked) {
+        // M11: the lock screen is an early-return screen; skip the launch hand-off
+        // and release awaitLaunchReady() waiters (while startup work itself waits
+        // for isAppUnlocked above).
+        LaunchedEffect(Unit) {
+            com.finance.splitup.ui.components.LaunchHandoffTarget.handoffShown = true
+        }
         BiometricLockOverlay(onUnlocked = { isAppUnlocked = true })
         return
     }
@@ -700,8 +856,8 @@ fun SplitUpApp(
         navigationSuiteItems = {
             if (isTopLevelRoute) {
                 item(
-                    icon = { Icon(Icons.Rounded.Home, contentDescription = "Dashboard") },
-                    label = { NavLabel("Dashboard") },
+                    icon = { Icon(Icons.Rounded.Home, contentDescription = stringResource(R.string.nav_dashboard)) },
+                    label = { NavLabel(stringResource(R.string.nav_dashboard)) },
                     selected = currentRoute is DashboardRoute,
                     onClick = {
                         if (currentRoute !is DashboardRoute) {
@@ -712,8 +868,8 @@ fun SplitUpApp(
                     colors = navItemColors
                 )
                 item(
-                    icon = { Icon(Icons.Rounded.Person, contentDescription = "Personal") },
-                    label = { NavLabel("Personal") },
+                    icon = { Icon(Icons.Rounded.Person, contentDescription = stringResource(R.string.nav_personal)) },
+                    label = { NavLabel(stringResource(R.string.nav_personal)) },
                     selected = currentRoute is PersonalExpensesRoute,
                     onClick = {
                         if (currentRoute !is PersonalExpensesRoute) {
@@ -724,8 +880,8 @@ fun SplitUpApp(
                     colors = navItemColors
                 )
                 item(
-                    icon = { Icon(Icons.Rounded.Groups, contentDescription = "Groups") },
-                    label = { NavLabel("Groups") },
+                    icon = { Icon(Icons.Rounded.Groups, contentDescription = stringResource(R.string.nav_groups)) },
+                    label = { NavLabel(stringResource(R.string.nav_groups)) },
                     selected = currentRoute is GroupsRoute,
                     onClick = {
                         if (currentRoute !is GroupsRoute) {
@@ -736,8 +892,8 @@ fun SplitUpApp(
                     colors = navItemColors
                 )
                 item(
-                    icon = { Icon(Icons.Rounded.Settings, contentDescription = "Settings") },
-                    label = { NavLabel("Settings") },
+                    icon = { Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.nav_settings)) },
+                    label = { NavLabel(stringResource(R.string.nav_settings)) },
                     selected = currentRoute is SettingsRoute,
                     onClick = {
                         if (currentRoute !is SettingsRoute) {
@@ -1328,7 +1484,7 @@ fun SplitUpApp(
                     }
                     else -> NavEntry(key) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("Unknown Screen")
+                            Text(stringResource(R.string.nav_unknown_screen))
                         }
                     }
                 }
@@ -1426,7 +1582,11 @@ fun SplitUpApp(
             onSkip = onTourSkip
         )
     }
-    if (!launchHandoffDone && !com.finance.splitup.ui.components.LaunchHandoffTarget.skipHandoff) {
+    // M11: never replay the hand-off after an early-return screen (lock,
+    // onboarding, auth) released its waiters by setting handoffShown = true.
+    if (!launchHandoffDone && !com.finance.splitup.ui.components.LaunchHandoffTarget.skipHandoff &&
+        !com.finance.splitup.ui.components.LaunchHandoffTarget.handoffShown
+    ) {
         com.finance.splitup.ui.components.LaunchHandoffOverlay(
             onFinished = {
                 com.finance.splitup.ui.components.LaunchHandoffTarget.handoffShown = true
@@ -1449,6 +1609,9 @@ private fun isTopLevelTabTransition(from: Any, to: Any): Boolean {
 @Composable
 fun BiometricLockOverlay(onUnlocked: () -> Unit) {
     val context = LocalContext.current
+    // Lint: read strings through LocalResources rather than querying the
+    // captured LocalContext inside non-composable callbacks.
+    val composeResources = androidx.compose.ui.platform.LocalResources.current
     val resetScope = rememberCoroutineScope()
     var isPinMode by remember { mutableStateOf(false) }
 
@@ -1466,8 +1629,8 @@ fun BiometricLockOverlay(onUnlocked: () -> Unit) {
 
         if (biometricManager.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS) {
             val promptInfo = BiometricPrompt.PromptInfo.Builder()
-                .setTitle("SplitUp Security")
-                .setSubtitle("Unlock SplitUp using biometrics or device PIN")
+                .setTitle(composeResources.getString(R.string.lock_title))
+                .setSubtitle(composeResources.getString(R.string.lock_prompt_subtitle))
                 .setAllowedAuthenticators(authenticators)
                 .build()
 
@@ -1527,7 +1690,7 @@ fun BiometricLockOverlay(onUnlocked: () -> Unit) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.Lock,
-                        contentDescription = "Lock",
+                        contentDescription = stringResource(R.string.lock_cd_lock),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(44.dp)
                     )
@@ -1535,14 +1698,14 @@ fun BiometricLockOverlay(onUnlocked: () -> Unit) {
             }
             Spacer(modifier = Modifier.height(24.dp))
             Text(
-                text = "SplitUp Security",
+                text = stringResource(R.string.lock_title),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = if (canUseBiometrics) "Biometric & Security Protection Active" else "PIN protection active",
+                text = if (canUseBiometrics) stringResource(R.string.lock_subtitle_biometric) else stringResource(R.string.lock_subtitle_pin),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1605,16 +1768,20 @@ fun BiometricLockOverlay(onUnlocked: () -> Unit) {
                                     lockoutUntil = System.currentTimeMillis() + wait * 1000L
                                     nowMs = System.currentTimeMillis()
                                     prefs.edit().putLong(KEY_PIN_LOCKOUT_UNTIL, lockoutUntil).apply()
-                                    pinError = com.finance.splitup.data.PinSecurity.lockoutMessage(wrongAttempts)
+                                    pinError = if (wait < 60L) {
+                                        composeResources.getString(R.string.lock_too_many_seconds, wait.toInt())
+                                    } else {
+                                        composeResources.getString(R.string.lock_too_many_minutes, (wait / 60L).toInt())
+                                    }
                                 } else {
-                                    pinError = "Incorrect PIN"
+                                    pinError = composeResources.getString(R.string.lock_incorrect_pin)
                                 }
                             } else {
                                 pinError = null
                             }
                         }
                     },
-                    label = { Text("Enter 4-Digit Security PIN") },
+                    label = { Text(stringResource(R.string.lock_enter_pin_label)) },
                     isError = pinError != null,
                     supportingText = { pinError?.let { Text(it, color = MaterialTheme.colorScheme.error) } },
                     singleLine = true,
@@ -1626,13 +1793,13 @@ fun BiometricLockOverlay(onUnlocked: () -> Unit) {
                 Spacer(modifier = Modifier.height(12.dp))
                 if (canUseBiometrics) {
                     TextButton(onClick = { isPinMode = false; promptBiometrics() }) {
-                        Text("Use Biometrics / Device Credentials")
+                        Text(stringResource(R.string.lock_use_biometrics))
                     }
                 }
             } else {
                 if (!canUseBiometrics) {
                     TextButton(onClick = { isPinMode = true }) {
-                        Text("Enter PIN")
+                        Text(stringResource(R.string.lock_enter_pin))
                     }
                 }
                 if (canUseBiometrics) Button(
@@ -1644,7 +1811,7 @@ fun BiometricLockOverlay(onUnlocked: () -> Unit) {
                 ) {
                     Icon(Icons.Rounded.Fingerprint, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Unlock with Biometrics", style = SplitUpType.CardTitle)
+                    Text(stringResource(R.string.lock_unlock_biometrics), style = SplitUpType.CardTitle)
                 }
                 if (canUseBiometrics) Spacer(modifier = Modifier.height(12.dp))
                 if (canUseBiometrics) OutlinedButton(
@@ -1656,14 +1823,14 @@ fun BiometricLockOverlay(onUnlocked: () -> Unit) {
                 ) {
                     Icon(Icons.Rounded.Pin, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Enter PIN Fallback", fontSize = 14.sp)
+                    Text(stringResource(R.string.lock_enter_pin_fallback), fontSize = 14.sp)
                 }
             }
 
             if (savedPin.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    "No app PIN is set on this phone. Unlock with biometrics, or set a PIN in Settings → Security after you unlock.",
+                    stringResource(R.string.lock_no_pin_set),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -1674,19 +1841,15 @@ fun BiometricLockOverlay(onUnlocked: () -> Unit) {
             // This wipes the local copy only; cloud data comes back on sign-in.
             Spacer(modifier = Modifier.height(20.dp))
             TextButton(onClick = { showResetDialog = true }) {
-                Text("Forgot PIN? Reset app data", color = MaterialTheme.colorScheme.error)
+                Text(stringResource(R.string.lock_forgot_pin), color = MaterialTheme.colorScheme.error)
             }
 
             if (showResetDialog) {
                 AlertDialog(
                     onDismissRequest = { showResetDialog = false },
-                    title = { Text("Reset app data?") },
+                    title = { Text(stringResource(R.string.lock_reset_title)) },
                     text = {
-                        Text(
-                            "This removes the local copy of your data on this phone and signs you out. " +
-                                "Your cloud data is not deleted: sign in again to download it. " +
-                                "Unsynced changes on this phone are lost."
-                        )
+                        Text(stringResource(R.string.lock_reset_body))
                     },
                     confirmButton = {
                         Button(onClick = {
@@ -1704,10 +1867,10 @@ fun BiometricLockOverlay(onUnlocked: () -> Unit) {
                                 try { com.google.firebase.auth.FirebaseAuth.getInstance().signOut() } catch (_: Exception) { }
                                 onUnlocked()
                             }
-                        }) { Text("Reset and sign out") }
+                        }) { Text(stringResource(R.string.lock_reset_confirm)) }
                     },
                     dismissButton = {
-                        TextButton(onClick = { showResetDialog = false }) { Text("Cancel") }
+                        TextButton(onClick = { showResetDialog = false }) { Text(stringResource(R.string.lock_reset_cancel)) }
                     }
                 )
             }

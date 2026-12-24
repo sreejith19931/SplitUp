@@ -64,16 +64,28 @@ class SplitUpMessagingService : FirebaseMessagingService() {
         super.onMessageReceived(remoteMessage)
         AppLog.d(TAG, "From: ${remoteMessage.from}")
 
-        val title = remoteMessage.notification?.title ?: remoteMessage.data["title"]
+        val title = (remoteMessage.notification?.title ?: remoteMessage.data["title"])
+            ?.trim()?.take(200)?.takeIf { it.isNotEmpty() }
             ?: getString(R.string.service_fcm_default_title)
-        val body = remoteMessage.notification?.body ?: remoteMessage.data["body"]
+        val body = (remoteMessage.notification?.body ?: remoteMessage.data["body"])
+            ?.trim()?.take(1000)?.takeIf { it.isNotEmpty() }
             ?: getString(R.string.service_fcm_default_body)
-        val type = remoteMessage.data["type"] ?: "DEFAULT"
-        val requestId = remoteMessage.data["requestId"] ?: ""
-        val groupId = remoteMessage.data["groupId"] ?: ""
+        // Unknown types fall back to the plain channel: a payload cannot pick
+        // an arbitrary channel or inject approval actions.
+        val rawType = remoteMessage.data["type"] ?: "DEFAULT"
+        val type = if (rawType in knownTypes) rawType else "DEFAULT"
+        val requestId = sanitizeId(remoteMessage.data["requestId"])
+        val groupId = sanitizeId(remoteMessage.data["groupId"])
 
         showRichNotification(title, body, type, requestId, groupId)
     }
+
+    private fun sanitizeId(value: String?): String =
+        value?.trim()?.takeIf { it.isNotEmpty() && it.length <= 128 } ?: ""
+
+    private val knownTypes = setOf(
+        "BUDGET_ALERT", "APPROVAL_REQUEST", "PAYMENT_DETECTED", "SUBSCRIPTION"
+    )
 
     private fun showRichNotification(title: String, body: String, type: String, requestId: String, groupId: String) {
         val hasPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -94,7 +106,7 @@ class SplitUpMessagingService : FirebaseMessagingService() {
         if (lastPush != null && now - lastPush < 20_000L) return
         recentPushes[dedupeKey] = now
 
-        createAllNotificationChannels(this)
+        // L5: channels are created once at app start.
 
         val channelId = when (type) {
             "BUDGET_ALERT" -> CHANNEL_BUDGET_ALERTS
@@ -127,14 +139,13 @@ class SplitUpMessagingService : FirebaseMessagingService() {
         }
         val pendingIntent = PendingIntent.getActivity(
             this,
-            System.currentTimeMillis().toInt(),
+            "content|$type|$groupId|$requestId".hashCode(),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val builder = NotificationCompat.Builder(this, channelId)
-            .setSmallIcon(R.mipmap.ic_launcher_round)
-            .setLargeIcon(android.graphics.BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher_round))
+            .setSmallIcon(R.drawable.ic_stat_notify)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -149,17 +160,18 @@ class SplitUpMessagingService : FirebaseMessagingService() {
             )
 
         // Add Actionable Quick-Actions (Approve / Decline) for Group Approvals
-        val notifId = dedupeKey.hashCode() and 0x7FFFFFFF
+        val notifId = (if (requestId.isNotBlank()) "req|$requestId" else dedupeKey)
+            .hashCode() and 0x7FFFFFFF
         if (type == "APPROVAL_REQUEST" && requestId.isNotBlank()) {
             val approveIntent = Intent(this, NotificationActionReceiver::class.java).apply {
-                action = "ACTION_APPROVE_REQUEST"
+                action = ApprovalActionWorker.ACTION_APPROVE
                 putExtra("request_id", requestId)
                 putExtra("group_id", groupId)
                 putExtra("notification_id", notifId)
             }
             val approvePendingIntent = PendingIntent.getBroadcast(
                 this,
-                (System.currentTimeMillis() + 1).toInt(),
+                "approve|$requestId".hashCode(),
                 approveIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
@@ -172,14 +184,14 @@ class SplitUpMessagingService : FirebaseMessagingService() {
             )
 
             val declineIntent = Intent(this, NotificationActionReceiver::class.java).apply {
-                action = "ACTION_DECLINE_REQUEST"
+                action = ApprovalActionWorker.ACTION_DECLINE
                 putExtra("request_id", requestId)
                 putExtra("group_id", groupId)
                 putExtra("notification_id", notifId)
             }
             val declinePendingIntent = PendingIntent.getBroadcast(
                 this,
-                (System.currentTimeMillis() + 2).toInt(),
+                "decline|$requestId".hashCode(),
                 declineIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )

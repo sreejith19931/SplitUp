@@ -35,6 +35,14 @@ class SplitUpApplication : Application() {
             com.finance.splitup.data.AppLog.e("SplitUpApplication", "Firestore configuration failed", e)
         }
 
+        // L5: create every notification channel once at process start instead
+        // of on every notification post.
+        try {
+            com.finance.splitup.data.NotificationHelper.createAllNotificationChannels(this)
+        } catch (e: Exception) {
+            com.finance.splitup.data.AppLog.w("SplitUpApplication", "Notification channel setup failed", e)
+        }
+
         // Restore the last persisted exchange rates so balance computations
         // immediately after restart use the freshest known rates instead of
         // the built-in static fallbacks, before the network refresh returns.

@@ -73,13 +73,60 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun migrate27To28KeepsGroupDataAndAddsMemberAccounts() {
+        val dbName = "migration-27-28"
+        helper.createDatabase(dbName, 27).apply {
+            execSQL(
+                "INSERT INTO user_groups " +
+                    "(id, name, type, members, pendingMembers, memberUids, memberEmails, expenses, " +
+                    "createdBy, ownerEmail, updatedAt, emoji, colorHex, isArchived, requireApproval, " +
+                    "deletedExpenseIds, removedMemberKeys, isDirty) VALUES " +
+                    "('g1','Trip','Trip','[\"Sreejith\"]','[]','[]','[]','[]','Sreejith','sree@x.com',1,'✈️','#3B82F6',0,1,'[]','[]',1)"
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(dbName, 28, true, AppDatabase.MIGRATION_27_28)
+        db.query("SELECT name, ownerEmail, removedMemberKeys, memberAccounts FROM user_groups WHERE id = 'g1'").use { cursor ->
+            assertTrue("the group row survives the upgrade", cursor.moveToFirst())
+            assertEquals("Trip", cursor.getString(0))
+            assertEquals("sree@x.com", cursor.getString(1))
+            assertEquals("[]", cursor.getString(2))
+            assertEquals("[]", cursor.getString(3))
+        }
+    }
+
+    @Test
+    fun migrate28To29KeepsExpenseDataAndAddsFxColumns() {
+        val dbName = "migration-28-29"
+        helper.createDatabase(dbName, 28).apply {
+            execSQL(
+                "INSERT INTO expenses " +
+                    "(id, title, amount, category, date, description, paidBy, currency, paymentMethod, " +
+                    "lineItems, updatedAt, isDirty) VALUES " +
+                    "('e1','Coffee',4.5,'Food','Today','','Sreejith','EUR (€)','Cash','[]',1,1)"
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(dbName, 29, true, AppDatabase.MIGRATION_28_29)
+        db.query("SELECT title, amount, fxRateToEur, fxRateDate FROM expenses WHERE id = 'e1'").use { cursor ->
+            assertTrue("the expense row survives the upgrade", cursor.moveToFirst())
+            assertEquals("Coffee", cursor.getString(0))
+            assertEquals(4.5, cursor.getDouble(1), 0.0001)
+            assertEquals(0.0, cursor.getDouble(2), 0.0001)
+            assertEquals(0L, cursor.getLong(3))
+        }
+    }
+
     /**
      * The whole chain from the oldest exported schema (21) to the current
-     * version. A user who skipped many releases must not crash at start.
+     * version (29). A user who skipped many releases must not crash at start.
      */
     @Test
-    fun fullUpgradeFrom21To27KeepsTheGroupRow() {
-        val dbName = "migration-21-27"
+    fun fullUpgradeFrom21To29KeepsTheGroupRow() {
+        val dbName = "migration-21-29"
         helper.createDatabase(dbName, 21).apply {
             execSQL(
                 "INSERT INTO user_groups " +
@@ -90,14 +137,16 @@ class MigrationTest {
             close()
         }
 
-        val db = helper.runMigrationsAndValidate(dbName, 27, true, *AppDatabase.MIGRATIONS)
-        db.query("SELECT name, createdBy, ownerEmail, removedMemberKeys FROM user_groups WHERE id = 'g1'")
-            .use { cursor ->
-                assertTrue("the group row survives the full upgrade", cursor.moveToFirst())
-                assertEquals("Trip", cursor.getString(0))
-                assertEquals("Sreejith", cursor.getString(1))
-                assertEquals("", cursor.getString(2))
-                assertEquals("[]", cursor.getString(3))
-            }
+        val db = helper.runMigrationsAndValidate(dbName, 29, true, *AppDatabase.MIGRATIONS)
+        db.query(
+            "SELECT name, createdBy, ownerEmail, removedMemberKeys, memberAccounts FROM user_groups WHERE id = 'g1'"
+        ).use { cursor ->
+            assertTrue("the group row survives the full upgrade", cursor.moveToFirst())
+            assertEquals("Trip", cursor.getString(0))
+            assertEquals("Sreejith", cursor.getString(1))
+            assertEquals("", cursor.getString(2))
+            assertEquals("[]", cursor.getString(3))
+            assertEquals("[]", cursor.getString(4))
+        }
     }
 }

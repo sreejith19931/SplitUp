@@ -45,7 +45,8 @@ object NotificationHelper {
     const val CHANNEL_FCM_PAYMENTS = "splitup_payments"
     const val CHANNEL_FCM_SUBSCRIPTIONS = "splitup_subscriptions"
     const val CHANNEL_FCM_DEFAULT = "splitup_fcm_notifications"
-    const val CHANNEL_PAYMENT_DETECTION_CHANNEL = "splitup_payment_detection_channel"
+    // Kept as an alias: the payment listener still uses the old channel id.
+    const val CHANNEL_PAYMENT_DETECTION_CHANNEL = CHANNEL_PAYMENT_DETECTION
 
     /**
      * The ONE place that creates a channel. A second creator in a worker could
@@ -116,8 +117,7 @@ object NotificationHelper {
             Triple(CHANNEL_FCM_APPROVALS, R.string.channel_group_activity_name, NotificationManager.IMPORTANCE_HIGH),
             Triple(CHANNEL_FCM_PAYMENTS, R.string.channel_payment_detection_name, NotificationManager.IMPORTANCE_HIGH),
             Triple(CHANNEL_FCM_SUBSCRIPTIONS, R.string.channel_recurring_bills_name, NotificationManager.IMPORTANCE_DEFAULT),
-            Triple(CHANNEL_FCM_DEFAULT, R.string.channel_cloud_sync_name, NotificationManager.IMPORTANCE_DEFAULT),
-            Triple(CHANNEL_PAYMENT_DETECTION_CHANNEL, R.string.channel_payment_detection_name, NotificationManager.IMPORTANCE_DEFAULT)
+            Triple(CHANNEL_FCM_DEFAULT, R.string.channel_cloud_sync_name, NotificationManager.IMPORTANCE_DEFAULT)
         )
         for ((id, nameRes, importance) in extras) {
             manager.createNotificationChannel(
@@ -149,10 +149,8 @@ object NotificationHelper {
                 }
             }
 
-            val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            if (notificationManager != null) {
-                createAllNotificationChannels(context)
-            }
+            // L5: channels are created once in SplitUpApplication.onCreate; a
+            // per-post create call re-created them on every notification.
 
             val finalTargetScreen = targetScreen ?: when {
                 !groupId.isNullOrBlank() -> "group_detail"
@@ -172,23 +170,28 @@ object NotificationHelper {
 
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
+            // Stable request codes keyed on the target/request, not the clock:
+            // a timestamp code overwrote unrelated notifications under
+            // FLAG_UPDATE_CURRENT and a repeat stacked a duplicate.
+            val contentCode = "content|$finalTargetScreen|${groupId.orEmpty()}|${category.orEmpty()}".hashCode()
             val effectivePendingIntent = pendingIntent ?: PendingIntent.getActivity(
                 context,
-                System.currentTimeMillis().toInt() + (0..1000).random(),
+                contentCode,
                 intent,
                 flags
             )
 
+            // L5: monochrome status-bar icon; no per-post BitmapFactory decode
+            // and no setDefaults(DEFAULT_ALL), which duplicated the sound and
+            // vibration already owned by the HIGH-importance channel.
             val builder = NotificationCompat.Builder(context, channelId)
-                .setSmallIcon(R.mipmap.ic_launcher_round)
-                .setLargeIcon(android.graphics.BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher_round))
+                .setSmallIcon(R.drawable.ic_stat_notify)
                 .setContentTitle(title)
                 .setContentText(message)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(message))
                 .setAutoCancel(true)
                 .setContentIntent(effectivePendingIntent)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setDefaults(NotificationCompat.DEFAULT_ALL)
 
             val dedupeKey = "$channelId|$title|$message|${requestId.orEmpty()}"
             val now = System.currentTimeMillis()
@@ -199,18 +202,25 @@ object NotificationHelper {
             if (lastPost != null && now - lastPost < DEDUPE_WINDOW_MS) return
             recentPosts[dedupeKey] = now
 
-            val notificationId = dedupeKey.hashCode() and 0x7FFFFFFF
+            // A request keeps ONE notification id, so a repeat from another
+            // sync path replaces the shade entry instead of stacking.
+            val notificationId = (if (!requestId.isNullOrBlank()) "req|$requestId" else dedupeKey)
+                .hashCode() and 0x7FFFFFFF
 
-            if ((channelId == CHANNEL_GROUP_ACTIVITY || title.contains("Approval Needed", ignoreCase = true)) && !requestId.isNullOrBlank()) {
+            // Action availability depends on the channel/request, never on the
+            // English title text (which is localized).
+            val hasApprovalActions = !requestId.isNullOrBlank() &&
+                (channelId == CHANNEL_GROUP_ACTIVITY || channelId == CHANNEL_FCM_APPROVALS)
+            if (hasApprovalActions) {
                 val approveIntent = Intent(context, NotificationActionReceiver::class.java).apply {
-                    action = "ACTION_APPROVE_REQUEST"
+                    action = ApprovalActionWorker.ACTION_APPROVE
                     putExtra("request_id", requestId)
                     if (!groupId.isNullOrBlank()) putExtra("group_id", groupId)
                     putExtra("notification_id", notificationId)
                 }
                 val approvePendingIntent = PendingIntent.getBroadcast(
                     context,
-                    (System.currentTimeMillis() + 1).toInt(),
+                    "approve|$requestId".hashCode(),
                     approveIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
@@ -223,14 +233,14 @@ object NotificationHelper {
                 )
 
                 val declineIntent = Intent(context, NotificationActionReceiver::class.java).apply {
-                    action = "ACTION_DECLINE_REQUEST"
+                    action = ApprovalActionWorker.ACTION_DECLINE
                     putExtra("request_id", requestId)
                     if (!groupId.isNullOrBlank()) putExtra("group_id", groupId)
                     putExtra("notification_id", notificationId)
                 }
                 val declinePendingIntent = PendingIntent.getBroadcast(
                     context,
-                    (System.currentTimeMillis() + 2).toInt(),
+                    "decline|$requestId".hashCode(),
                     declineIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )

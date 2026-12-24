@@ -30,7 +30,10 @@ object UpdateChecker {
             }
             installer == PLAY_STORE_PACKAGE
         } catch (e: Exception) {
-            false
+            // L6: fail closed. If the installer cannot be read, treat the
+            // install as Play-distributed so the GitHub self-update path is
+            // never offered on a Play build (Play policy).
+            true
         }
     }
 

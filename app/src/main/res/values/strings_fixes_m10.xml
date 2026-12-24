@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Notifications hub copy -->
+    <plurals name="notifications_alerts_attention">
+        <item quantity="one">%1$d item needs your attention</item>
+        <item quantity="other">%1$d items need your attention</item>
+    </plurals>
+    <plurals name="notifications_clear_title">
+        <item quantity="one">Clear this alert?</item>
+        <item quantity="other">Clear all %1$d alerts?</item>
+    </plurals>
+    <plurals name="notifications_clear_body_pending">
+        <item quantity="one">1 pending approval request will be declined. This cannot be undone.</item>
+        <item quantity="other">%1$d pending approval requests will be declined. This cannot be undone.</item>
+    </plurals>
+    <string name="notifications_clear_body_no_pending">This removes every alert from the list. Pending approval requests are not touched.</string>
+
+    <!-- Group member counts and name joining -->
+    <plurals name="group_member_count">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
+    <string name="group_names_and">and</string>
+
+    <!-- Bottom navigation and fallback screen -->
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_personal">Personal</string>
+    <string name="nav_groups">Groups</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_unknown_screen">Unknown Screen</string>
+
+    <!-- App lock overlay -->
+    <string name="lock_cd_lock">Lock</string>
+    <string name="lock_title">SplitUp Security</string>
+    <string name="lock_prompt_subtitle">Unlock SplitUp using biometrics or device PIN</string>
+    <string name="lock_subtitle_biometric">Biometric &amp; Security Protection Active</string>
+    <string name="lock_subtitle_pin">PIN protection active</string>
+    <string name="lock_enter_pin_label">Enter 4-Digit Security PIN</string>
+    <string name="lock_use_biometrics">Use Biometrics / Device Credentials</string>
+    <string name="lock_enter_pin">Enter PIN</string>
+    <string name="lock_unlock_biometrics">Unlock with Biometrics</string>
+    <string name="lock_enter_pin_fallback">Enter PIN Fallback</string>
+    <string name="lock_no_pin_set">No app PIN is set on this phone. Unlock with biometrics, or set a PIN in Settings – Security after you unlock.</string>
+    <string name="lock_forgot_pin">Forgot PIN? Reset app data</string>
+    <string name="lock_reset_title">Reset app data?</string>
+    <string name="lock_reset_body">This removes the local copy of your data on this phone and signs you out. Your cloud data is not deleted: sign in again to download it. Unsynced changes on this phone are lost.</string>
+    <string name="lock_reset_confirm">Reset and sign out</string>
+    <string name="lock_reset_cancel">Cancel</string>
+    <string name="lock_incorrect_pin">Incorrect PIN</string>
+    <string name="lock_too_many_seconds">Too many attempts. Try again in %1$d seconds.</string>
+    <string name="lock_too_many_minutes">Too many attempts. Try again in %1$d minutes.</string>
+
+    <!-- Approval notifications and messages -->
+    <string name="approval_needed_body_edit">%1$s requested to edit an expense in \'%2$s\'</string>
+    <string name="approval_needed_body_delete">%1$s requested to delete an expense in \'%2$s\'</string>
+    <string name="approval_needed_body_settlement">%1$s requested to record a settlement in \'%2$s\'</string>
+    <string name="approval_request_updated_title">Request Updated • %1$s</string>
+    <string name="approval_request_updated_body">%1$s updated their %2$s request in \'%3$s\'.</string>
+    <string name="notify_request_withdrawn_title">Request Withdrawn • %1$s</string>
+    <string name="notify_request_withdrawn_body">%1$s withdrew their %2$s request in \'%3$s\'.</string>
+    <string name="notify_request_pending_title">Already Pending</string>
+    <string name="notify_pending_edit_body">Your edit request in \'%1$s\' is already awaiting approval from %2$s.</string>
+    <string name="notify_pending_delete_body">Your delete request in \'%1$s\' is already awaiting approval from %2$s.</string>
+    <string name="notify_pending_settlement_body">Your settlement request in \'%1$s\' is already awaiting approval from %2$s.</string>
+    <string name="notify_pending_change_body">Your request in \'%1$s\' is already awaiting approval from %2$s.</string>
+    <string name="notify_request_failed_body">%1$s\'s %2$s in \'%3$s\' failed to apply.</string>
+    <string name="notify_settlement_approved_title">Settlement Approved!</string>
+    <string name="notify_settlement_approved_body">Approved settlement payment from %1$s in \'%2$s\'</string>
+    <string name="notify_settlement_declined_title">Settlement Declined</string>
+    <string name="notify_settlement_declined_body">Declined settlement payment from %1$s in \'%2$s\'</string>
+    <string name="notify_requester_approved_body">%1$s approved your %2$s in \'%3$s\'.</string>
+    <string name="notify_requester_declined_body">%1$s declined your %2$s in \'%3$s\'.</string>
+    <string name="notify_label_edit">expense edit</string>
+    <string name="notify_label_delete">expense delete</string>
+    <string name="notify_label_settlement">settlement</string>
+    <string name="notify_label_change">change</string>
+    <string name="notify_label_request">request</string>
+
+    <!-- Budget, large amount and invitation notifications -->
+    <string name="notify_budget_exceeded_title">SplitUp Budget Exceeded</string>
+    <string name="notify_budget_exceeded_body">Warning: Adding \'%1$s\' (%2$s%3$s) exceeds your monthly %4$s budget limit (%5$s%6$s)!</string>
+    <string name="notify_budget_alert_title">SplitUp Budget Alert</string>
+    <string name="notify_budget_alert_body">Alert: %1$s spending is at %2$d%% of monthly limit (%3$s%4$s).</string>
+    <string name="notify_high_income_title">High Income Recorded</string>
+    <string name="notify_high_income_body">You logged income \'%1$s\' of %2$s%3$s.</string>
+    <string name="notify_high_expense_title">High-Value Expense Logged</string>
+    <string name="notify_high_expense_body">You logged \'%1$s\' of %2$s%3$s under \'%4$s\'.</string>
+    <string name="notify_investment_title">Investment Recorded</string>
+    <string name="notify_investment_body">You logged investment \'%1$s\' of %2$s%3$s.</string>
+    <string name="notify_invite_accepted_title">Invitation Accepted!</string>
+    <string name="notify_invite_accepted_body">You joined the group \'%1$s\'.</string>
+    <string name="notify_invite_declined_title">Invitation Declined</string>
+    <string name="notify_invite_declined_body">You declined the invitation to join \'%1$s\'.</string>
+</resources>

@@ -1,5 +1,9 @@
 # SplitUp UI review
 
+> **Status (24 December 2026): historical snapshot** of the 1.6.4-alpha build.
+> UI changes since then are listed in `CHANGELOG.md`; recheck any open item on
+> the current 1.7.6 build before acting on it.
+
 Build reviewed: `1.6.4-alpha` (versionCode 25), POCO 25053PC47G (1280 x 2772, 452 dpi).
 Date: 10 Dec 2026.
 

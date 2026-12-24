@@ -60,19 +60,6 @@ class CloudSyncWorker(
                 } else true
 
                 if (hasPermission) {
-                    // One creator for every channel, with the name from a string resource.
-                    NotificationHelper.createAllNotificationChannels(applicationContext)
-
-                    val intent = android.content.Intent(applicationContext, com.finance.splitup.MainActivity::class.java).apply {
-                        flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    }
-                    val pendingIntent = android.app.PendingIntent.getActivity(
-                        applicationContext,
-                        System.currentTimeMillis().toInt(),
-                        intent,
-                        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
-                    )
-
                     val latest = trulyNewRemoteExpenses.maxByOrNull { it.updatedAt }
                     val titleText = if (trulyNewRemoteExpenses.size == 1 && latest != null) {
                         applicationContext.getString(
@@ -95,19 +82,14 @@ class CloudSyncWorker(
                         applicationContext.getString(com.finance.splitup.R.string.service_sync_updates_body)
                     }
 
-                    val builder = androidx.core.app.NotificationCompat.Builder(applicationContext, "splitup_cloud_sync_notifications")
-                        .setSmallIcon(com.finance.splitup.R.mipmap.ic_launcher_round)
-                        .setLargeIcon(android.graphics.BitmapFactory.decodeResource(applicationContext.resources, com.finance.splitup.R.mipmap.ic_launcher_round))
-                        .setContentTitle(titleText)
-                        .setContentText(bodyText)
-                        .setAutoCancel(true)
-                        .setContentIntent(pendingIntent)
-                        .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
-                        .setDefaults(androidx.core.app.NotificationCompat.DEFAULT_ALL)
-
-                    @android.annotation.SuppressLint("MissingPermission")
-                    androidx.core.app.NotificationManagerCompat.from(applicationContext)
-                        .notify(3001, builder.build())
+                    // L5: one notification builder for the whole app (monochrome
+                    // status icon, stable request codes, no duplicate defaults).
+                    NotificationHelper.post(
+                        context = applicationContext,
+                        title = titleText,
+                        message = bodyText,
+                        channelId = NotificationHelper.CHANNEL_CLOUD_SYNC
+                    )
                 }
             }
 

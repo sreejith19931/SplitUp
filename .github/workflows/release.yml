@@ -15,19 +15,13 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # Pin the exact JDK that built the tested release APK locally:
-      # JetBrains Runtime 25.0.4b508.27 (the Android Studio JBR).
-      - name: Set up JetBrains Runtime 25.0.4b508.27 (same JDK as the tested build)
-        run: |
-          set -euo pipefail
-          curl -fsSL -o "$RUNNER_TEMP/jbr.tar.gz" "https://cache-redirector.jetbrains.com/intellij-jbr/jbrsdk-25.0.4-linux-x64-b508.27.tar.gz"
-          mkdir -p "$RUNNER_TEMP/jbr"
-          tar -xzf "$RUNNER_TEMP/jbr.tar.gz" -C "$RUNNER_TEMP/jbr"
-          JBR_DIR=$(ls -d "$RUNNER_TEMP"/jbr/jbrsdk* | head -1)
-          echo "JAVA_HOME=$JBR_DIR" >> "$GITHUB_ENV"
-          echo "$JBR_DIR/bin" >> "$GITHUB_PATH"
-          "$JBR_DIR/bin/java" -version
+      # JetBrains Runtime 25.0.4b508.27 (the Android Studio JBR). Shared with ci.yml.
+      - name: Set up JetBrains Runtime 25.0.4b508.27
+        uses: ./.github/actions/setup-jbr
 
       - name: Require a release tag that matches the app version
         run: |
@@ -50,46 +44,46 @@ jobs:
       - name: Grant Execute Permission for Gradle
         run: chmod +x gradlew
 
-      - name: Sync Version & Changelogs to Docs
-        run: |
-          python scripts/sync_release_version.py
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          git add README.md landing
-          # Only react to changes the sync itself made — unrelated worktree
-          # noise (e.g. chmod on gradlew) must not trigger a bogus commit.
-          if ! git diff --quiet -- README.md landing || ! git diff --staged --quiet -- README.md landing; then
-            git commit -m "chore: auto-sync version and changelogs [skip ci]"
-            git push origin HEAD:main || echo "sync commit could not be pushed (non-branch checkout); release continues"
-          else
-            echo "Docs already in sync — nothing to commit"
-          fi
-
       - name: Restore google-services.json
+        env:
+          # Secrets are passed as env vars, never interpolated into the script.
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ -n "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}" ]; then
-            echo "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}" | base64 --decode > app/google-services.json
-          elif [ -n "${{ secrets.GOOGLE_SERVICES_JSON }}" ]; then
-            echo '${{ secrets.GOOGLE_SERVICES_JSON }}' > app/google-services.json
-          elif [ -f "app/google-services.json.template" ]; then
-            cp app/google-services.json.template app/google-services.json
+          # Unlike CI, a release must never fall back to the template file:
+          # a build without the real Firebase project does not work on phones.
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+          elif [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          else
+            echo "::error::Neither GOOGLE_SERVICES_JSON_BASE64 nor GOOGLE_SERVICES_JSON is set; refusing to build a release without the real Firebase config"
+            exit 1
           fi
+          test -s app/google-services.json
 
       - name: Decode Keystore & Configure Environment
+        env:
+          SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "${{ secrets.SIGNING_KEY_BASE64 }}" ]; then
-            echo "${{ secrets.SIGNING_KEY_BASE64 }}" | base64 --decode > app/release.keystore
-            echo "KEYSTORE_FILE=app/release.keystore" >> $GITHUB_ENV
-            echo "STORE_PASSWORD=${{ secrets.STORE_PASSWORD }}" >> $GITHUB_ENV
-            echo "KEY_ALIAS=${{ secrets.KEY_ALIAS }}" >> $GITHUB_ENV
-            echo "KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}" >> $GITHUB_ENV
+          if [ -n "$SIGNING_KEY_BASE64" ]; then
+            printf '%s' "$SIGNING_KEY_BASE64" | base64 --decode > app/release.keystore
+            printf 'KEYSTORE_FILE=%s\n' "app/release.keystore" >> "$GITHUB_ENV"
+            printf 'STORE_PASSWORD=%s\n' "$STORE_PASSWORD" >> "$GITHUB_ENV"
+            printf 'KEY_ALIAS=%s\n' "$KEY_ALIAS" >> "$GITHUB_ENV"
+            printf 'KEY_PASSWORD=%s\n' "$KEY_PASSWORD" >> "$GITHUB_ENV"
           fi
 
       - name: Refuse to publish an unsigned build
+        env:
+          SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
         run: |
           # Gap #41: without the signing secrets the Gradle build still succeeds
           # and produces unsigned files. Never attach those to a release.
-          if [ -z "${{ secrets.SIGNING_KEY_BASE64 }}" ]; then
+          if [ -z "$SIGNING_KEY_BASE64" ]; then
             echo "::error::SIGNING_KEY_BASE64 is missing; refusing to publish an unsigned release"
             exit 1
           fi
@@ -109,7 +103,13 @@ jobs:
           set -euo pipefail
           EXPECTED="20:DF:F4:97:2F:91:10:3B:99:7A:49:BB:79:C7:E8:97:62:39:DF:40:03:FB:96:86:10:FA:E0:23:B5:E1:B0:77"
           WANT=$(echo "$EXPECTED" | tr -d ':' | tr 'A-F' 'a-f')
+          # buildToolsVersion is pinned in app/build.gradle.kts; use that
+          # version when the runner has it, otherwise the newest installed.
           BT="$ANDROID_HOME/build-tools/36.0.0"
+          if [ ! -x "$BT/apksigner" ]; then
+            BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          fi
+          test -x "$BT/apksigner"
           for APK in app/build/outputs/apk/release/*.apk; do
             echo "Checking $APK"
             "$BT/apksigner" verify --print-certs "$APK"
@@ -190,3 +190,29 @@ jobs:
             echo "Uploaded the release APK to $TAG."
           fi
           # The AAB is never attached to a GitHub release; it lives in the workflow artifact only.
+
+      # Only push the docs sync commit after tests, the signed build, the
+      # signature check, the reflection check, the release creation and the APK
+      # upload have all passed. It runs last so sync_release_version.py can read
+      # the new APK asset (URL, size, SHA-256) from the GitHub release. A failing
+      # release must not leave a version bump on main.
+      - name: Sync Version & Changelogs to Docs
+        run: |
+          set -euo pipefail
+          python3 scripts/sync_release_version.py
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git add README.md landing
+          # Only react to changes the sync itself made — unrelated worktree
+          # noise (e.g. chmod on gradlew) must not trigger a bogus commit.
+          if ! git diff --quiet -- README.md landing || ! git diff --staged --quiet -- README.md landing; then
+            git commit -m "chore: auto-sync release $GITHUB_REF_NAME [skip ci]"
+            # Hard fail: a release whose docs never reached main leaves the site
+            # showing stale APK facts. Rebase once in case main moved during the
+            # long build.
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort || true; echo "::error::sync commit conflicts with main; resolve manually"; exit 1; }
+            git push origin HEAD:main
+          else
+            echo "Docs already in sync - nothing to commit"
+          fi

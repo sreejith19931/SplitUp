@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mitteilungszentrale -->
+    <plurals name="notifications_alerts_attention">
+        <item quantity="one">%1$d Eintrag erfordert deine Aufmerksamkeit</item>
+        <item quantity="other">%1$d Einträge erfordern deine Aufmerksamkeit</item>
+    </plurals>
+    <plurals name="notifications_clear_title">
+        <item quantity="one">Diesen Hinweis löschen?</item>
+        <item quantity="other">Alle %1$d Hinweise löschen?</item>
+    </plurals>
+    <plurals name="notifications_clear_body_pending">
+        <item quantity="one">1 offene Freigabeanfrage wird abgelehnt. Das kann nicht rückgängig gemacht werden.</item>
+        <item quantity="other">%1$d offene Freigabeanfragen werden abgelehnt. Das kann nicht rückgängig gemacht werden.</item>
+    </plurals>
+    <string name="notifications_clear_body_no_pending">Dadurch werden alle Hinweise aus der Liste entfernt. Offene Freigabeanfragen bleiben unberührt.</string>
+
+    <!-- Gruppenmitglieder und Namensliste -->
+    <plurals name="group_member_count">
+        <item quantity="one">%1$d Mitglied</item>
+        <item quantity="other">%1$d Mitglieder</item>
+    </plurals>
+    <string name="group_names_and">und</string>
+
+    <!-- Navigation und Fallback-Bildschirm -->
+    <string name="nav_dashboard">Übersicht</string>
+    <string name="nav_personal">Persönlich</string>
+    <string name="nav_groups">Gruppen</string>
+    <string name="nav_settings">Einstellungen</string>
+    <string name="nav_unknown_screen">Unbekannter Bildschirm</string>
+
+    <!-- App-Sperre -->
+    <string name="lock_cd_lock">Sperre</string>
+    <string name="lock_title">SplitUp-Sicherheit</string>
+    <string name="lock_prompt_subtitle">SplitUp mit Biometrie oder Geräte-PIN entsperren</string>
+    <string name="lock_subtitle_biometric">Biometrie- und Sicherungsschutz aktiv</string>
+    <string name="lock_subtitle_pin">PIN-Schutz aktiv</string>
+    <string name="lock_enter_pin_label">4-stellige Sicherheits-PIN eingeben</string>
+    <string name="lock_use_biometrics">Biometrie / Geräte-Anmeldedaten verwenden</string>
+    <string name="lock_enter_pin">PIN eingeben</string>
+    <string name="lock_unlock_biometrics">Mit Biometrie entsperren</string>
+    <string name="lock_enter_pin_fallback">PIN als Ersatz verwenden</string>
+    <string name="lock_no_pin_set">Auf diesem Telefon ist keine App-PIN festgelegt. Entsperre mit Biometrie oder lege nach dem Entsperren eine PIN unter Einstellungen – Sicherheit fest.</string>
+    <string name="lock_forgot_pin">PIN vergessen? App-Daten zurücksetzen</string>
+    <string name="lock_reset_title">App-Daten zurücksetzen?</string>
+    <string name="lock_reset_body">Dadurch wird die lokale Kopie deiner Daten auf diesem Telefon entfernt und du wirst abgemeldet. Deine Cloud-Daten werden nicht gelöscht: Melde dich erneut an, um sie herunterzuladen. Nicht synchronisierte Änderungen auf diesem Telefon gehen verloren.</string>
+    <string name="lock_reset_confirm">Zurücksetzen und abmelden</string>
+    <string name="lock_reset_cancel">Abbrechen</string>
+    <string name="lock_incorrect_pin">Falsche PIN</string>
+    <string name="lock_too_many_seconds">Zu viele Versuche. Versuche es in %1$d Sekunden erneut.</string>
+    <string name="lock_too_many_minutes">Zu viele Versuche. Versuche es in %1$d Minuten erneut.</string>
+
+    <!-- Freigabe-Benachrichtigungen -->
+    <string name="approval_needed_body_edit">%1$s möchte eine Ausgabe in \'%2$s\' bearbeiten</string>
+    <string name="approval_needed_body_delete">%1$s möchte eine Ausgabe in \'%2$s\' löschen</string>
+    <string name="approval_needed_body_settlement">%1$s möchte eine Ausgleichszahlung in \'%2$s\' erfassen</string>
+    <string name="approval_request_updated_title">Anfrage aktualisiert • %1$s</string>
+    <string name="approval_request_updated_body">%1$s hat die Anfrage (%2$s) in \'%3$s\' aktualisiert.</string>
+    <string name="notify_request_withdrawn_title">Anfrage zurückgezogen • %1$s</string>
+    <string name="notify_request_withdrawn_body">%1$s hat die Anfrage (%2$s) in \'%3$s\' zurückgezogen.</string>
+    <string name="notify_request_pending_title">Bereits offen</string>
+    <string name="notify_pending_edit_body">Deine Bearbeitungsanfrage in \'%1$s\' wartet bereits auf die Freigabe durch %2$s.</string>
+    <string name="notify_pending_delete_body">Deine Löschanfrage in \'%1$s\' wartet bereits auf die Freigabe durch %2$s.</string>
+    <string name="notify_pending_settlement_body">Deine Ausgleichsanfrage in \'%1$s\' wartet bereits auf die Freigabe durch %2$s.</string>
+    <string name="notify_pending_change_body">Deine Anfrage in \'%1$s\' wartet bereits auf die Freigabe durch %2$s.</string>
+    <string name="notify_request_failed_body">Die %2$s von %1$s in \'%3$s\' konnte nicht angewendet werden.</string>
+    <string name="notify_settlement_approved_title">Ausgleich genehmigt!</string>
+    <string name="notify_settlement_approved_body">Ausgleichszahlung von %1$s in \'%2$s\' genehmigt</string>
+    <string name="notify_settlement_declined_title">Ausgleich abgelehnt</string>
+    <string name="notify_settlement_declined_body">Ausgleichszahlung von %1$s in \'%2$s\' abgelehnt</string>
+    <string name="notify_requester_approved_body">%1$s hat deine %2$s in \'%3$s\' genehmigt.</string>
+    <string name="notify_requester_declined_body">%1$s hat deine %2$s in \'%3$s\' abgelehnt.</string>
+    <string name="notify_label_edit">Ausgabenänderung</string>
+    <string name="notify_label_delete">Ausgabenlöschung</string>
+    <string name="notify_label_settlement">Ausgleichszahlung</string>
+    <string name="notify_label_change">Änderung</string>
+    <string name="notify_label_request">Anfrage</string>
+
+    <!-- Budget-, Großbetrag- und Einladungs-Benachrichtigungen -->
+    <string name="notify_budget_exceeded_title">SplitUp Budget überschritten</string>
+    <string name="notify_budget_exceeded_body">Warnung: \'%1$s\' (%2$s%3$s) hinzuzufügen überschreitet dein monatliches Budgetlimit für %4$s (%5$s%6$s)!</string>
+    <string name="notify_budget_alert_title">SplitUp Budget-Hinweis</string>
+    <string name="notify_budget_alert_body">Hinweis: Ausgaben für %1$s liegen bei %2$d%% des Monatslimits (%3$s%4$s).</string>
+    <string name="notify_high_income_title">Hohe Einnahme erfasst</string>
+    <string name="notify_high_income_body">Du hast Einnahmen \'%1$s\' über %2$s%3$s erfasst.</string>
+    <string name="notify_high_expense_title">Hohe Ausgabe erfasst</string>
+    <string name="notify_high_expense_body">Du hast \'%1$s\' über %2$s%3$s in \'%4$s\' erfasst.</string>
+    <string name="notify_investment_title">Investition erfasst</string>
+    <string name="notify_investment_body">Du hast die Investition \'%1$s\' über %2$s%3$s erfasst.</string>
+    <string name="notify_invite_accepted_title">Einladung angenommen!</string>
+    <string name="notify_invite_accepted_body">Du bist der Gruppe \'%1$s\' beigetreten.</string>
+    <string name="notify_invite_declined_title">Einladung abgelehnt</string>
+    <string name="notify_invite_declined_body">Du hast die Einladung zur Gruppe \'%1$s\' abgelehnt.</string>
+</resources>

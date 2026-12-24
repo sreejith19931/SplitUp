@@ -41,7 +41,7 @@
   "applicationCategory": "FinanceApplication",
   "applicationSubCategory": "Bill splitting",
   "operatingSystem": "Android 8.0+",
-  "softwareVersion": "1.7.3",
+  "softwareVersion": "1.7.6",
   "fileSize": "69.5MB",
   "downloadUrl": "https://github.com/sreejith19931/SplitUp/releases/download/v1.7.3/SplitUp.v1.7.3.apk",
   "description": "SplitUp is a free Android app that splits shared bills with friends and family.",
@@ -65,7 +65,7 @@
     "name": "Sreejith Rajagopalan",
     "url": "https://github.com/sreejith19931"
   },
-  "dateModified": "2026-12-16",
+  "dateModified": "2026-12-24",
   "installUrl": "https://play.google.com/apps/testing/com.finance.splitup"
 }
 </script>
@@ -95,7 +95,7 @@
       "name": "Do I need an account?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "No for local use. Your data stays on the phone without an account. Sign in with Google only if you want cloud sync across devices."
+        "text": "No for local use. Your data stays on the phone without an account. Sign in with Google or an email and password only if you want cloud sync across devices."
       }
     },
     {
@@ -119,7 +119,7 @@
       "name": "Is the Play build the same as the GitHub APK?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "They share the same code, but they are separate builds: the closed test carries 1.7.3 (29), while the GitHub APK is v1.7.3. Google Play may sign its build with a different key from the GitHub release key. If Android refuses to install one over the other, back up first, uninstall the old build, then install the other one."
+        "text": "They share the same code, but they are separate builds: the closed test currently carries 1.7.3, the current build is 1.7.6 (32), and the latest GitHub APK is v1.7.3. Google Play may sign its build with a different key from the GitHub release key. If Android refuses to install one over the other, back up first, uninstall the old build, then install the other one."
       }
     },
     {
@@ -135,7 +135,7 @@
       "name": "Does my data leave my phone?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Not unless you turn on cloud sync. Your expenses stay on your phone; sync is off by default and needs your Google sign-in. With sync on, expenses, groups and receipt photos are stored in Firebase over HTTPS/TLS. Push notifications use OneSignal, and this website uses Vercel Analytics."
+        "text": "Not unless you turn on cloud sync. Your expenses stay on your phone; sync is off by default and needs a SplitUp account (Google or email sign-in). With sync on, expenses, groups and receipt photos are stored in Firebase over HTTPS/TLS. Push notifications use OneSignal, and this website uses Vercel Analytics."
       }
     },
     {
@@ -225,7 +225,7 @@
 
 <div class="status-strip">
   <div class="container strip-inner">
-    <span>SplitUp 1.7.3</span><span>APK v1.7.3 · 69.5 MB</span><span>Android 8.0 and newer</span><span>MIT licence · Open source</span><span>English and German</span>
+    <span>SplitUp 1.7.6</span><span>APK v1.7.3 · 69.5 MB</span><span>Android 8.0 and newer</span><span>MIT licence · Open source</span><span>English and German</span>
     <span class="strip-tagline">Live in closed testing on Google Play</span>
   </div>
 </div>
@@ -260,7 +260,7 @@
       <h2>Built for real shared costs</h2>
       <p class="section-lead">Plain tools for trips, flats and dinners. No ads, and no account needed for local use.</p>
     </div>
-    <div class="feature-grid"><div class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M5 8l7-5 7 5M7 16l5 4 5-4"/></svg></div><h3>Split it fairly</h3><p>Split equally, enter custom amounts, or assign receipt items to the people who shared them. Two members with the same name stay separate.</p></div><div class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg></div><h3>Scan a receipt</h3><p>Photograph a paper receipt and SplitUp reads the items and prices on the phone. Edit any line before you split.</p></div><div class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 8.5c-.5-1-1.5-1.5-3-1.5-1.7 0-3 1-3 2.5s1.3 2 3 2.5 3 1 3 2.5-1.3 2.5-3 2.5c-1.5 0-2.5-.5-3-1.5M12 5v2M12 17v2"/></svg></div><h3>Multi-currency</h3><p>Live exchange rates when you are online, with an offline fallback. Each expense keeps the rate from the day you entered it.</p></div><div class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></div><h3>Private and offline</h3><p>Your data stays on your phone. Turn on sync with your Google account only if you want it. Receipt photos upload only when sync is on.</p></div></div>
+    <div class="feature-grid"><div class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M5 8l7-5 7 5M7 16l5 4 5-4"/></svg></div><h3>Split it fairly</h3><p>Split equally, enter custom amounts, or assign receipt items to the people who shared them. Two members with the same name stay separate.</p></div><div class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg></div><h3>Scan a receipt</h3><p>Photograph a paper receipt and SplitUp reads the items and prices on the phone. Edit any line before you split.</p></div><div class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 8.5c-.5-1-1.5-1.5-3-1.5-1.7 0-3 1-3 2.5s1.3 2 3 2.5 3 1 3 2.5-1.3 2.5-3 2.5c-1.5 0-2.5-.5-3-1.5M12 5v2M12 17v2"/></svg></div><h3>Multi-currency</h3><p>Live exchange rates when you are online, with an offline fallback. Each expense keeps the rate from the day you entered it.</p></div><div class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></div><h3>Private and offline</h3><p>Your data stays on your phone. Turn on sync with your SplitUp account (Google or email) only if you want it. Receipt photos upload only when sync is on.</p></div></div>
   </div>
 </section>
 
@@ -279,11 +279,11 @@
   <div class="container">
     <div class="whatsnew-card">
       <div class="whatsnew-head">
-        <h2>What&#x27;s new in 1.7.3</h2>
+        <h2>What&#x27;s new in 1.7.6</h2>
         <span class="version-chip">Latest release</span>
       </div>
-      <p class="whatsnew-meta">16 Dec 2026 · versionCode 29</p>
-      <ul class="whatsnew-list"><li>One SplitUp mark on the launcher, splash screen and header, with a clean launch reveal.</li><li>A faster first screen: startup work moved off the launch path.</li><li>Deep links open the right screen on a cold or warm start, including Settings and Personal Expenses.</li><li>Sync, invite and contact lookup fixes from phone testing.</li></ul>
+      <p class="whatsnew-meta">24 Dec 2026 · versionCode 32</p>
+      <ul class="whatsnew-list"><li>Signing out with unsynced changes now warns first and never wipes local data when the final sync fails.</li><li>Account deletion asks for your password or a fresh Google sign-in before touching cloud groups, and works for Google-only accounts.</li><li>Sync, notifications, approvals and group rules are fixed for offline, member and owner edge cases: a failed push no longer skips the pull, cross-user notifications and non-owner group updates are allowed by the rules, and Settings Sync Now reports the real result.</li><li>Screenshots are blocked only while the app lock is on.</li></ul>
       <p class="whatsnew-note">The latest GitHub APK is v1.7.3 (69.5 MB). SplitUp 1.7.3 is live in the Google Play closed test.</p>
       <p class="inline-links">
         <a href="/changelog">Read the changelog</a>
@@ -303,7 +303,7 @@
     <div class="install-grid">
       <div class="install-card recommended">
         <h3>Google Play (closed testing) <span class="pill-label">Recommended</span></h3>
-        <p class="install-version">SplitUp 1.7.3 (versionCode 29)</p>
+        <p class="install-version">SplitUp 1.7.3</p>
         <ul class="install-list"><li>Live now for closed testers on Google Play</li><li>Needs a Google account and the Play Store</li><li>Automatic updates</li><li>Signed for Play; may use a different signing key from the GitHub APK</li><li>Help SplitUp reach 12 testers for 14 days to move to public release</li></ul>
         <a class="btn btn-primary" href="https://play.google.com/apps/testing/com.finance.splitup" target="_blank" rel="noopener noreferrer">Join the closed test on Google Play</a>
         <p class="check-block">Live now for closed testers on Google Play. If Play asks for access, join the <a href="https://groups.google.com/g/splitup-testers" target="_blank" rel="noopener noreferrer">splitup-testers group</a> as the fallback.</p>
@@ -330,7 +330,7 @@
   <div class="container privacy-inner">
     <div>
       <h2>Private by default</h2>
-      <p>Your expenses and groups stay on your phone unless you turn on sync with your Google account. Push notifications use OneSignal, and this website uses Vercel Analytics. No ads, no data sale.</p>
+      <p>Your expenses and groups stay on your phone unless you turn on sync with your SplitUp account (Google or email). Push notifications use OneSignal, and this website uses Vercel Analytics. No ads, no data sale.</p>
     </div>
     <div class="privacy-links">
       <a href="/privacy">Privacy Policy</a>
@@ -358,7 +358,7 @@
 </details>
 <details class="faq-item">
   <summary>Do I need an account?</summary>
-  <p>No for local use. Your data stays on the phone without an account. Sign in with Google only if you want cloud sync across devices.</p>
+  <p>No for local use. Your data stays on the phone without an account. Sign in with Google or an email and password only if you want cloud sync across devices.</p>
 </details>
 <details class="faq-item">
   <summary>Does SplitUp speak German?</summary>
@@ -370,7 +370,7 @@
 </details>
 <details class="faq-item">
   <summary>Is the Play build the same as the GitHub APK?</summary>
-  <p>They share the same code, but they are separate builds: the closed test carries 1.7.3 (29), while the GitHub APK is v1.7.3. Google Play may sign its build with a different key from the GitHub release key. If Android refuses to install one over the other, back up first, uninstall the old build, then install the other one.</p>
+  <p>They share the same code, but they are separate builds: the closed test currently carries 1.7.3, the current build is 1.7.6 (32), and the latest GitHub APK is v1.7.3. Google Play may sign its build with a different key from the GitHub release key. If Android refuses to install one over the other, back up first, uninstall the old build, then install the other one.</p>
 </details>
 <details class="faq-item">
   <summary>Where can I download the APK?</summary>
@@ -378,7 +378,7 @@
 </details>
 <details class="faq-item">
   <summary>Does my data leave my phone?</summary>
-  <p>Not unless you turn on cloud sync. Your expenses stay on your phone; sync is off by default and needs your Google sign-in. With sync on, expenses, groups and receipt photos are stored in Firebase over HTTPS/TLS. Push notifications use OneSignal, and this website uses Vercel Analytics.</p>
+  <p>Not unless you turn on cloud sync. Your expenses stay on your phone; sync is off by default and needs a SplitUp account (Google or email sign-in). With sync on, expenses, groups and receipt photos are stored in Firebase over HTTPS/TLS. Push notifications use OneSignal, and this website uses Vercel Analytics.</p>
 </details>
 <details class="faq-item">
   <summary>Does receipt scanning need internet?</summary>

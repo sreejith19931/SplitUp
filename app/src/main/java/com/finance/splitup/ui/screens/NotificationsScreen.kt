@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.annotation.StringRes
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import com.finance.splitup.R
@@ -110,11 +111,13 @@ private fun relativeTime(timestamp: Long, context: android.content.Context): Str
     }
 }
 
+@Composable
 internal fun alertsNeedingAttention(count: Int): String =
-    if (count == 1) "1 item needs your attention" else "$count items need your attention"
+    pluralStringResource(R.plurals.notifications_alerts_attention, count, count)
 
+@Composable
 internal fun clearAllConfirmTitle(count: Int): String =
-    if (count == 1) "Clear this alert?" else "Clear all $count alerts?"
+    pluralStringResource(R.plurals.notifications_clear_title, count, count)
 
 @Composable
 internal fun approvalRequestTypeLabel(type: String): String = when (type) {
@@ -124,11 +127,13 @@ internal fun approvalRequestTypeLabel(type: String): String = when (type) {
     else -> stringResource(R.string.group_request_change)
 }
 
-internal fun clearAllConfirmBody(pendingCount: Int): String = when {
-    pendingCount == 1 -> "1 pending approval request will be declined. This cannot be undone."
-    pendingCount > 1 -> "$pendingCount pending approval requests will be declined. This cannot be undone."
-    else -> "This removes every alert from the list. Pending approval requests are not touched."
-}
+@Composable
+internal fun clearAllConfirmBody(pendingCount: Int): String =
+    if (pendingCount > 0) {
+        pluralStringResource(R.plurals.notifications_clear_body_pending, pendingCount, pendingCount)
+    } else {
+        stringResource(R.string.notifications_clear_body_no_pending)
+    }
 
 private enum class NotificationFilter(@StringRes val labelRes: Int) {
     ALL(R.string.notifications_filter_all),
@@ -318,27 +323,30 @@ fun NotificationsScreen(
         }
     }
 
-    val filteredApprovalRequests = remember(pendingApprovalRequests, selectedFilter, viewModel.currentUserName, viewModel.currentUserEmail) {
-        // Address-aware: a namesake's request to me must stay visible, and my
-        // own outgoing request must not appear as one I can act on.
-        val nonSelf = pendingApprovalRequests.filter { req ->
+    // Address-aware: a namesake's request to me must stay visible, and my
+    // own outgoing request must not appear as one I can act on.
+    val actionableApprovals = remember(pendingApprovalRequests, viewModel.currentUserName, viewModel.currentUserEmail) {
+        pendingApprovalRequests.filter { req ->
             viewModel.isApprovalActionableByMe(req)
         }
+    }
+
+    val filteredApprovalRequests = remember(actionableApprovals, selectedFilter) {
         if (selectedFilter == NotificationFilter.ALL || selectedFilter == NotificationFilter.APPROVALS) {
-            nonSelf
+            actionableApprovals
         } else {
             emptyList()
         }
     }
 
-    // Count only the requests this viewer can act on (the list hides the
-    // viewer's own outgoing requests). A count from the unfiltered list made
-    // "Approvals (1)" open an empty tab.
-    val totalActiveAlertsCount = parsedAlertItems.size + filteredApprovalRequests.size
+    // Totals always come from the UNFILTERED lists. Counting the filtered list
+    // made the chip counts shrink to 0 (and, when the selected category was
+    // empty, hid the filter row entirely so the user could not switch back).
+    val totalActiveAlertsCount = parsedAlertItems.size + actionableApprovals.size
     val hasAnyAlerts = totalActiveAlertsCount > 0
 
     if (showClearAllConfirm) {
-        val pendingCount = filteredApprovalRequests.size
+        val pendingCount = actionableApprovals.size
         AlertDialog(
             onDismissRequest = { showClearAllConfirm = false },
             icon = { Icon(Icons.Rounded.DeleteSweep, contentDescription = null) },
@@ -361,7 +369,9 @@ fun NotificationsScreen(
                             if (parsedAlertItems.isNotEmpty()) {
                                 viewModel.dismissNotifications(parsedAlertItems.map { it.key })
                             }
-                            filteredApprovalRequests.forEach { req ->
+                            // Clear EVERY actionable approval request, not only
+                            // the ones visible under the current filter chip.
+                            actionableApprovals.forEach { req ->
                                 viewModel.rejectGroupRequest(req)
                             }
                             isClearingAll = false
@@ -493,7 +503,7 @@ fun NotificationsScreen(
                         items(NotificationFilter.entries.toTypedArray()) { filter ->
                             val count = when (filter) {
                                 NotificationFilter.ALL -> totalActiveAlertsCount
-                                NotificationFilter.APPROVALS -> filteredApprovalRequests.size
+                                NotificationFilter.APPROVALS -> actionableApprovals.size
                                 NotificationFilter.BALANCES -> parsedAlertItems.filterIsInstance<AlertItem.GroupBalance>().size
                                 NotificationFilter.BUDGETS -> parsedAlertItems.filterIsInstance<AlertItem.Budget>().size
                                 NotificationFilter.SUBSCRIPTIONS -> parsedAlertItems.filterIsInstance<AlertItem.Subscription>().size

@@ -17,6 +17,13 @@ const CERTS_URL =
 
 let cachedCerts = null;
 let cachedCertsAt = 0;
+let cachedCertsTtlMs = 60 * 60 * 1000;
+
+const REQUEST_TIMEOUT_MS = 8000;
+
+function fetchWithTimeout(url, options, timeoutMs = REQUEST_TIMEOUT_MS) {
+  return fetch(url, { ...options, signal: AbortSignal.timeout(timeoutMs) });
+}
 
 // Simple per-instance sliding-window rate limit. Serverless instances are not
 // shared, so this is best-effort protection; a shared store (Redis/Firestore)
@@ -44,13 +51,26 @@ function isRateLimited(uid) {
   return false;
 }
 
+function parseMaxAgeMs(cacheControl) {
+  if (!cacheControl) return null;
+  const match = /(?:^|,)\s*max-age=(\d+)/i.exec(cacheControl);
+  if (!match) return null;
+  const seconds = Number(match[1]);
+  if (!Number.isFinite(seconds)) return null;
+  // Keep Google's rotation window, bounded to 60s..24h so a bad header cannot
+  // pin a stale key forever or force a cert fetch on every request.
+  return Math.min(Math.max(seconds * 1000, 60 * 1000), 24 * 60 * 60 * 1000);
+}
+
 async function getFirebasePublicCerts() {
   const now = Date.now();
-  if (cachedCerts && now - cachedCertsAt < 60 * 60 * 1000) return cachedCerts;
-  const res = await fetch(CERTS_URL);
+  if (cachedCerts && now - cachedCertsAt < cachedCertsTtlMs) return cachedCerts;
+  const res = await fetchWithTimeout(CERTS_URL);
   if (!res.ok) throw new Error(`cert fetch failed: ${res.status}`);
-  cachedCerts = await res.json(); // { kid: x509 PEM, ... }
+  const certs = await res.json(); // { kid: x509 PEM, ... }
+  cachedCerts = certs;
   cachedCertsAt = now;
+  cachedCertsTtlMs = parseMaxAgeMs(res.headers.get("cache-control")) || 60 * 60 * 1000;
   return cachedCerts;
 }
 
@@ -87,61 +107,95 @@ async function verifyFirebaseIdToken(idToken) {
   return claims; // { sub: uid, email?, name?, ... }
 }
 
-// Reads the group through the sender's own Firestore access (rules still
-// apply) and checks that the sender is a member or the owner. Returns true
-// only when the relationship is proven.
-async function isSenderGroupMember(idToken, groupId, sender) {
-  if (!groupId || groupId.length > 200 || /[/\\]/.test(groupId)) return false;
-  const url =
-    `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}` +
-    `/databases/(default)/documents/groups/${encodeURIComponent(groupId)}`;
-  let res;
+const FIRESTORE_BASE =
+  `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}` +
+  `/databases/(default)/documents`;
+
+function firestoreDocUrl(path) {
+  return `${FIRESTORE_BASE}/${path}`;
+}
+
+async function readFirestoreDoc(idToken, url) {
   try {
-    res = await fetch(url, {
+    const res = await fetchWithTimeout(url, {
       headers: { Authorization: `Bearer ${idToken}` },
     });
+    if (!res.ok) return null;
+    return await res.json();
   } catch (_e) {
-    return false;
+    return null;
   }
-  if (!res.ok) return false;
-  let doc;
-  try {
-    doc = await res.json();
-  } catch (_e) {
-    return false;
-  }
-  const fields = doc && doc.fields ? doc.fields : {};
-  const stringArray = (field) => {
-    const values = field?.arrayValue?.values;
-    return Array.isArray(values) ? values.map((v) => String(v.stringValue || "").toLowerCase()) : [];
-  };
-  const uid = String(sender.sub || "").toLowerCase();
+}
+
+function stringArray(field) {
+  const values = field?.arrayValue?.values;
+  return Array.isArray(values) ? values.map((v) => String(v.stringValue || "")) : [];
+}
+
+// Reads the group through the sender's own Firestore access (rules still
+// apply) and checks that the sender is a member or the owner. Returns the
+// group fields only when the relationship is proven, otherwise null.
+async function readGroupForMember(idToken, groupId, sender) {
+  if (!groupId || groupId.length > 200 || /[/\\]/.test(groupId)) return null;
+  const doc = await readFirestoreDoc(idToken, firestoreDocUrl(`groups/${encodeURIComponent(groupId)}`));
+  if (!doc) return null;
+  const fields = doc.fields || {};
+  const uid = String(sender.sub || "");
   const email = String(sender.email || "").toLowerCase();
   const memberUids = stringArray(fields.memberUids);
-  const memberEmails = stringArray(fields.memberEmails);
+  const memberEmails = stringArray(fields.memberEmails).map((v) => v.toLowerCase());
   const ownerEmail = String(fields.ownerEmail?.stringValue || "").toLowerCase();
-  if (uid && memberUids.includes(uid)) return true;
-  if (email && memberEmails.includes(email)) return true;
-  if (email && ownerEmail && ownerEmail === email) return true;
-  return false;
+  const ownerUid = String(fields.ownerUid?.stringValue || "");
+  if (uid && (memberUids.includes(uid) || (ownerUid && ownerUid === uid))) return fields;
+  if (email && (memberEmails.includes(email) || (ownerEmail && ownerEmail === email))) return fields;
+  return null;
+}
+
+// Only group members may be push targets. memberUids is authoritative for
+// accounts that have joined; legacy groups may only list emails, so resolve
+// those through the public user_lookup/{email} documents (the same lookup the
+// app itself uses) and accept UIDs found there.
+async function resolveAllowedTargetUids(idToken, fields) {
+  const allowed = new Set(stringArray(fields.memberUids));
+  const ownerUid = String(fields.ownerUid?.stringValue || "");
+  if (ownerUid) allowed.add(ownerUid);
+  const emails = stringArray(fields.memberEmails)
+    .map((v) => v.trim().toLowerCase())
+    .filter(Boolean)
+    .slice(0, 50);
+  if (emails.length === 0) return allowed;
+  const docs = await Promise.all(
+    emails.map((email) =>
+      readFirestoreDoc(idToken, firestoreDocUrl(`user_lookup/${encodeURIComponent(email)}`))
+    )
+  );
+  for (const doc of docs) {
+    const uid = String(doc?.fields?.uid?.stringValue || "");
+    if (uid) allowed.add(uid);
+  }
+  return allowed;
+}
+
+function sendJson(res, status, obj) {
+  res.statusCode = status;
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  res.end(JSON.stringify(obj));
 }
 
 function badRequest(res, msg) {
-  res.statusCode = 400;
-  res.setHeader("Content-Type", "application/json");
-  res.end(JSON.stringify({ error: msg }));
+  sendJson(res, 400, { error: msg });
 }
 
 module.exports = async (req, res) => {
   if (req.method !== "POST") {
-    res.statusCode = 405;
-    return res.end("Method Not Allowed");
+    res.setHeader("Allow", "POST");
+    return sendJson(res, 405, { error: "Method Not Allowed" });
   }
 
   const authHeader = req.headers.authorization || "";
   if (!authHeader.startsWith("Bearer ")) {
-    res.statusCode = 401;
-    return res.end(JSON.stringify({ error: "Missing Bearer token" }));
+    return sendJson(res, 401, { error: "Missing Bearer token" });
   }
 
   const idToken = authHeader.slice(7);
@@ -149,13 +203,11 @@ module.exports = async (req, res) => {
   try {
     sender = await verifyFirebaseIdToken(idToken);
   } catch (e) {
-    res.statusCode = 401;
-    return res.end(JSON.stringify({ error: `Invalid token: ${e.message}` }));
+    return sendJson(res, 401, { error: `Invalid token: ${e.message}` });
   }
 
   if (isRateLimited(sender.sub)) {
-    res.statusCode = 429;
-    return res.end(JSON.stringify({ error: "Too many requests" }));
+    return sendJson(res, 429, { error: "Too many requests" });
   }
 
   let body;
@@ -167,30 +219,37 @@ module.exports = async (req, res) => {
 
   const title = String(body?.title || "").trim();
   const contents = String(body?.body || "").trim();
-  const targetUids = Array.isArray(body?.targetUids) ? body.targetUids.map(String) : [];
+  const targetUids = Array.isArray(body?.targetUids) ? [...new Set(body.targetUids.map(String))] : [];
   const groupId = String(body?.groupId || "");
 
   if (!title || title.length > 120) return badRequest(res, "Invalid title");
   if (!contents || contents.length > 400) return badRequest(res, "Invalid body");
-  if (!groupId) return badRequest(res, "Missing groupId");
+  if (!groupId || groupId.length > 200 || /[/\\]/.test(groupId)) return badRequest(res, "Invalid groupId");
   if (targetUids.length === 0 || targetUids.length > 50) return badRequest(res, "Invalid targetUids");
   if (targetUids.some((u) => !/^[A-Za-z0-9_-]{1,128}$/.test(u))) {
     return badRequest(res, "Invalid target uid format");
   }
 
-  if (!(await isSenderGroupMember(idToken, groupId, sender))) {
-    res.statusCode = 403;
-    res.setHeader("Content-Type", "application/json");
-    return res.end(JSON.stringify({ error: "Sender is not a member of this group" }));
+  // Membership is checked on the server with the sender's own Firestore
+  // access: the sender must be in the group AND every target must be a member
+  // of that same group. A member of group A cannot push to users in group B.
+  const groupFields = await readGroupForMember(idToken, groupId, sender);
+  if (!groupFields) {
+    return sendJson(res, 403, { error: "Sender is not a member of this group" });
+  }
+  const allowedTargets = await resolveAllowedTargetUids(idToken, groupFields);
+  if (targetUids.some((uid) => !allowedTargets.has(uid))) {
+    return sendJson(res, 403, { error: "One or more target users are not members of this group" });
   }
 
-  // Whitelisted, bounded passthrough data for deep-link / dedupe on the client.
+  // Whitelisted, bounded passthrough data for deep-link / dedupe on the
+  // client. groupId and senderUid are server-owned and never taken from here.
   const extraData = {};
   const src = body?.data && typeof body.data === "object" ? body.data : {};
   for (const [k, v] of Object.entries(src)) {
     if (Object.keys(extraData).length >= 10) break;
     if (
-      /^(groupId|requestId|requestType|targetId|senderUid|groupName)$/.test(k) &&
+      /^(requestId|requestType|targetId|groupName)$/.test(k) &&
       typeof v === "string" &&
       v.length <= 200
     ) {
@@ -201,8 +260,7 @@ module.exports = async (req, res) => {
   const restKey = process.env.ONESIGNAL_REST_KEY;
   if (!restKey) {
     console.error("ONESIGNAL_REST_KEY is not configured");
-    res.statusCode = 500;
-    return res.end(JSON.stringify({ error: "Push relay not configured" }));
+    return sendJson(res, 500, { error: "Push relay not configured" });
   }
 
   const payload = {
@@ -211,11 +269,12 @@ module.exports = async (req, res) => {
     target_channel: "push",
     headings: { en: title },
     contents: { en: contents },
-    data: { groupId, senderUid: sender.sub, ...extraData },
+    // Server-owned fields come last so passthrough data can never override them.
+    data: { ...extraData, groupId, senderUid: sender.sub },
   };
 
   try {
-    const osRes = await fetch("https://onesignal.com/api/v1/notifications", {
+    const osRes = await fetchWithTimeout("https://onesignal.com/api/v1/notifications", {
       method: "POST",
       headers: {
         "Content-Type": "application/json; charset=utf-8",
@@ -226,14 +285,11 @@ module.exports = async (req, res) => {
     const text = await osRes.text();
     if (!osRes.ok) {
       console.error(`OneSignal rejected notification: ${osRes.status} ${text.slice(0, 300)}`);
-      res.statusCode = 502;
-      return res.end(JSON.stringify({ error: "OneSignal rejected notification" }));
+      return sendJson(res, 502, { error: "OneSignal rejected notification" });
     }
-    res.setHeader("Content-Type", "application/json");
-    return res.end(JSON.stringify({ ok: true }));
+    return sendJson(res, 200, { ok: true });
   } catch (e) {
     console.error("OneSignal request failed", e);
-    res.statusCode = 502;
-    return res.end(JSON.stringify({ error: "Failed to reach OneSignal" }));
+    return sendJson(res, 502, { error: "Failed to reach OneSignal" });
   }
 };

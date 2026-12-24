@@ -115,6 +115,17 @@ fun DataManagementScreen(
     var deleteAccountPassword by remember { mutableStateOf("") }
     var isDeletingAccount by remember { mutableStateOf(false) }
 
+    // Google-only accounts have no SplitUp password: DeleteAccountGate asks
+    // for a fresh Google sign-in instead, so the dialog must not show a
+    // password field that can never succeed.
+    val deleteNeedsPassword = remember(currentUser) {
+        try {
+            currentUser?.providerData?.any { it.providerId == "password" } ?: false
+        } catch (_: Exception) {
+            true
+        }
+    }
+
     LaunchedEffect(Unit) {
         isCheckingUnsynced = true
         hasUnsyncedChanges = viewModel.hasUnsyncedChanges()
@@ -721,16 +732,20 @@ fun DataManagementScreen(
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(stringResource(R.string.data_delete_wipe))
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text(stringResource(R.string.data_delete_password_hint))
-                    OutlinedTextField(
-                        value = deleteAccountPassword,
-                        onValueChange = { deleteAccountPassword = it },
-                        label = { Text(stringResource(R.string.data_account_password)) },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    if (deleteNeedsPassword) {
+                        Text(stringResource(R.string.data_delete_password_hint))
+                        OutlinedTextField(
+                            value = deleteAccountPassword,
+                            onValueChange = { deleteAccountPassword = it },
+                            label = { Text(stringResource(R.string.data_account_password)) },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        Text(stringResource(R.string.data_delete_google_hint))
+                    }
                 }
             },
             confirmButton = {
@@ -738,32 +753,44 @@ fun DataManagementScreen(
                     onClick = {
                         if (isDeletingAccount) return@Button
                         isDeletingAccount = true
-                        scope.launch {
-                            // Every group this account owns is transferred or
-                            // deleted first. A group that cannot be handled
-                            // stops the delete and names itself.
-                            val blocked = viewModel.prepareAccountDeletion()
-                            if (blocked.isNotEmpty()) {
-                                isDeletingAccount = false
-                                UiMessage.showLong(blocked.joinToString("\n"))
-                                return@launch
-                            }
-                            authViewModel.deleteAccount(
-                                password = deleteAccountPassword,
-                                onSuccess = {
-                                    scope.launch {
-                                        viewModel.clearAllData()
+                        // Prove it is the account holder BEFORE any cloud
+                        // ownership transfer or erase happens.
+                        authViewModel.verifyAccountDeletion(
+                            password = deleteAccountPassword,
+                            onVerified = {
+                                scope.launch {
+                                    // Every group this account owns is transferred or
+                                    // deleted first. A group that cannot be handled
+                                    // stops the delete and names itself.
+                                    val blocked = viewModel.prepareAccountDeletion()
+                                    if (blocked.isNotEmpty()) {
+                                        isDeletingAccount = false
+                                        UiMessage.showLong(blocked.joinToString("\n"))
+                                        return@launch
                                     }
-                                    isDeletingAccount = false
-                                    UiMessage.showLong(accountDeleted)
-                                    showDeleteAccountDialog = false
-                                },
-                                onError = { errorMsg ->
-                                    isDeletingAccount = false
-                                    UiMessage.showLong(errorMsg)
+                                    authViewModel.deleteAccount(
+                                        password = deleteAccountPassword,
+                                        alreadyVerified = true,
+                                        onSuccess = {
+                                            scope.launch {
+                                                viewModel.clearAllData()
+                                            }
+                                            isDeletingAccount = false
+                                            UiMessage.showLong(accountDeleted)
+                                            showDeleteAccountDialog = false
+                                        },
+                                        onError = { errorMsg ->
+                                            isDeletingAccount = false
+                                            UiMessage.showLong(errorMsg)
+                                        }
+                                    )
                                 }
-                            )
-                        }
+                            },
+                            onError = { errorMsg ->
+                                isDeletingAccount = false
+                                UiMessage.showLong(errorMsg)
+                            }
+                        )
                     },
                     enabled = !isDeletingAccount,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)

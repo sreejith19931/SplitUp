@@ -29,7 +29,10 @@ enum class SyncStatus {
 object CloudSyncManager {
     private const val TAG = "CloudSyncManager"
 
+    /** Lightweight single-document calls (profile, lookup, token). */
     internal const val SYNC_TIMEOUT_MS = 15_000L
+    /** Push/fetch of a whole account: many queries on a slow network. */
+    internal const val SYNC_TIMEOUT_LONG_MS = 90_000L
 
     /** Resolved (approved/rejected/failed) approval-request rows are dropped
      *  from the local DB one day after their decision so the table cannot
@@ -246,7 +249,17 @@ object CloudSyncManager {
                 android.net.Uri.fromFile(java.io.File(localPath))
             }
             val storageRef = FirebaseStorage.getInstance().reference.child(storagePath)
-            storageRef.putFile(fileUri).await()
+            // M9: stamp the uploader so storage rules allow only that account
+            // (or the group owner) to replace or delete this receipt later.
+            val uploaderUid = try {
+                com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+            } catch (_: Exception) {
+                null
+            }
+            val metadata = com.google.firebase.storage.StorageMetadata.Builder()
+                .apply { if (!uploaderUid.isNullOrBlank()) setCustomMetadata("uploadedBy", uploaderUid) }
+                .build()
+            storageRef.putFile(fileUri, metadata).await()
             val downloadUrl = storageRef.downloadUrl.await()
             downloadUrl.toString()
         } catch (e: Exception) {
@@ -638,7 +651,8 @@ object CloudSyncManager {
         lastSyncedAt: Long,
         fullFetchAllowed: Boolean,
         repository: FinanceRepository
-    ) {
+    ): Boolean {
+        var ok = true
         val userName = userNameIn ?: email?.substringBefore("@") ?: ""
         var groupDocs = if (lastSyncedAt > 0) {
                 val query = userRef.collection("groups").whereGreaterThan("updatedAt", lastSyncedAt).get().await()
@@ -670,6 +684,7 @@ object CloudSyncManager {
                             // Treating it as "gone" once tombstoned Saturday Plan on a
                             // flaky connection and erased the group for every device.
                             // Keep the link and the local group; the next sync retries.
+                            ok = false
                             AppLog.w(TAG, "Global-doc read for $groupId failed transiently — skipping, no tombstone", e)
                             null
                         }
@@ -721,6 +736,7 @@ object CloudSyncManager {
                         )
                     }
                 } catch (e: Exception) {
+                    ok = false
                     AppLog.e(TAG, "Failed to restore group ${doc.id}", e)
                 }
             }
@@ -746,6 +762,7 @@ object CloudSyncManager {
                             repository.insertGroupClean(keepLocalRemovals(grp, existingLocal))
                         }
                     } catch (e: Exception) {
+                        ok = false
                         AppLog.e(TAG, "Failed to restore shared group ${doc.id}", e)
                     }
                 }
@@ -816,11 +833,13 @@ object CloudSyncManager {
                                 }
                             }
                         } catch (e: Exception) {
+                            ok = false
                             AppLog.e(TAG, "Failed to process email-matched group ${doc.id}", e)
                         }
                     }
                 }
             } catch (e: Exception) {
+                ok = false
                 AppLog.w(TAG, "Failed to query shared groups", e)
             }
 
@@ -834,6 +853,7 @@ object CloudSyncManager {
             } catch (e: Exception) {
                 AppLog.e(TAG, "Failed to purge deleted local groups", e)
             }
+            return ok
     }
 
     /**
@@ -1082,27 +1102,31 @@ object CloudSyncManager {
         }
     }
 
-    suspend fun fetchAllUserDataFromCloud(repository: FinanceRepository, context: Context?) {
+    suspend fun fetchAllUserDataFromCloud(repository: FinanceRepository, context: Context?): Boolean {
         val user = auth?.currentUser
         if (user == null) {
             _syncStatus.value = SyncStatus.IDLE
-            return
+            return true
         }
         val db = firestore
         if (db == null) {
             _syncStatus.value = SyncStatus.ERROR
-            return
+            return false
         }
         _syncStatus.value = SyncStatus.SYNCING
-        try {
-            withTimeout(SYNC_TIMEOUT_MS) {
+        return try {
+            withTimeout(SYNC_TIMEOUT_LONG_MS) {
                 val uid = user.uid
                 val prefs = context?.let { SyncPrefs.get(it) }
                 val localExpenseCount = repository.getExpenseCount()
                 // If local DB was wiped (count == 0), ignore lastSyncedAt to ensure full recovery from cloud
                 val lastSyncedAt = if (localExpenseCount == 0) 0L else (prefs?.getLong(KEY_LAST_SYNCED_AT, 0L) ?: 0L)
                 val lastFullFetchAt = prefs?.getLong(KEY_LAST_FULL_FETCH_AT, 0L) ?: 0L
-                val fullFetchAllowed = System.currentTimeMillis() - lastFullFetchAt > FULL_FETCH_MIN_INTERVAL_MS
+                // Server-corrected clock: a fast phone clock must not skip deltas.
+                val fullFetchAllowed = CloudClock.now() - lastFullFetchAt > FULL_FETCH_MIN_INTERVAL_MS
+                // Set when any row/group/budget could not be restored; the
+                // watermark then stays put so the next sync retries them.
+                var partialFailure = false
 
                 val userRef = db.collection("users").document(uid)
                 // R11/R14: personal rows deleted on this or another device must
@@ -1142,7 +1166,7 @@ object CloudSyncManager {
                     userRef.collection("expenses").get().await()
                 }
                 if (fullFetchRan) {
-                    prefs?.edit()?.putLong(KEY_LAST_FULL_FETCH_AT, System.currentTimeMillis())?.apply()
+                    prefs?.edit()?.putLong(KEY_LAST_FULL_FETCH_AT, CloudClock.now())?.apply()
                 }
 
                 for (doc in expenseDocs.documents) {
@@ -1164,6 +1188,7 @@ object CloudSyncManager {
                             }
                         }
                     } catch (e: Exception) {
+                        partialFailure = true
                         AppLog.e(TAG, "Failed to restore expense ${doc.id}", e)
                     }
                 }
@@ -1192,6 +1217,7 @@ object CloudSyncManager {
                             }
                         }
                     } catch (e: Exception) {
+                        partialFailure = true
                         AppLog.e(TAG, "Failed to restore income ${doc.id}", e)
                     }
                 }
@@ -1220,6 +1246,7 @@ object CloudSyncManager {
                             }
                         }
                     } catch (e: Exception) {
+                        partialFailure = true
                         AppLog.e(TAG, "Failed to restore investment ${doc.id}", e)
                     }
                 }
@@ -1248,12 +1275,13 @@ object CloudSyncManager {
                             }
                         }
                     } catch (e: Exception) {
+                        partialFailure = true
                         AppLog.e(TAG, "Failed to restore recurring expense ${doc.id}", e)
                     }
                 }
 
                 // Restore Groups (split out — the largest chunk of the fetch)
-                restoreGroupsFromCloud(
+                val groupsOk = restoreGroupsFromCloud(
                     db = db, userRef = userRef, uid = uid,
                     userNameIn = user.displayName?.ifBlank { null } ?: user.email?.substringBefore("@"),
                     email = user.email?.lowercase(),
@@ -1262,6 +1290,7 @@ object CloudSyncManager {
                     fullFetchAllowed = fullFetchAllowed,
                     repository = repository
                 )
+                if (!groupsOk) partialFailure = true
 
                 // Compare and reconcile phone vs cloud groups
                 comparePhoneAndCloudGroups(repository)
@@ -1282,30 +1311,46 @@ object CloudSyncManager {
                             }
                         }
                     } catch (e: Exception) {
+                        partialFailure = true
                         AppLog.e(TAG, "Failed to restore budget ${doc.id}", e)
                     }
                 }
 
                 CloudSyncApprovals.fetchApprovalRequestsFromCloud(repository, context)
 
-                // Update lastSyncedAt preference
-                prefs?.edit()?.putLong(KEY_LAST_SYNCED_AT, System.currentTimeMillis())?.apply()
+                // Advance the delta watermark with the server-corrected clock,
+                // and ONLY when everything downloaded: a transient failure must
+                // not hide that row until the next full sweep.
+                if (!partialFailure) {
+                    prefs?.edit()?.putLong(KEY_LAST_SYNCED_AT, CloudClock.now())?.apply()
+                } else {
+                    AppLog.w(TAG, "Partial fetch: keeping lastSyncedAt so failed rows retry next sync")
+                }
 
                 val dateFormat = SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.getDefault())
                 _lastSyncTimestamp.value = dateFormat.format(Date())
-                _syncStatus.value = SyncStatus.SYNCED
+                _syncStatus.value = if (partialFailure) SyncStatus.ERROR else SyncStatus.SYNCED
+                !partialFailure
             }
         } catch (e: Exception) {
             AppLog.e(TAG, "Failed fetchAllUserDataFromCloud", e)
             _syncStatus.value = SyncStatus.ERROR
+            false
         }
     }
 
-    suspend fun performCloudSync(repository: FinanceRepository? = null, context: Context? = null) {
+    /**
+     * Runs one full sync. Returns true only when every step succeeded.
+     *
+     * A failed push no longer skips the pull: local rows stay dirty and are
+     * retried, while cloud changes still download. Callers that wipe local
+     * data (sign-out) must check this result first.
+     */
+    suspend fun performCloudSync(repository: FinanceRepository? = null, context: Context? = null): Boolean {
         val user = auth?.currentUser
         if (user == null) {
             _syncStatus.value = SyncStatus.IDLE
-            return
+            return true
         }
         if (context != null) {
             try {
@@ -1317,11 +1362,12 @@ object CloudSyncManager {
         val db = firestore
         if (db == null) {
             _syncStatus.value = SyncStatus.ERROR
-            return
+            return false
         }
         _syncStatus.value = SyncStatus.SYNCING
-        try {
-            withTimeout(SYNC_TIMEOUT_MS) {
+        return try {
+            // Outer guard only: each step below has its own budget.
+            withTimeout(SYNC_TIMEOUT_LONG_MS * 2) {
                 val uid = user.uid
                 val userRef = db.collection("users").document(uid)
                 val userMap = mutableMapOf<String, Any>("lastActive" to Date())
@@ -1329,23 +1375,26 @@ object CloudSyncManager {
                 if (!user.displayName.isNullOrBlank()) {
                     userMap["name"] = user.displayName!!
                 }
-                userRef.set(userMap, com.google.firebase.firestore.SetOptions.merge()).await()
-
-                // Keep the public lookup doc in sync (name/email/payment handles)
-                // so other clients never need to scan the users collection.
-                try {
-                    val profile = repository?.getUserProfile()?.firstOrNull()
-                    updateUserLookup(
-                        name = userMap["name"] as? String,
-                        email = user.email,
-                        handles = mapOf(
-                            "upiVpa" to (profile?.upiVpa ?: ""),
-                            "paypalHandle" to (profile?.paypalHandle ?: ""),
-                            "venmoHandle" to (profile?.venmoHandle ?: ""),
-                            "revolutHandle" to (profile?.revolutHandle ?: "")
+                // Lightweight profile calls get the short timeout; the long
+                // push/fetch below get the full budget.
+                withTimeout(SYNC_TIMEOUT_MS) {
+                    userRef.set(userMap, com.google.firebase.firestore.SetOptions.merge()).await()
+                    // Keep the public lookup doc in sync (name/email/payment handles)
+                    // so other clients never need to scan the users collection.
+                    try {
+                        val profile = repository?.getUserProfile()?.firstOrNull()
+                        updateUserLookup(
+                            name = userMap["name"] as? String,
+                            email = user.email,
+                            handles = mapOf(
+                                "upiVpa" to (profile?.upiVpa ?: ""),
+                                "paypalHandle" to (profile?.paypalHandle ?: ""),
+                                "venmoHandle" to (profile?.venmoHandle ?: ""),
+                                "revolutHandle" to (profile?.revolutHandle ?: "")
+                            )
                         )
-                    )
-                } catch (_: Exception) {}
+                    } catch (_: Exception) {}
+                }
 
                 SplitUpMessagingService.uploadTokenToFirestore()
 
@@ -1369,21 +1418,49 @@ object CloudSyncManager {
                     }
 
                     // A wrong phone clock must not decide a merge.
-                    if (CloudClock.needsMeasurement()) measureServerClock(uid, db)
+                    if (CloudClock.needsMeasurement()) {
+                        try {
+                            withTimeout(SYNC_TIMEOUT_MS) { measureServerClock(uid, db) }
+                        } catch (e: Exception) {
+                            AppLog.w(TAG, "Server clock measurement failed; using device clock", e)
+                        }
+                    }
 
-                    // Push local dirty changes first
-                    pushAllLocalDataToCloud(repository)
+                    // Push local dirty changes first. A failed push must not
+                    // skip the fetch: keep the dirty rows for retry and still
+                    // download cloud changes.
+                    var pushOk = true
+                    try {
+                        withTimeout(SYNC_TIMEOUT_LONG_MS) { pushAllLocalDataToCloud(repository) }
+                    } catch (e: Exception) {
+                        pushOk = false
+                        AppLog.e(TAG, "Push failed; continuing with cloud fetch", e)
+                    }
                     // Then fetch cloud updates (delta sync with fallback)
-                    fetchAllUserDataFromCloud(repository, context)
+                    val fetchOk = fetchAllUserDataFromCloud(repository, context)
+                    val allOk = pushOk && fetchOk
+                    if (!allOk) _syncStatus.value = SyncStatus.ERROR
+                    allOk
                 } else {
                     val dateFormat = SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.getDefault())
                     _lastSyncTimestamp.value = dateFormat.format(Date())
                     _syncStatus.value = SyncStatus.SYNCED
+                    true
                 }
             }
         } catch (e: Exception) {
             AppLog.e(TAG, "Failed performCloudSync", e)
             _syncStatus.value = SyncStatus.ERROR
+            false
+        }
+    }
+
+    /** True when anything local still waits to reach the cloud. */
+    suspend fun hasUnsyncedLocalData(repository: FinanceRepository?, context: Context?): Boolean {
+        return try {
+            (repository != null && repository.hasUnsyncedChanges()) || pendingDeletes(context).isNotEmpty()
+        } catch (_: Exception) {
+            true
         }
     }
 
@@ -2061,6 +2138,14 @@ object CloudSyncManager {
     // ---------- Invite preview and join requests ----------
 
     /**
+     * L1: an invite token is a capability secret — whoever holds it can join
+     * the group. Logs may keep at most a short prefix (enough to correlate
+     * failures), never the full token that AppLog persists in crash reports.
+     */
+    internal fun redactedInviteToken(token: String): String =
+        if (token.length <= 4) "****" else token.take(4) + "…"
+
+    /**
      * Writes the small preview document an invited person may read. It holds
      * the group name, the owner's name and the member count only.
      */
@@ -2110,7 +2195,7 @@ object CloudSyncManager {
                 else InviteOpen(null, InviteFailure.None)
             }
         } catch (e: Exception) {
-            AppLog.w(TAG, "Invite preview $groupId/$token could not be read", e)
+            AppLog.w(TAG, "Invite preview $groupId/${redactedInviteToken(token)} could not be read", e)
             InviteOpen(null, InviteFailures.of(e))
         }
     }
@@ -2125,7 +2210,7 @@ object CloudSyncManager {
                     .update("used", true).await()
             }
         } catch (e: Exception) {
-            AppLog.w(TAG, "Failed to mark invite $groupId/$token used", e)
+            AppLog.w(TAG, "Failed to mark invite $groupId/${redactedInviteToken(token)} used", e)
         }
     }
 
@@ -2155,7 +2240,7 @@ object CloudSyncManager {
                     .collection("invite").document(token).delete().await()
             }
         } catch (e: Exception) {
-            AppLog.w(TAG, "Failed to delete invite $groupId/$token", e)
+            AppLog.w(TAG, "Failed to delete invite $groupId/${redactedInviteToken(token)}", e)
         }
     }
 

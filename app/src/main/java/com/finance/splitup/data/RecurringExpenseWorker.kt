@@ -187,8 +187,7 @@ class RecurringExpenseWorker(
             }
 
             val builder = androidx.core.app.NotificationCompat.Builder(applicationContext, "splitup_recurring_bills")
-                .setSmallIcon(com.finance.splitup.R.mipmap.ic_launcher_round)
-                .setLargeIcon(android.graphics.BitmapFactory.decodeResource(applicationContext.resources, com.finance.splitup.R.mipmap.ic_launcher_round))
+                .setSmallIcon(com.finance.splitup.R.drawable.ic_stat_notify)
                 .setContentTitle(
                     applicationContext.getString(
                         if (isItemIncome) com.finance.splitup.R.string.service_recurring_title_income
@@ -303,8 +302,7 @@ class RecurringExpenseWorker(
             )
 
             val builder = androidx.core.app.NotificationCompat.Builder(applicationContext, "splitup_recurring_bills")
-                .setSmallIcon(com.finance.splitup.R.mipmap.ic_launcher_round)
-                .setLargeIcon(android.graphics.BitmapFactory.decodeResource(applicationContext.resources, com.finance.splitup.R.mipmap.ic_launcher_round))
+                .setSmallIcon(com.finance.splitup.R.drawable.ic_stat_notify)
                 .setContentTitle(title)
                 .setContentText(message)
                 .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(message))

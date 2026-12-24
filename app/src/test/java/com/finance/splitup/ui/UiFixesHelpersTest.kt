@@ -7,6 +7,7 @@ import com.finance.splitup.data.db.InvestmentEntity
 import com.finance.splitup.data.db.RecurringExpenseEntity
 import com.finance.splitup.ui.screens.budgetAlertKey
 import com.finance.splitup.ui.screens.calculateInSampleSizeFor
+import com.finance.splitup.ui.screens.filterDecimalInput
 import com.finance.splitup.ui.screens.groupBalanceAlertKey
 import com.finance.splitup.ui.screens.monthlyCommitment
 import com.finance.splitup.ui.screens.parseBudgetLimit
@@ -104,6 +105,21 @@ class UiFixesHelpersTest {
         assertNull(parseBudgetLimit("1e309"))
         assertEquals(12.50, parseBudgetLimit("12,50")!!, 0.0001)
         assertEquals(100.0, parseBudgetLimit("100")!!, 0.0001)
+    }
+
+    @Test
+    fun budgetInputKeepsDecimalSeparatorAndCapsDecimals() {
+        // 12,50 and 12.50 must stay decimal amounts, not become 1250.
+        assertEquals("12,50", filterDecimalInput("12,50"))
+        assertEquals("12.50", filterDecimalInput("12.50"))
+        assertEquals("12,50", filterDecimalInput("12,50€"))
+        assertEquals("12,5", filterDecimalInput("12,5"))
+        // Only the first separator survives and no more than two decimals.
+        assertEquals("12,34", filterDecimalInput("12,345"))
+        assertEquals("12.34", filterDecimalInput("12.34.56"))
+        assertEquals("123456", filterDecimalInput("abc123def456"))
+        // Length cap prevents absurdly long budgets.
+        assertEquals(12, filterDecimalInput("1234567890123456").length)
     }
 
     @Test

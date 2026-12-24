@@ -353,6 +353,7 @@
         <string name="data_delete_wipe">All data will be completely wiped from the cloud and device.</string>
         <string name="data_delete_password_hint">Type your account password to confirm it is you. Nothing is deleted before the password is correct.</string>
         <string name="data_account_password">Account password</string>
+    <string name="data_delete_google_hint">You signed in with Google, so there is no SplitUp password to type. If you signed in within the last 5 minutes, tap Delete Everything. Otherwise sign out, sign in with Google again, then come back here within 5 minutes.</string>
         <string name="data_delete_everything">Delete Everything</string>
         <string name="data_account_deleted">Account and all data deleted successfully.</string>
         <string name="data_backup_protect_title">Protect the backup file</string>
@@ -1175,6 +1176,8 @@
         <string name="settings_sync_now">Sync Now</string>
         <string name="settings_sync_complete">Sync completed successfully!</string>
         <string name="settings_sync_failed">Sync failed: %1$s</string>
+        <string name="settings_sync_failed_retry">Sync failed. Check your connection and try again.</string>
+        <string name="settings_sign_out_unsynced_blocked">Sign-out stopped because unsynced changes could not be uploaded. Connect to the internet, tap Sync Now, then sign out again.</string>
         <string name="payment_review_title">Detected Payments</string>
         <string name="payment_review_back">Back</string>
         <string name="payment_review_empty_title">Nothing to review</string>

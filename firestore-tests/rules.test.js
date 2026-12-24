@@ -110,13 +110,20 @@ beforeEach(async () => {
 });
 
 function asOwner() {
-  return env.authenticatedContext("uid-owner", { email: "owner@x.com" }).firestore();
+  return env.authenticatedContext("uid-owner", { email: "owner@x.com", email_verified: true }).firestore();
 }
 function asFriend() {
-  return env.authenticatedContext("uid-friend", { email: "friend@x.com" }).firestore();
+  return env.authenticatedContext("uid-friend", { email: "friend@x.com", email_verified: true }).firestore();
 }
 function asStranger() {
-  return env.authenticatedContext("uid-stranger", { email: "stranger@x.com" }).firestore();
+  return env.authenticatedContext("uid-stranger", { email: "stranger@x.com", email_verified: true }).firestore();
+}
+// Claims a member's email address but has never verified it.
+function asUnverifiedFriendEmail() {
+  return env.authenticatedContext("uid-unverified", {
+    email: "friend@x.com",
+    email_verified: false,
+  }).firestore();
 }
 
 // ---------- Group document: members only ----------
@@ -446,5 +453,212 @@ it("a non-member cannot create an approval request for a group", async () => {
       ownerEmail: "owner@x.com",
       requestedByEmail: "stranger@x.com",
     })
+  );
+});
+
+// ---------- In-app notification inbox (H2.1) ----------
+
+function notification(overrides = {}) {
+  return {
+    title: "Approval Needed",
+    body: "Pooja requested to edit an expense",
+    senderUid: "uid-friend",
+    senderName: "Pooja",
+    groupId: "g1",
+    groupName: "Trip",
+    timestamp: 1,
+    ...overrides,
+  };
+}
+
+it("a group member can create an incoming notification for a group peer", async () => {
+  await assertSucceeds(
+    setDoc(doc(asFriend(), "users/uid-owner/incoming_notifications/n1"), notification())
+  );
+});
+
+it("a user cannot create an incoming notification stamped with someone else's uid", async () => {
+  await assertFails(
+    setDoc(
+      doc(asFriend(), "users/uid-owner/incoming_notifications/n2"),
+      notification({ senderUid: "uid-owner" })
+    )
+  );
+});
+
+it("a non-member cannot create an incoming notification for a group", async () => {
+  await assertFails(
+    setDoc(
+      doc(asStranger(), "users/uid-owner/incoming_notifications/n3"),
+      notification({ senderUid: "uid-stranger" })
+    )
+  );
+});
+
+it("a notification without a groupId is refused", async () => {
+  await assertFails(
+    setDoc(
+      doc(asFriend(), "users/uid-owner/incoming_notifications/n4"),
+      notification({ groupId: "" })
+    )
+  );
+});
+
+it("a sender cannot update or delete a notification in another inbox", async () => {
+  await assertSucceeds(
+    setDoc(doc(asFriend(), "users/uid-owner/incoming_notifications/n5"), notification())
+  );
+  await assertFails(
+    updateDoc(doc(asFriend(), "users/uid-owner/incoming_notifications/n5"), { title: "Changed" })
+  );
+  await assertFails(deleteDoc(doc(asFriend(), "users/uid-owner/incoming_notifications/n5")));
+});
+
+it("the owner can read and delete their own incoming notifications", async () => {
+  await assertSucceeds(
+    setDoc(doc(asFriend(), "users/uid-owner/incoming_notifications/n6"), notification())
+  );
+  await assertSucceeds(getDoc(doc(asOwner(), "users/uid-owner/incoming_notifications/n6")));
+  await assertSucceeds(deleteDoc(doc(asOwner(), "users/uid-owner/incoming_notifications/n6")));
+});
+
+// ---------- Shared activity log (H2.3) ----------
+
+function activityLog(overrides = {}) {
+  return {
+    id: "log1",
+    groupId: "g1",
+    timestamp: 1,
+    actorName: "Pooja",
+    actionType: "EXPENSE_ADD",
+    description: "added an expense",
+    referenceId: "",
+    payloadJson: "",
+    isUndone: false,
+    ...overrides,
+  };
+}
+
+it("a group member can write an activity log entry", async () => {
+  await assertSucceeds(
+    setDoc(doc(asFriend(), "groups/g1/activityLogs/log1"), activityLog())
+  );
+});
+
+it("a stranger cannot write an activity log entry", async () => {
+  await assertFails(
+    setDoc(doc(asStranger(), "groups/g1/activityLogs/log1"), activityLog())
+  );
+});
+
+it("a non-owner member cannot delete an activity log entry", async () => {
+  await assertSucceeds(
+    setDoc(doc(asOwner(), "groups/g1/activityLogs/log1"), activityLog())
+  );
+  await assertFails(deleteDoc(doc(asFriend(), "groups/g1/activityLogs/log1")));
+});
+
+it("the owner can delete activity log entries when deleting the group", async () => {
+  await assertSucceeds(
+    setDoc(doc(asOwner(), "groups/g1/activityLogs/log2"), activityLog({ id: "log2" }))
+  );
+  await assertSucceeds(deleteDoc(doc(asOwner(), "groups/g1/activityLogs/log2")));
+});
+
+// ---------- M6: unverified email addresses carry no membership ----------
+
+it("an unverified email matching a member address cannot read the group", async () => {
+  await assertFails(getDoc(doc(asUnverifiedFriendEmail(), "groups/g1")));
+});
+
+it("an unverified email matching a member address cannot write the group", async () => {
+  await assertFails(
+    updateDoc(doc(asUnverifiedFriendEmail(), "groups/g1"), { memberEmails: ["friend@x.com"] })
+  );
+});
+
+it("an unverified email cannot create an approval request as a member", async () => {
+  await assertFails(
+    setDoc(doc(asUnverifiedFriendEmail(), "approval_requests/r-unverified"), {
+      status: "PENDING",
+      groupId: "g1",
+      ownerEmail: "owner@x.com",
+      requestedByEmail: "friend@x.com",
+    })
+  );
+});
+
+it("an unverified email cannot write its user lookup document", async () => {
+  await assertFails(
+    setDoc(doc(asUnverifiedFriendEmail(), "user_lookup/friend@x.com"), {
+      uid: "uid-unverified",
+      email: "friend@x.com",
+      name: "Impostor",
+    })
+  );
+});
+
+it("an unverified email cannot write an activity log entry", async () => {
+  await assertFails(
+    setDoc(doc(asUnverifiedFriendEmail(), "groups/g1/activityLogs/log-u"), activityLog())
+  );
+});
+
+// ---------- M7: legacy ownerless groups can be claimed once ----------
+
+async function seedLegacyClaimGroup(id) {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, `groups/${id}`), {
+      name: "Legacy trip",
+      members: ["Sreejith", "Pooja"],
+      memberUids: ["uid-owner", "uid-friend"],
+      memberEmails: ["owner@x.com", "friend@x.com"],
+      createdBy: "Sreejith",
+      updatedAt: 1,
+    });
+  });
+}
+
+it("M7: a member can claim a legacy group without an owner once", async () => {
+  await seedLegacyClaimGroup("g-claim");
+  await assertSucceeds(
+    updateDoc(doc(asOwner(), "groups/g-claim"), { ownerEmail: "owner@x.com", updatedAt: 2 })
+  );
+  // Write-once: once owned, another member can no longer re-claim it.
+  await assertFails(
+    updateDoc(doc(asFriend(), "groups/g-claim"), { ownerEmail: "friend@x.com", updatedAt: 3 })
+  );
+});
+
+it("M7: a stranger cannot claim a legacy group", async () => {
+  await seedLegacyClaimGroup("g-claim2");
+  await assertFails(
+    updateDoc(doc(asStranger(), "groups/g-claim2"), { ownerEmail: "stranger@x.com" })
+  );
+});
+
+it("M7: a claim must stamp the caller's own verified email and nothing else", async () => {
+  await seedLegacyClaimGroup("g-claim3");
+  await assertFails(
+    updateDoc(doc(asOwner(), "groups/g-claim3"), { ownerEmail: "friend@x.com" })
+  );
+  await assertFails(
+    updateDoc(doc(asOwner(), "groups/g-claim3"), { ownerEmail: "owner@x.com", name: "Hijacked" })
+  );
+  await assertFails(
+    updateDoc(doc(asUnverifiedFriendEmail(), "groups/g-claim3"), { ownerEmail: "friend@x.com" })
+  );
+});
+
+// ---------- M8: activity log entries are immutable ----------
+
+it("M8: an activity log entry cannot be rewritten after it is written", async () => {
+  await assertSucceeds(setDoc(doc(asFriend(), "groups/g1/activityLogs/log1"), activityLog()));
+  await assertFails(
+    updateDoc(doc(asFriend(), "groups/g1/activityLogs/log1"), { description: "edited" })
+  );
+  await assertFails(
+    updateDoc(doc(asOwner(), "groups/g1/activityLogs/log1"), { description: "edited" })
   );
 });

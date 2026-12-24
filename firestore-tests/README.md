@@ -1,7 +1,8 @@
-# Firestore rules tests (gap #38)
+# Firestore & Storage rules tests (gap #38)
 
-These tests run the real `firestore.rules` against the Firestore emulator.
-They run in the `rules.yml` CI workflow and can be run locally.
+These tests run the real `firestore.rules` and `storage.rules` against the
+Firestore and Storage emulators. They run in the `rules.yml` CI workflow and
+can be run locally.
 
 ## Run
 
@@ -11,9 +12,10 @@ npm install
 npm test
 ```
 
-The test command starts the emulator, runs `rules.test.js`, and stops it.
-`firebase.json` in the project root already points the emulator at
-`firestore.rules`. To test the historic phase-1 rules:
+The test command starts both emulators, runs `rules.test.js` and
+`storage.test.js`, and stops them. `firebase.json` in the project root already
+points the emulator at `firestore.rules` and `storage.rules`. To test the
+historic phase-1 Firestore rules:
 
 ```bash
 RULES_FILE=firestore.rules.phase1 npm test
@@ -21,7 +23,7 @@ RULES_FILE=firestore.rules.phase1 npm test
 
 ## What is covered
 
-There are 33 cases in `rules.test.js`, including:
+There are 57 cases in `rules.test.js`, including:
 
 - A signed-in non-member cannot read a group document; only the invite preview
   is readable (capability token, no emails/amounts).
@@ -36,6 +38,16 @@ There are 33 cases in `rules.test.js`, including:
 - A user cannot write another user's profile or data; `user_lookup` is
   readable by signed-in users (known privacy item, see
   `docs/ANALYSIS-2026-12-16.md`).
+- Unverified email addresses cannot write group data (M6).
+- A legacy ownerless group can be claimed once by a verified member, and only
+  with that member's own email and no other field changed (M7).
+- Activity log entries are immutable after creation; only the owner can delete
+  them (M8).
+
+`storage.test.js` adds 8 cases for group receipt images: member uploads,
+stranger/non-image/oversized refusals, replace/delete limited to the uploader
+or the group owner (via the `uploadedBy` custom metadata and `isGroupOwner`),
+and unverified-email denials.
 
 When you deploy a rules change, run these first. A rules regression has taken
 the app down twice.

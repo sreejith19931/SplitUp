@@ -85,9 +85,9 @@ fun OnboardingSetupScreen(
             val alreadyOnboarded = try {
                 val currentUser = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
                 if (currentUser != null) {
-                    com.google.firebase.firestore.FirebaseFirestore.getInstance()
-                        .collection("users").document(currentUser.uid).get().await()
-                        .let { it.exists() && (it.getBoolean("isOnboardingCompleted") == true || it.getBoolean("has_completed_onboarding") == true) }
+                    // M4: any existing users doc means onboarded (legacy docs without
+                    // flags are stamped best-effort by OnboardingGate).
+                    com.finance.splitup.data.OnboardingGate.checkExistingUser(currentUser.uid)
                 } else false
             } catch (_: Exception) { false }
 
@@ -287,23 +287,23 @@ fun OnboardingSetupScreen(
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
                                 value = foodBudget,
-                                onValueChange = { foodBudget = it.filter { c -> c.isDigit() } },
+                                onValueChange = { foodBudget = filterDecimalInput(it) },
                                 label = { Text(stringResource(R.string.onboarding_budget_food)) },
                                 leadingIcon = { Text("🍔", style = SplitUpType.BodyRegular) },
                                 prefix = { Text(currencySymbol) },
                                 singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(10.dp)
                             )
                             OutlinedTextField(
                                 value = transportBudget,
-                                onValueChange = { transportBudget = it.filter { c -> c.isDigit() } },
+                                onValueChange = { transportBudget = filterDecimalInput(it) },
                                 label = { Text(stringResource(R.string.onboarding_budget_transport)) },
                                 leadingIcon = { Text("🚗", style = SplitUpType.BodyRegular) },
                                 prefix = { Text(currencySymbol) },
                                 singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(10.dp)
                             )
@@ -311,35 +311,35 @@ fun OnboardingSetupScreen(
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
                                 value = shoppingBudget,
-                                onValueChange = { shoppingBudget = it.filter { c -> c.isDigit() } },
+                                onValueChange = { shoppingBudget = filterDecimalInput(it) },
                                 label = { Text(stringResource(R.string.onboarding_budget_shopping)) },
                                 leadingIcon = { Text("🛒", style = SplitUpType.BodyRegular) },
                                 prefix = { Text(currencySymbol) },
                                 singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(10.dp)
                             )
                             OutlinedTextField(
                                 value = billsBudget,
-                                onValueChange = { billsBudget = it.filter { c -> c.isDigit() } },
+                                onValueChange = { billsBudget = filterDecimalInput(it) },
                                 label = { Text(stringResource(R.string.onboarding_budget_bills)) },
                                 leadingIcon = { Text("⚡", style = SplitUpType.BodyRegular) },
                                 prefix = { Text(currencySymbol) },
                                 singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(10.dp)
                             )
                         }
                         OutlinedTextField(
                             value = entertainmentBudget,
-                            onValueChange = { entertainmentBudget = it.filter { c -> c.isDigit() } },
+                            onValueChange = { entertainmentBudget = filterDecimalInput(it) },
                                                             label = { Text(stringResource(R.string.onboarding_budget_entertainment)) },
                             leadingIcon = { Text("🎬", style = SplitUpType.BodyRegular) },
                             prefix = { Text(currencySymbol) },
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp)
                         )

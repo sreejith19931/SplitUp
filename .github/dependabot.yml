@@ -1,0 +1,33 @@
+version: 2
+updates:
+  # Gradle / Android dependencies (gradle/libs.versions.toml, app/build.gradle.kts)
+  - package-ecosystem: "gradle"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      androidx:
+        patterns:
+          - "androidx.*"
+      firebase:
+        patterns:
+          - "com.google.firebase*"
+          - "com.google.android.gms*"
+    ignore:
+      # security-crypto is deprecated; migrations off it are tracked separately.
+      - dependency-name: "androidx.security:security-crypto"
+
+  # GitHub Actions used by ci.yml, release.yml and rules.yml
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+
+  # Rules test toolchain (firebase-tools, mocha, firebase SDK)
+  - package-ecosystem: "npm"
+    directory: "/firestore-tests"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5

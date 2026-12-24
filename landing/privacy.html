@@ -66,7 +66,7 @@
     <header class="page-header">
       <h1>Privacy Policy</h1>
       <p class="page-lead">How SplitUp handles your data, in plain words.</p>
-      <p class="page-meta">Effective: 24 October 2024 · Last revised: 16 December 2026</p>
+      <p class="page-meta">Effective: 24 October 2024 · Last revised: 24 Dec 2026</p>
     </header>
 
     <div class="card summary-card">
@@ -92,7 +92,7 @@
         <li><strong>Account data (only if you sign in or sync):</strong> email address, display name and Firebase user ID, managed with Google Firebase Authentication. You can use SplitUp locally without an account.</li>
         <li><strong>Expenses and groups:</strong> personal expenses, group expenses, split ratios, settlements, budgets, income, investments, recurring subscriptions, backup files and request/approval records that you create. This data is stored on your phone first.</li>
         <li><strong>Camera and receipt photos:</strong> the camera takes a photo of a paper receipt. Text recognition runs on the phone with Google ML Kit. The photo is stored on the phone with the expense. If cloud sync is on, the photo is uploaded to Google Firebase Storage so it can be restored on another device. Deleting the expense deletes the photo.</li>
-        <li><strong>Contacts (<code>READ_CONTACTS</code>):</strong> read in memory on your phone to find contacts who use SplitUp. Your contact list is not uploaded, stored remotely or sold. A notice is shown before the permission is requested.</li>
+        <li><strong>Contacts (<code>READ_CONTACTS</code>):</strong> read in memory on your phone to find contacts who use SplitUp. To check whether a contact has an account, the app sends that contact's email address in a lookup query to Google Firebase Firestore over HTTPS/TLS; the list is not uploaded as a whole, stored by SplitUp or sold. A notice is shown before the permission is requested.</li>
         <li><strong>Notifications:</strong> push notifications are optional. A separate notification-access switch, off by default, reads incoming bank and wallet alert text on the phone to suggest amounts. That text is processed in memory and is not logged or sent off the device.</li>
         <li><strong>App log:</strong> the app keeps a local diagnostic log. The bug report screen removes private fields before you share it. Sharing a bug report is your choice.</li>
         <li><strong>Website:</strong> the website is static and uses Vercel Analytics, which records page views and basic usage data such as page path, referrer and device/browser details. It is not linked to your SplitUp account.</li>
@@ -127,7 +127,7 @@
         <li><strong>Network:</strong> app API calls, cloud sync and the push relay use HTTPS/TLS. Firebase encrypts data in transit and at rest.</li>
         <li><strong>Cloud content:</strong> cloud sync is not end-to-end encrypted. Google can access Firebase data as an infrastructure provider under its terms.</li>
         <li><strong>On the device:</strong> sensitive preference values and keys are stored with <code>EncryptedSharedPreferences</code> (AES-256 via the Android Keystore). This applies to preferences and keys, not to the Room database or to receipt image files on the phone.</li>
-        <li><strong>App lock:</strong> you can turn on an optional app lock. When it is on, SplitUp blocks screenshots of its own screens.</li>
+        <li><strong>App lock:</strong> you can turn on an optional app lock (biometric or PIN). While it is on, SplitUp blocks screenshots and screen recording of its own screens and hides them from the recent-apps preview. When the lock is off, screenshots are allowed.</li>
       </ul>
     </div>
 

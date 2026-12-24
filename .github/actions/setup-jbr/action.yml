@@ -1,0 +1,19 @@
+name: Setup JetBrains Runtime
+description: >-
+  Install the exact JetBrains Runtime 25.0.4b508.27 that builds the tested
+  releases locally, and expose it as JAVA_HOME / PATH for later steps.
+
+runs:
+  using: composite
+  steps:
+    - name: Download and unpack JetBrains Runtime 25.0.4b508.27
+      shell: bash
+      run: |
+        set -euo pipefail
+        curl -fsSL -o "$RUNNER_TEMP/jbr.tar.gz" "https://cache-redirector.jetbrains.com/intellij-jbr/jbrsdk-25.0.4-linux-x64-b508.27.tar.gz"
+        mkdir -p "$RUNNER_TEMP/jbr"
+        tar -xzf "$RUNNER_TEMP/jbr.tar.gz" -C "$RUNNER_TEMP/jbr"
+        JBR_DIR=$(ls -d "$RUNNER_TEMP"/jbr/jbrsdk* | head -1)
+        echo "JAVA_HOME=$JBR_DIR" >> "$GITHUB_ENV"
+        echo "$JBR_DIR/bin" >> "$GITHUB_PATH"
+        "$JBR_DIR/bin/java" -version

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -52,6 +53,7 @@ import com.google.zxing.qrcode.QRCodeWriter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.finance.splitup.R
 import com.finance.splitup.data.ApprovalChangeFormatter
 import com.finance.splitup.data.Currencies
 import com.finance.splitup.data.ExpenseCategories
@@ -75,17 +77,22 @@ import com.finance.splitup.data.UiMessage
 import com.finance.splitup.ui.theme.SplitUpType
 
 /** Finding #21: joined members and pending invitees are counted apart. */
-internal fun memberCountLabel(joined: Int, invited: Int): String = buildString {
-    append(if (joined == 1) "1 member" else "$joined members")
-    if (invited > 0) append(" • $invited invited")
+internal fun memberCountText(joinedLabel: String, invitedLabel: String?): String =
+    if (invitedLabel == null) joinedLabel else "$joinedLabel • $invitedLabel"
+
+@Composable
+internal fun memberCountLabel(joined: Int, invited: Int): String {
+    val joinedLabel = pluralStringResource(R.plurals.group_member_count, joined, joined)
+    if (invited <= 0) return joinedLabel
+    return memberCountText(joinedLabel, stringResource(R.string.group_invited_count, invited))
 }
 
 /** Joins names the way a person says them: "You and Akshaya". */
-internal fun joinNameList(names: List<String>): String = when (names.size) {
+internal fun joinNameList(names: List<String>, andWord: String = "and"): String = when (names.size) {
     0 -> ""
     1 -> names.first()
-    2 -> "${names[0]} and ${names[1]}"
-    else -> names.dropLast(1).joinToString(", ") + " and " + names.last()
+    2 -> "${names[0]} $andWord ${names[1]}"
+    else -> names.dropLast(1).joinToString(", ") + " $andWord " + names.last()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1190,7 +1197,10 @@ fun GroupDetailContent(
                                                     splitMembers.size == 1 -> stringResource(com.finance.splitup.R.string.group_not_split)
                                                     else -> stringResource(
                                                         com.finance.splitup.R.string.group_split_prefix,
-                                                        joinNameList(splitMembers.map { formatNameToFirstAndLastInitial(it, selfName) }.distinct())
+                                                        joinNameList(
+                                                            splitMembers.map { formatNameToFirstAndLastInitial(it, selfName) }.distinct(),
+                                                            andWord = stringResource(com.finance.splitup.R.string.group_names_and)
+                                                        )
                                                     )
                                                 }
                                                 Text(

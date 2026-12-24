@@ -25,3 +25,10 @@ keystore.properties
 
 # Firestore rules test dependencies
 firestore-tests/node_modules/
+
+# Python bytecode from the site scripts
+__pycache__/
+*.pyc
+
+# Local QA screenshots and scratch artifacts
+.qa/

@@ -204,6 +204,33 @@ fun filterPriceInput(input: String): String {
     return result.toString()
 }
 
+/**
+ * Amount/budget text filter: digits plus at most one decimal separator (dot
+ * or comma, whichever the keyboard offers), at most [maxDecimals] digits after
+ * it, and a hard character cap. The old digit-only filter turned 12,50 into
+ * 1250 and silently multiplied the budget by 100.
+ */
+fun filterDecimalInput(input: String, maxDecimals: Int = 2, maxLength: Int = 12): String {
+    val result = StringBuilder()
+    var seenSeparator = false
+    var decimals = 0
+    for (ch in input) {
+        if (ch.isDigit()) {
+            if (result.length >= maxLength) break
+            if (seenSeparator) {
+                if (decimals >= maxDecimals) continue
+                decimals++
+            }
+            result.append(ch)
+        } else if ((ch == '.' || ch == ',') && !seenSeparator) {
+            if (result.length >= maxLength) break
+            seenSeparator = true
+            result.append(ch)
+        }
+    }
+    return result.toString()
+}
+
 fun detectCategoryFromTitle(title: String): String {
     return com.finance.splitup.data.CategoryDetector.detectCategoryFromTitle(title)
 }

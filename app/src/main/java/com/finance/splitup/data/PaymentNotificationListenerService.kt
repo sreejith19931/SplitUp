@@ -35,7 +35,9 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         const val EXTRA_DETECTED_CATEGORY = "EXTRA_DETECTED_CATEGORY"
         const val EXTRA_DETECTED_CURRENCY = "EXTRA_DETECTED_CURRENCY"
 
-        private const val CHANNEL_ID = "splitup_payment_detection_channel"
+        // L5: use the single HIGH-importance payment channel instead of a
+        // duplicate-id channel with the same visible name.
+        private const val CHANNEL_ID = NotificationHelper.CHANNEL_PAYMENT_DETECTION
         private const val PAYMENT_GROUP = "splitup_payment_detection_group"
         private const val SUMMARY_NOTIFICATION_ID = 2001
         private const val SUMMARY_REQUEST_CODE = 20010
@@ -361,9 +363,11 @@ class PaymentNotificationListenerService : NotificationListenerService() {
             putExtra("extra_target_screen", "payment_review")
         }
 
+        // L4: stable request code keyed on the route, not the clock, so two
+        // rapid detections never overwrite each other's PendingIntent extras.
         val pendingIntent = PendingIntent.getActivity(
             context,
-            System.currentTimeMillis().toInt(),
+            "payment_review".hashCode(),
             targetIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -381,8 +385,7 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         // Group all detections so MIUI/Android collapse them into one entry;
         // the summary below is the tappable one for the collapsed group.
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(com.finance.splitup.R.mipmap.ic_launcher_round)
-            .setLargeIcon(android.graphics.BitmapFactory.decodeResource(context.resources, com.finance.splitup.R.mipmap.ic_launcher_round))
+            .setSmallIcon(com.finance.splitup.R.drawable.ic_stat_notify)
             .setContentTitle(context.getString(com.finance.splitup.R.string.service_detected_title, shownMerchant))
             .setContentText(context.getString(com.finance.splitup.R.string.service_detected_body, typeText, formattedPrice))
             .setStyle(
@@ -515,7 +518,7 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         )
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(com.finance.splitup.R.mipmap.ic_launcher_round)
+            .setSmallIcon(com.finance.splitup.R.drawable.ic_stat_notify)
             .setContentTitle(context.getString(com.finance.splitup.R.string.service_auto_saved_title, typeText))
             .setContentText(
                 if (isIncome) context.getString(com.finance.splitup.R.string.service_auto_saved_body_income, typeText, formattedPrice, merchantTitle)
@@ -548,7 +551,7 @@ class PaymentNotificationListenerService : NotificationListenerService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val summary = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(com.finance.splitup.R.mipmap.ic_launcher_round)
+            .setSmallIcon(com.finance.splitup.R.drawable.ic_stat_notify)
             .setContentTitle(context.getString(com.finance.splitup.R.string.service_group_summary_title))
             .setContentText(summaryText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(summaryText))

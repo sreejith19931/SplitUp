@@ -1,0 +1,10 @@
+SplitUp 1.7.6 (versionCode 32)
+
+What is new:
+- Signing out with unsynced changes warns first and keeps local data if the final sync fails.
+- Deleting your account asks for your password or a fresh Google sign-in before touching cloud groups, and works with Google sign-in only.
+- Screenshots are blocked only while the app lock is on.
+- Sync and approvals are more reliable: a failed push no longer skips the pull, and Sync Now reports the real result.
+- Notifications use one channel name, verify the signed-in owner before acting, and carry no emoji in the title.
+- Onboarding does not send existing users back to setup; the budget fields keep decimal separators.
+- Group receipts and the activity log follow the storage and Firestore rules.

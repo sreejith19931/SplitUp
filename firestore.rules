@@ -23,8 +23,11 @@ service cloud.firestore {
     }
 
     // memberEmails values are stored lowercase + trimmed by the client.
+    // An unverified email is treated as no email at all: otherwise anyone could
+    // register an invited-but-unregistered address and inherit its membership.
     function userEmail() {
       return isSignedIn() && request.auth.token.email != null
+        && request.auth.token.email_verified == true
         ? request.auth.token.email.lower()
         : '';
     }
@@ -50,13 +53,27 @@ service cloud.firestore {
     }
 
     // The owner is the account named by ownerEmail (stored lowercase by the
-    // client). A legacy group with no owner yet is owned by nobody, so its
-    // owner-only fields stay with the members until the app stamps the owner.
+    // client). A legacy group with no owner yet can be claimed once via
+    // isOwnerClaim below.
     function isGroupOwner(groupId) {
       return isSignedIn() && userEmail() != ''
         && 'ownerEmail' in groupData(groupId)
         && groupData(groupId).ownerEmail is string
         && groupData(groupId).ownerEmail.lower() == userEmail();
+    }
+
+    // M7: a legacy group written before ownerEmail existed can be claimed once
+    // by an existing member with a verified email, who stamps THEIR OWN email
+    // as owner. Write-once: the old document must have no (or an empty)
+    // ownerEmail, so an owned group can never be re-claimed, and only
+    // ownerEmail/updatedAt may change in that write.
+    function isOwnerClaim(old, new) {
+      return isMemberIn(old)
+        && userEmail() != ''
+        && (!('ownerEmail' in old) || old.ownerEmail == '')
+        && new.ownerEmail is string
+        && new.ownerEmail.lower() == userEmail()
+        && new.diff(old).affectedKeys().hasOnly(['ownerEmail', 'updatedAt']);
     }
 
     // R53: a member other than the owner may change ONLY their own uid/email
@@ -96,6 +113,20 @@ service cloud.firestore {
       allow read, write: if isSignedIn() && uid() == userId;
     }
 
+    // In-app notification inbox. The owner reads and deletes their own
+    // documents through the rule above. Another user may CREATE a notification
+    // in this inbox only when it is stamped with their own uid and names a
+    // group they belong to, so knowing a uid is not enough to spam it.
+    // No sender update or delete: the owner alone clears their inbox.
+    match /users/{targetUid}/incoming_notifications/{notifId} {
+      allow create: if isSignedIn()
+        && request.resource.data.senderUid == uid()
+        && 'groupId' in request.resource.data
+        && request.resource.data.groupId is string
+        && request.resource.data.groupId != ''
+        && isGroupMember(request.resource.data.groupId);
+    }
+
     // Public lookup documents for contact matching / member-uid resolution,
     // keyed by the user's lowercase email. Bounded public surface (name, email,
     // payment handles) so clients never need to scan the users collection.
@@ -104,8 +135,8 @@ service cloud.firestore {
       allow get: if isSignedIn();
       allow list: if false;
       allow write: if isSignedIn()
-        && request.auth.token.email != null
-        && request.auth.token.email.lower() == emailId;
+        && userEmail() != ''
+        && userEmail() == emailId;
     }
 
     // ---------- Shared groups ----------
@@ -122,7 +153,9 @@ service cloud.firestore {
       // fields and the member list belong to the owner; another member may only
       // change their own row (see onlyOwnRowChanged).
       allow update: if (isMemberIn(resource.data) || isMemberIn(request.resource.data))
-        && (isGroupOwner(groupId) || onlyOwnRowChanged(resource.data, request.resource.data));
+        && (isGroupOwner(groupId)
+            || onlyOwnRowChanged(resource.data, request.resource.data)
+            || isOwnerClaim(resource.data, request.resource.data));
       // R53: only the owner may delete the shared group.
       allow delete: if isGroupOwner(groupId);
 
@@ -163,12 +196,14 @@ service cloud.firestore {
       }
 
       // Shared activity log (audit trail shown in the group's Activity Feed).
-      // Members write their own log entries with the entry id as doc id; any
-      // member can read so the feed survives reinstalls on every device.
+      // Members append entries with the entry id as doc id; any member can read
+      // so the feed survives reinstalls on every device. M8: entries are
+      // immutable — no member may rewrite an existing log row.
       match /activityLogs/{logId} {
-        // One line for read, create and update: the ruleset is close to the
-        // compile limit, and every extra allow line counts against it.
-        allow read, create, update: if isGroupMember(groupId);
+        allow read, create: if isGroupMember(groupId);
+        // The owner may clear logs when deleting the group (account deletion
+        // of a sole-member group); Firestore never deletes subcollections.
+        allow delete: if isGroupOwner(groupId);
       }
     }
 

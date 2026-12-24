@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- L2: confirmation before adding a friend from a deep link -->
+    <string name="friend_link_title">Add friend from link?</string>
+    <string name="friend_link_body">%1$s (%2$s) was shared by a link. Only add them if you trust where this link came from.</string>
+    <string name="friend_link_add">Add friend</string>
+    <string name="friend_link_cancel">Cancel</string>
+    <string name="friend_link_added">Added %1$s to friends!</string>
+</resources>

@@ -34,15 +34,24 @@ object CurrencyApiService {
     // Stored through SyncPrefs, the one owner of that file.
     private val FX_CODES = listOf("USD", "GBP", "INR", "CAD", "AUD", "JPY", "CHF", "SGD", "AED", "CNY")
 
-    private val _lastUpdatedTime = MutableStateFlow<Long>(System.currentTimeMillis())
+    // L7: 0 = no rate has been fetched or restored yet. Starting at "now" made
+    // the UI claim "updated just now" on a fresh install before any fetch.
+    private val _lastUpdatedTime = MutableStateFlow<Long>(0L)
     val lastUpdatedTime: StateFlow<Long> = _lastUpdatedTime.asStateFlow()
 
     private val moshi: Moshi = Moshi.Builder()
         .addLast(KotlinJsonAdapterFactory())
         .build()
 
+    // L7: explicit timeouts so a stalled FX host cannot hang a refresh.
+    private val httpClient = okhttp3.OkHttpClient.Builder()
+        .connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
+
     private val retrofit = Retrofit.Builder()
         .baseUrl("https://api.frankfurter.dev/")
+        .client(httpClient)
         .addConverterFactory(MoshiConverterFactory.create(moshi))
         .build()
 
@@ -74,11 +83,13 @@ object CurrencyApiService {
         try {
             val prefs = SyncPrefs.get(ctx)
             var restored = 0
-            for (code in FX_CODES) {
-                val value = SyncPrefs.rate(prefs, code)
-                if (value != null && value > 0.0) {
-                    setRate(code, value)
-                    restored++
+            synchronized(rateLock) {
+                for (code in FX_CODES) {
+                    val value = SyncPrefs.rate(prefs, code)
+                    if (value != null && value > 0.0) {
+                        setRate(code, value)
+                        restored++
+                    }
                 }
             }
             if (restored > 0) {
@@ -137,21 +148,27 @@ object CurrencyApiService {
         }
     }
 
+    // L7: the whole snapshot is applied under one lock so the UI never reads a
+    // half-updated set of rates (e.g. new USD with stale AED).
+    private val rateLock = Any()
+
     private fun applyRates(rates: Map<String, Double>) {
-        rates["USD"]?.let { if (it > 0) Currencies.liveUsdRate = it }
-        rates["GBP"]?.let { if (it > 0) Currencies.liveGbpRate = it }
-        rates["INR"]?.let { if (it > 0) Currencies.liveInrRate = it }
-        rates["CAD"]?.let { if (it > 0) Currencies.liveCadRate = it }
-        rates["AUD"]?.let { if (it > 0) Currencies.liveAudRate = it }
-        rates["JPY"]?.let { if (it > 0) Currencies.liveJpyRate = it }
-        rates["CHF"]?.let { if (it > 0) Currencies.liveChfRate = it }
-        rates["SGD"]?.let { if (it > 0) Currencies.liveSgdRate = it }
-        rates["CNY"]?.let { if (it > 0) Currencies.liveCnyRate = it }
-        if (Currencies.liveUsdRate > 0) {
-            Currencies.liveAedRate = Currencies.liveUsdRate * 3.6725
+        synchronized(rateLock) {
+            rates["USD"]?.let { if (it > 0) Currencies.liveUsdRate = it }
+            rates["GBP"]?.let { if (it > 0) Currencies.liveGbpRate = it }
+            rates["INR"]?.let { if (it > 0) Currencies.liveInrRate = it }
+            rates["CAD"]?.let { if (it > 0) Currencies.liveCadRate = it }
+            rates["AUD"]?.let { if (it > 0) Currencies.liveAudRate = it }
+            rates["JPY"]?.let { if (it > 0) Currencies.liveJpyRate = it }
+            rates["CHF"]?.let { if (it > 0) Currencies.liveChfRate = it }
+            rates["SGD"]?.let { if (it > 0) Currencies.liveSgdRate = it }
+            rates["CNY"]?.let { if (it > 0) Currencies.liveCnyRate = it }
+            if (Currencies.liveUsdRate > 0) {
+                Currencies.liveAedRate = Currencies.liveUsdRate * 3.6725
+            }
+            persistRates()
+            _lastUpdatedTime.value = System.currentTimeMillis()
         }
-        persistRates()
-        _lastUpdatedTime.value = System.currentTimeMillis()
     }
 
     private suspend fun fetchFallbackRates() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

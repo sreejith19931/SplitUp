@@ -48,6 +48,9 @@ TEST_DAYS = CT["daysRequired"]
 GROUP_URL = CT["groupUrl"]
 PLAY_OPTIN_URL = CT["playOptInUrl"]
 PLAY_LIVE = bool(CT["playTrackLive"])
+# What the closed test currently installs on Play. The repo version can be
+# ahead of Play until the AAB is uploaded, so never claim VERSION is live.
+PLAY_VERSION = CT.get("playVersion") or APK_VERSION
 PLAY_CTA = "Join the closed test on Google Play" if PLAY_LIVE else "Join the closed test"
 EMAIL = LINKS["email"]
 GITHUB = LINKS["github"]
@@ -66,6 +69,9 @@ def release_date() -> str:
 def page_date(iso: str) -> str:
     d = dt.date.fromisoformat(iso)
     return f"{d.day} {MONTHS_EN[d.month - 1]} {d.year}"
+
+
+LEGAL_REVISED = page_date(SITE_CFG.get("legalRevised") or LAST_UPDATED)
 
 
 def e(value) -> str:
@@ -360,7 +366,7 @@ def home_copy():
             f"SplitUp is a free Android app to split shared bills with friends and family. "
             f"Add a bill or scan a receipt, and see one clear list of who owes what. Works offline. "
             + (
-                f"SplitUp {VERSION} is live in the Google Play closed test. APK v{APK_VERSION} ({APK_SIZE})."
+                f"SplitUp {PLAY_VERSION} is live in the Google Play closed test. APK v{APK_VERSION} ({APK_SIZE})."
                 if PLAY_LIVE
                 else f"The Google Play closed test is open. APK v{APK_VERSION} ({APK_SIZE})."
             )
@@ -413,7 +419,7 @@ def home_copy():
             ("split", "Split it fairly", "Split equally, enter custom amounts, or assign receipt items to the people who shared them. Two members with the same name stay separate."),
             ("receipt", "Scan a receipt", "Photograph a paper receipt and SplitUp reads the items and prices on the phone. Edit any line before you split."),
             ("currency", "Multi-currency", "Live exchange rates when you are online, with an offline fallback. Each expense keeps the rate from the day you entered it."),
-            ("shield", "Private and offline", "Your data stays on your phone. Turn on sync with your Google account only if you want it. Receipt photos upload only when sync is on."),
+            ("shield", "Private and offline", "Your data stays on your phone. Turn on sync with your SplitUp account (Google or email) only if you want it. Receipt photos upload only when sync is on."),
         ],
         "shots_kicker": "Screenshots",
         "shots_h2": "See it in the app",
@@ -429,7 +435,11 @@ def home_copy():
         "whatsnew_meta": f"{release_date()} · versionCode {VERSION_CODE}",
         "whatsnew": WHATSNEW,
         "whatsnew_note": (
-            f"The latest GitHub APK is v{APK_VERSION} ({APK_SIZE}). SplitUp {VERSION} is live in the Google Play closed test."
+            (
+                f"The latest GitHub APK is v{APK_VERSION} ({APK_SIZE}). SplitUp {PLAY_VERSION} is live in the Google Play closed test."
+                if APK_VERSION == PLAY_VERSION
+                else f"The latest GitHub APK is v{APK_VERSION} ({APK_SIZE}). SplitUp {PLAY_VERSION} is live in the Google Play closed test; {VERSION} is the current build."
+            )
             if PLAY_LIVE
             else f"The latest GitHub APK is v{APK_VERSION}. {VERSION} goes to the Google Play closed test first."
         ),
@@ -445,7 +455,7 @@ def home_copy():
         ),
         "play_chip": "Recommended",
         "play_title": "Google Play (closed testing)" if PLAY_LIVE else "Google Play closed test",
-        "play_version": f"SplitUp {VERSION} (versionCode {VERSION_CODE})",
+        "play_version": f"SplitUp {PLAY_VERSION}" + (f" (versionCode {VERSION_CODE})" if PLAY_VERSION == VERSION else ""),
         "play_points": [
             "Live now for closed testers on Google Play",
             "Needs a Google account and the Play Store",
@@ -486,8 +496,9 @@ def home_copy():
         ),
         "privacy_h2": "Private by default",
         "privacy_p": (
-            "Your expenses and groups stay on your phone unless you turn on sync with your Google account. "
-            "Push notifications use OneSignal, and this website uses Vercel Analytics. No ads, no data sale."
+            "Your expenses and groups stay on your phone unless you turn on sync with your SplitUp account "
+            "(Google or email). Push notifications use OneSignal, and this website uses Vercel Analytics. "
+            "No ads, no data sale."
         ),
         "privacy_link1": "Privacy Policy",
         "privacy_link2": "Delete your account",
@@ -515,16 +526,16 @@ def home_faqs():
     return [
         {"q": "Is SplitUp really free?", "a": "Yes. There are no ads, no in-app purchases and no premium tier. The app is open source under the MIT licence."},
         {"q": "Which Android version does it need?", "a": f"Android {MIN_ANDROID} (API {APP['minAndroidApi']}) or newer. The GitHub APK is {APK_SIZE}; the Google Play build is installed by Play."},
-        {"q": "Do I need an account?", "a": "No for local use. Your data stays on the phone without an account. Sign in with Google only if you want cloud sync across devices."},
+        {"q": "Do I need an account?", "a": "No for local use. Your data stays on the phone without an account. Sign in with Google or an email and password only if you want cloud sync across devices."},
         {"q": "Does SplitUp speak German?", "a": "Yes. The app speaks English and German, and follows your phone language for dates, amounts and screen text."},
         {"q": "How do I join the closed test?", "a": (
-            f"SplitUp {VERSION} is live in the Google Play closed test. Open the <a href=\"{PLAY_OPTIN_URL}\" target=\"_blank\" rel=\"noopener noreferrer\">Play opt-in page</a> with the Google account on your phone, tap \"Become a tester\", then install SplitUp from Google Play. If Play asks for access, join the <a href=\"{GROUP_URL}\" target=\"_blank\" rel=\"noopener noreferrer\">splitup-testers Google Group</a> and open the opt-in page again. Google Play asks for {TESTERS} testers who keep the app installed for {TEST_DAYS} days. <a href=\"/test\">Full steps</a>."
+            f"SplitUp {PLAY_VERSION} is live in the Google Play closed test. Open the <a href=\"{PLAY_OPTIN_URL}\" target=\"_blank\" rel=\"noopener noreferrer\">Play opt-in page</a> with the Google account on your phone, tap \"Become a tester\", then install SplitUp from Google Play. If Play asks for access, join the <a href=\"{GROUP_URL}\" target=\"_blank\" rel=\"noopener noreferrer\">splitup-testers Google Group</a> and open the opt-in page again. Google Play asks for {TESTERS} testers who keep the app installed for {TEST_DAYS} days. <a href=\"/test\">Full steps</a>."
             if PLAY_LIVE
             else f"The <a href=\"{GROUP_URL}\" target=\"_blank\" rel=\"noopener noreferrer\">splitup-testers Google Group</a> is open. Join it with the Google account on your phone, then install SplitUp from Google Play when the opt-in link arrives. Google Play asks for {TESTERS} testers who keep the app installed for {TEST_DAYS} days. <a href=\"/test\">Full steps</a>."
         )},
-        {"q": "Is the Play build the same as the GitHub APK?", "a": f"They share the same code, but they are separate builds: the closed test carries {VERSION} ({VERSION_CODE}), while the GitHub APK is v{APK_VERSION}. Google Play may sign its build with a different key from the GitHub release key. If Android refuses to install one over the other, back up first, uninstall the old build, then install the other one."},
+        {"q": "Is the Play build the same as the GitHub APK?", "a": f"They share the same code, but they are separate builds: the closed test currently carries {PLAY_VERSION}, the current build is {VERSION} ({VERSION_CODE}), and the latest GitHub APK is v{APK_VERSION}. Google Play may sign its build with a different key from the GitHub release key. If Android refuses to install one over the other, back up first, uninstall the old build, then install the other one."},
         {"q": "Where can I download the APK?", "a": f"The latest GitHub APK is v{APK_VERSION} ({APK_SIZE}). Use the <a href=\"{APK_URL}\">download link</a>. Android {MIN_ANDROID} or newer is needed. Check the SHA-256 on the install card if you want to verify the file."},
-        {"q": "Does my data leave my phone?", "a": "Not unless you turn on cloud sync. Your expenses stay on your phone; sync is off by default and needs your Google sign-in. With sync on, expenses, groups and receipt photos are stored in Firebase over HTTPS/TLS. Push notifications use OneSignal, and this website uses Vercel Analytics."},
+        {"q": "Does my data leave my phone?", "a": "Not unless you turn on cloud sync. Your expenses stay on your phone; sync is off by default and needs a SplitUp account (Google or email sign-in). With sync on, expenses, groups and receipt photos are stored in Firebase over HTTPS/TLS. Push notifications use OneSignal, and this website uses Vercel Analytics."},
         {"q": "Does receipt scanning need internet?", "a": "No. Text recognition runs on the phone with Google ML Kit. A receipt photo stays on the phone unless you turn on sync, which stores it in Firebase Storage so you can restore it on another device."},
         {"q": "How are currencies handled?", "a": "SplitUp fetches live exchange rates when the phone is online and has an offline fallback. Each expense keeps the rate from the day you entered it, so old bills do not change."},
         {"q": "How do I report a bug?", "a": "Open SplitUp and go to Settings → Report a bug. The app shows the log with private data removed. You can also use the <a href=\"/report\">report form</a>, which opens a public GitHub issue, or email the report."},
@@ -793,7 +804,7 @@ def test_copy():
             else "Join the SplitUp closed test — Google Play, Android"
         ),
         "desc": (
-            f"SplitUp {VERSION} is live in the Google Play closed test. Join the test on Google Play, "
+            f"SplitUp {PLAY_VERSION} is live in the Google Play closed test. Join the test on Google Play, "
             f"or use the splitup-testers group as the fallback."
             if PLAY_LIVE
             else (
@@ -805,7 +816,7 @@ def test_copy():
         "status": status,
         "h1": 'Join the SplitUp <span class="accent">closed test</span>',
         "lead": (
-            f"SplitUp {VERSION} (versionCode {VERSION_CODE}) is live in closed testing on Google Play. "
+            f"SplitUp {PLAY_VERSION} is live in closed testing on Google Play. "
             f"Open the Play opt-in page with the Google account on your phone, tap \"Become a tester\", "
             f"then install SplitUp from Google Play. If Play asks for access, join the splitup-testers "
             f"group as the fallback. Google Play asks for {TESTERS} testers who keep the app installed "
@@ -826,7 +837,7 @@ def test_copy():
                 "Join the test on Google Play.",
                 f'Open the <a href="{PLAY_OPTIN_URL}" target="_blank" rel="noopener noreferrer">Google Play opt-in page</a> '
                 "on your phone with the Google account that is on the phone, tap \"Become a tester\", then "
-                f"install SplitUp {VERSION} (versionCode {VERSION_CODE}) from Google Play.",
+                f"install SplitUp {PLAY_VERSION} from Google Play.",
             ),
             (
                 "If Play asks for access, join the group.",
@@ -883,7 +894,7 @@ def test_copy():
         ],
         "apk_title": "Prefer the APK?",
         "apk_p1": (
-            f"The Google Play build is {VERSION} (versionCode {VERSION_CODE}). The latest GitHub APK is "
+            f"The Google Play build is {PLAY_VERSION}. The latest GitHub APK is "
             f"v{APK_VERSION} ({APK_SIZE}) and needs Android {MIN_ANDROID} or newer. Both share the same code "
             "base, but they are separate builds."
         ),
@@ -1044,7 +1055,7 @@ def report_page():
 
     <div class="card">
       <h2>Where the log is</h2>
-      <p>Open SplitUp and go to <strong>Settings → Report a bug</strong>. The app shows the last 300 lines of its own log, or the crash file if the app closed by a crash. It removes file paths, email addresses, member and group names, amounts and the device serial first, and it says in one line what it removed.</p>
+      <p>Open SplitUp and go to <strong>Settings → Report a bug</strong>. The app shows the last 300 lines of its own log, or the crash file if the app closed by a crash. It removes file paths, email addresses, member and group names, amounts, the device serial and long tokens (such as push tokens and sign-in tokens) first, and it says in one line what it removed.</p>
       <p>Tap <strong>Share</strong> to send the text and the log file with your phone's share sheet, or <strong>Open the report page</strong> to come back to this form. The app sends nothing by itself, so this works offline.</p>
     </div>
   </div>
@@ -1057,7 +1068,9 @@ def report_page():
 # Legal pages
 # --------------------------------------------------------------------------- #
 
-def legal_shell(path, title, desc, body, *, last_updated="16 December 2026"):
+def legal_shell(path, title, desc, body, *, last_updated=None):
+    # last_updated is rendered in the page body from site-data.json
+    # (site.legalRevised); keeping the parameter documents the contract.
     return shell("legal", path, title, desc, body)
 
 
@@ -1073,7 +1086,7 @@ def privacy_page():
     <header class="page-header">
       <h1>Privacy Policy</h1>
       <p class="page-lead">How SplitUp handles your data, in plain words.</p>
-      <p class="page-meta">Effective: 24 October 2024 · Last revised: 16 December 2026</p>
+      <p class="page-meta">Effective: 24 October 2024 · Last revised: {LEGAL_REVISED}</p>
     </header>
 
     <div class="card summary-card">
@@ -1099,7 +1112,7 @@ def privacy_page():
         <li><strong>Account data (only if you sign in or sync):</strong> email address, display name and Firebase user ID, managed with Google Firebase Authentication. You can use SplitUp locally without an account.</li>
         <li><strong>Expenses and groups:</strong> personal expenses, group expenses, split ratios, settlements, budgets, income, investments, recurring subscriptions, backup files and request/approval records that you create. This data is stored on your phone first.</li>
         <li><strong>Camera and receipt photos:</strong> the camera takes a photo of a paper receipt. Text recognition runs on the phone with Google ML Kit. The photo is stored on the phone with the expense. If cloud sync is on, the photo is uploaded to Google Firebase Storage so it can be restored on another device. Deleting the expense deletes the photo.</li>
-        <li><strong>Contacts (<code>READ_CONTACTS</code>):</strong> read in memory on your phone to find contacts who use SplitUp. Your contact list is not uploaded, stored remotely or sold. A notice is shown before the permission is requested.</li>
+        <li><strong>Contacts (<code>READ_CONTACTS</code>):</strong> read in memory on your phone to find contacts who use SplitUp. To check whether a contact has an account, the app sends that contact's email address in a lookup query to Google Firebase Firestore over HTTPS/TLS; the list is not uploaded as a whole, stored by SplitUp or sold. A notice is shown before the permission is requested.</li>
         <li><strong>Notifications:</strong> push notifications are optional. A separate notification-access switch, off by default, reads incoming bank and wallet alert text on the phone to suggest amounts. That text is processed in memory and is not logged or sent off the device.</li>
         <li><strong>App log:</strong> the app keeps a local diagnostic log. The bug report screen removes private fields before you share it. Sharing a bug report is your choice.</li>
         <li><strong>Website:</strong> the website is static and uses Vercel Analytics, which records page views and basic usage data such as page path, referrer and device/browser details. It is not linked to your SplitUp account.</li>
@@ -1134,7 +1147,7 @@ def privacy_page():
         <li><strong>Network:</strong> app API calls, cloud sync and the push relay use HTTPS/TLS. Firebase encrypts data in transit and at rest.</li>
         <li><strong>Cloud content:</strong> cloud sync is not end-to-end encrypted. Google can access Firebase data as an infrastructure provider under its terms.</li>
         <li><strong>On the device:</strong> sensitive preference values and keys are stored with <code>EncryptedSharedPreferences</code> (AES-256 via the Android Keystore). This applies to preferences and keys, not to the Room database or to receipt image files on the phone.</li>
-        <li><strong>App lock:</strong> you can turn on an optional app lock. When it is on, SplitUp blocks screenshots of its own screens.</li>
+        <li><strong>App lock:</strong> you can turn on an optional app lock (biometric or PIN). While it is on, SplitUp blocks screenshots and screen recording of its own screens and hides them from the recent-apps preview. When the lock is off, screenshots are allowed.</li>
       </ul>
     </div>
 
@@ -1174,7 +1187,7 @@ def terms_page():
     <header class="page-header">
       <h1>Terms of Service</h1>
       <p class="page-lead">The rules for using SplitUp. Short, plain and without surprises.</p>
-      <p class="page-meta">Effective: 24 October 2024 · Last revised: 16 December 2026</p>
+      <p class="page-meta">Effective: 24 October 2024 · Last revised: {LEGAL_REVISED}</p>
     </header>
 
     <div class="card">
@@ -1189,7 +1202,7 @@ def terms_page():
 
     <div class="card">
       <h2>3. Third-party services and trademarks</h2>
-      <p>SplitUp links to or uses services and names owned by others, including Google Firebase, Google ML Kit, OneSignal, Vercel, Frankfurter, open.er-api.com, PayPal, Venmo, Revolut, Cash App and UPI. Those names and marks belong to their owners. SplitUp is independent and is not affiliated with, sponsored by or endorsed by any of them.</p>
+      <p>SplitUp links to or uses services and names owned by others, including Google Firebase, Google ML Kit, OneSignal, Vercel, Frankfurter, open.er-api.com, PayPal, Venmo, Revolut, Cash App, UPI, Paytm, PhonePe, N26, DKB, Klarna, Trade Republic, Sparkasse and other banks and payment apps. Those names and marks belong to their owners. SplitUp is independent and is not affiliated with, sponsored by or endorsed by any of them.</p>
     </div>
 
     <div class="card">
@@ -1244,11 +1257,11 @@ def delete_account_page():
     <header class="page-header">
       <h1>Delete your SplitUp account</h1>
       <p class="page-lead">Remove your account and cloud data in the app, or ask by email.</p>
-      <p class="page-meta">Last updated: 16 December 2026</p>
+      <p class="page-meta">Last updated: {LEGAL_REVISED}</p>
     </header>
 
     <div class="alert-box">
-      <strong>Fastest way — in the app:</strong> open SplitUp and go to <strong>Settings → Data &amp; Backups → Delete Account</strong> (German app: <em>Einstellungen → Daten &amp; Backups → Konto löschen</em>). Confirm with your account password. The account and cloud data are removed right away; data on the phone is wiped too.
+      <strong>Fastest way — in the app:</strong> open SplitUp and go to <strong>Settings → Data &amp; Backups → Delete Account</strong> (German app: <em>Einstellungen → Daten &amp; Backups → Konto löschen</em>). Confirm with your account password, or — if you sign in with Google — sign in with Google again within the last 5 minutes and confirm. The account and cloud data are removed right away; data on the phone is wiped too. If a group you own cannot be transferred or deleted (for example because a member has not joined with an account yet), the app stops and names the group before anything is erased.
     </div>
 
     <div class="card">
@@ -1299,8 +1312,15 @@ def parse_changelog():
     for line in path.read_text(encoding="utf-8").splitlines():
         m = heading.match(line.strip())
         if m:
+            version = m.group(1)
+            # Only numeric release versions are rendered; placeholders such as
+            # [Unreleased] are notes for maintainers, not site entries.
+            if not re.fullmatch(r"\d+(?:\.\d+)*(?:-[A-Za-z0-9.]+)?", version):
+                current = None
+                sub = None
+                continue
             current = {
-                "version": m.group(1),
+                "version": version,
                 "date": m.group(2),
                 "code": m.group(3),
                 "sections": [],
@@ -1326,7 +1346,7 @@ def md_inline(text: str) -> str:
 
 def changelog_page():
     title = "Changelog — SplitUp"
-    desc = "SplitUp release notes and changelog, including what is new in 1.7.3."
+    desc = f"SplitUp release notes and changelog, including what is new in {VERSION}."
     entries = parse_changelog()
     blocks = [
         f"""<article class="card changelog-entry">
@@ -1339,7 +1359,7 @@ def changelog_page():
     for entry in entries:
         if entry["version"] == VERSION:
             continue
-        if shown >= 4:
+        if shown >= 8:
             break
         shown += 1
         code = f" · versionCode {entry['code']}" if entry["code"] else ""
@@ -1359,6 +1379,7 @@ def changelog_page():
       <p class="page-meta">Latest: v{VERSION} ({VERSION_CODE}) · {release_date()}</p>
     </header>
     {''.join(blocks)}
+    <p class="page-meta">Showing the newest 8 older releases. Earlier notes are in the full CHANGELOG.md.</p>
     <p class="inline-links">
       <a href="{CHANGELOG_FILE}" target="_blank" rel="noopener noreferrer">Full CHANGELOG.md on GitHub</a>
       <a href="{RELEASES}" target="_blank" rel="noopener noreferrer">All releases and APKs</a>
@@ -1555,10 +1576,26 @@ def validate(html_paths):
         err("apk.url does not match apk.version / apk.fileName")
     if not re.fullmatch(r"[0-9a-f]{64}", APK_SHA):
         err("apk.sha256 is not a 64-char hex digest")
+    if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?", str(PLAY_VERSION)):
+        err("closedTest.playVersion is not a valid version")
     if CT["bundleBuilt"] is not True:
         err("closedTest.bundleBuilt must be true for the current closed-test copy")
     if not isinstance(WHATSNEW, list) or not WHATSNEW:
         err("whatsNew must be a non-empty list")
+
+    # Changelog entries must be newest-first and unique, with the newest entry
+    # matching the app version in site-data.json.
+    cl_entries = parse_changelog()
+    if not cl_entries:
+        err("CHANGELOG.md has no release entries")
+    else:
+        if cl_entries[0]["version"] != VERSION:
+            err(f"CHANGELOG.md newest entry is {cl_entries[0]['version']}, expected {VERSION}")
+        prev_date = None
+        for entry in cl_entries:
+            if prev_date is not None and entry["date"] > prev_date:
+                err(f"CHANGELOG.md entry {entry['version']} is out of date order")
+            prev_date = entry["date"]
 
     # Empty placeholder pages (old ones) must not remain
     home = (LANDING / "index.html").read_text(encoding="utf-8")
@@ -1586,7 +1623,7 @@ def validate(html_paths):
     for item in required_in_home:
         if item not in home:
             err(f"index.html missing required data string: {item}")
-    for item in [CT["badge"], VERSION, f"v{APK_VERSION}", APK_SIZE, APK_URL, APK_SHA, APK_CERT, "Signing difference", "/test"]:
+    for item in [CT["badge"], VERSION, PLAY_VERSION, f"v{APK_VERSION}", APK_SIZE, APK_URL, APK_SHA, APK_CERT, "Signing difference", "/test"]:
         if item not in test:
             err(f"test/index.html missing required string: {item}")
     if f'placeholder="{VERSION} ({VERSION_CODE})"' not in report:

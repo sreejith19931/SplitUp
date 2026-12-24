@@ -1,5 +1,8 @@
 # SplitUp gap analysis — 1.6.3-alpha working tree
 
+> **Status (24 December 2026): historical snapshot** of the 1.6.3-alpha tree.
+> See `CHANGELOG.md` and `docs/ANALYSIS-2026-12-24.md` for the current state.
+
 Date: 10 December 2026. Scope: whole project after the 1.6.3-alpha QA fixes.
 Method: code and docs review only. No build, no commit, no install. Where a
 point is about behaviour on a phone, it says so.

@@ -60,7 +60,9 @@ fun SubscriptionsScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { showAddDialog = true },
-                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                // Material3 takes an ExtendedFAB's accessibility label from the icon's
+                // contentDescription, not from the text label, so it must be set here.
+                icon = { Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.subscriptions_add)) },
                 text = { Text(stringResource(R.string.subscriptions_add), fontWeight = FontWeight.Bold) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,

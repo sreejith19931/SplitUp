@@ -739,6 +739,8 @@
         <string name="group_unarchived">Gruppe \'%1$s\' wiederhergestellt</string>
         <string name="group_archive">Gruppe archivieren</string>
         <string name="group_archived">Gruppe \'%1$s\' archiviert</string>
+        <string name="group_archive_title">\'%1$s\' archivieren?</string>
+        <string name="group_archive_body">Die Gruppe wandert zu den archivierten Gruppen und verschwindet aus deiner aktiven Liste. Nichts wird gelöscht: Über den Filter „Archiviert“ kannst du sie jederzeit wiederherstellen.</string>
         <string name="group_leave">Gruppe verlassen</string>
         <string name="group_delete">Gruppe löschen</string>
         <string name="group_invitation_title">Gruppeneinladung 📩</string>

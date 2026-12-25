@@ -178,6 +178,7 @@ fun GroupDetailContent(
     var showEditGroupDialog by remember { mutableStateOf(false) }
     var showDeleteGroupConfirmDialog by remember { mutableStateOf(false) }
     var showLeaveGroupConfirmDialog by remember { mutableStateOf(false) }
+    var showArchiveGroupConfirmDialog by remember { mutableStateOf(false) }
     var memberToRemove by remember { mutableStateOf<Pair<String, String>?>(null) }
     var expensePendingDelete by remember { mutableStateOf<com.finance.splitup.data.GroupExpense?>(null) }
     var selectedSettlementForPayment by remember { mutableStateOf<Settlement?>(null) }
@@ -313,7 +314,6 @@ fun GroupDetailContent(
                             val csvChooser = stringResource(com.finance.splitup.R.string.group_export_csv_chooser)
                             val csvErrorFormat = stringResource(com.finance.splitup.R.string.group_export_csv_error)
                             val unarchivedFormat = stringResource(com.finance.splitup.R.string.group_unarchived)
-                            val archivedFormat = stringResource(com.finance.splitup.R.string.group_archived)
                             if (isOwner) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(com.finance.splitup.R.string.group_edit_group)) },
@@ -421,9 +421,9 @@ fun GroupDetailContent(
                                         text = { Text(stringResource(com.finance.splitup.R.string.group_archive)) },
                                         onClick = {
                                             showMenu = false
-                                            viewModel.archiveGroup(group.id)
-                                            UiMessage.show(String.format(archivedFormat, group.name))
-                                            onBack?.invoke()
+                                            // Ask first: like Leave, Delete and Transfer, so a stray
+                                            // tap cannot silently take a group off the list.
+                                            showArchiveGroupConfirmDialog = true
                                         },
                                         leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) }
                                     )
@@ -1625,6 +1625,28 @@ fun GroupDetailContent(
             },
             dismissButton = {
                 TextButton(onClick = { showLeaveGroupConfirmDialog = false }) { Text(stringResource(com.finance.splitup.R.string.group_cancel)) }
+            }
+        )
+    }
+
+    if (showArchiveGroupConfirmDialog) {
+        val archivedMessageFormat = stringResource(com.finance.splitup.R.string.group_archived)
+        AlertDialog(
+            onDismissRequest = { showArchiveGroupConfirmDialog = false },
+            title = { Text(stringResource(com.finance.splitup.R.string.group_archive_title, group.name)) },
+            text = {
+                Text(stringResource(com.finance.splitup.R.string.group_archive_body))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showArchiveGroupConfirmDialog = false
+                    viewModel.archiveGroup(group.id)
+                    UiMessage.show(String.format(archivedMessageFormat, group.name))
+                    onBack?.invoke()
+                }) { Text(stringResource(com.finance.splitup.R.string.group_archive)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showArchiveGroupConfirmDialog = false }) { Text(stringResource(com.finance.splitup.R.string.group_cancel)) }
             }
         )
     }

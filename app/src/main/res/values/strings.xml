@@ -749,6 +749,8 @@
         <string name="group_unarchived">Group \'%1$s\' unarchived</string>
         <string name="group_archive">Archive Group</string>
         <string name="group_archived">Group \'%1$s\' archived</string>
+        <string name="group_archive_title">Archive \'%1$s\'?</string>
+        <string name="group_archive_body">The group moves to Archived and leaves your active list. Nothing is deleted: you can unarchive it any time from the Archived filter.</string>
         <string name="group_leave">Leave Group</string>
         <string name="group_delete">Delete Group</string>
         <string name="group_invitation_title">Group Invitation Request 📩</string>

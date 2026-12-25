@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A cleared category limit still raised "budget exceeded"** (a stored `0.0` limit counted as exceeded at €0 spent): the dashboard chip and the notification-hub budget items now require `limit > 0`. Found on the iQOO after clearing the Groceries limit.
 - **The group CSV export could not be re-imported:** the importer read fixed positions (`Title` at 2, `Amount` at 3) while the group export writes `ID,Group,Title,Amount,…`, so a re-import fell into the "No expense rows found" path. Columns are now resolved by header name when a header is present; personal files keep the positional fallback (`group export csv round-trips` test).
 - **"Cloud sync completed" was shown while dirty rows remained:** Data Management forced the unsynced badge to false after a sync instead of re-reading the dirty flags, so the badge said synced and the sign-out dialog still warned about unsynced changes. The badge is recomputed from the database after every sync.
+- **Dashboard category rows misreported budgets:** rows without a budget showed "€135,60 / €0 (47%)" with a progress bar, and rows with a budget printed share of total spending instead of budget use (Transport showed 33% instead of 47% of its €200 limit). Budget rows now show budget use; rows without a budget show "spent · no budget set" and no bar.
+- **PDF statement preview said "1 members" and "1 transfers":** member and transfer counts now use Android plurals in English and German.
+- **Archive Group took effect on the first tap with no confirmation**, unlike Leave, Delete and Transfer ownership. It now opens a confirmation dialog; Cancel leaves the group untouched.
+- **The "+ Add Subscription" extended FAB had no screen-reader label** (Material3 takes an ExtendedFAB's name from the icon's contentDescription): the icon now carries the "Add Subscription" label.
 
 ## [1.7.6] - 2026-12-24 (versionCode 32)
 

@@ -142,6 +142,7 @@
         <string name="chart_spent_of_limit">%1$s ausgegeben von %2$s Limit</string>
         <string name="chart_exceeded">Überschritten</string>
         <string name="chart_spent_limit_percent">%1$s / %2$s (%3$d%%)</string>
+        <string name="chart_spent_no_budget">%1$s ausgegeben · kein Budget gesetzt</string>
         <string name="chart_no_expenses_in_category">Noch keine Ausgaben in %1$s.</string>
         <string name="chart_paid_by">%1$s • Bezahlt von %2$s</string>
         <string name="create_group_title">Neue Gruppe erstellen</string>
@@ -539,9 +540,15 @@
         <string name="group_section_pdf_title">Vorschau der PDF-Abrechnung</string>
         <string name="group_section_pdf_summary">Live-Vorschau für \'%1$s\':</string>
         <string name="group_section_pdf_active_members">Aktive Mitglieder:</string>
-        <string name="group_section_pdf_members">%1$d Mitglieder</string>
+        <plurals name="group_section_pdf_members">
+            <item quantity="one">%1$d Mitglied</item>
+            <item quantity="other">%1$d Mitglieder</item>
+        </plurals>
         <string name="group_section_pdf_pending">Offene Ausgleiche:</string>
-        <string name="group_section_pdf_transfers">%1$d Übertragungen</string>
+        <plurals name="group_section_pdf_transfers">
+            <item quantity="one">%1$d Übertragung</item>
+            <item quantity="other">%1$d Übertragungen</item>
+        </plurals>
         <string name="group_section_pdf_note">Damit wird eine formatierte, druckbare PDF-Abrechnung mit allen Ausgaben, Salden und optimierten Ausgleichszahlungen erzeugt.</string>
         <string name="group_section_pdf_generate">PDF erzeugen &amp; teilen</string>
         <string name="group_section_approval_payment">%1$s hat eine Zahlung von %2$s gesendet (wartet auf deine Freigabe)</string>

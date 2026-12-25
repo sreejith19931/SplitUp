@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.finance.splitup.R
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -718,11 +719,11 @@ fun ExportPdfPreviewDialog(
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(stringResource(R.string.group_section_pdf_active_members), fontWeight = FontWeight.Medium)
-                            Text(stringResource(R.string.group_section_pdf_members, group.allMembers.size), fontWeight = FontWeight.Bold)
+                            Text(pluralStringResource(R.plurals.group_section_pdf_members, group.allMembers.size, group.allMembers.size), fontWeight = FontWeight.Bold)
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(stringResource(R.string.group_section_pdf_pending), fontWeight = FontWeight.Medium)
-                            Text(stringResource(R.string.group_section_pdf_transfers, settlements.size), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text(pluralStringResource(R.plurals.group_section_pdf_transfers, settlements.size, settlements.size), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }

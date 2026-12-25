@@ -418,13 +418,14 @@ fun BudgetAndCategoryAnalyticsCard(
                             // Unset budget: no progress bar rather than a
                             // phantom default limit.
                             val limit = budgets[category] ?: 0.0
-                            val rawProgress = if (limit > 0) (spent / limit).toFloat() else 0f
+                            val hasBudget = limit > 0.0
+                            val rawProgress = if (hasBudget) (spent / limit).toFloat() else 0f
+                            val budgetPercent = if (hasBudget) (spent / limit * 100).toInt() else 0
                             val animatedProgress by animateFloatAsState(
                                 targetValue = rawProgress.coerceIn(0f, 1f),
                                 animationSpec = tween(durationMillis = 800, easing = FastOutSlowInEasing),
                                 label = "progressAnimation"
                             )
-                            val percentOfTotal = if (totalSpent > 0) (spent / totalSpent * 100).toInt() else 0
                             val color = categoryColors[category] ?: Color.Gray
 
                             val isCategoryAccordionExpanded = expandedCategoryAccordion == category
@@ -489,18 +490,31 @@ fun BudgetAndCategoryAnalyticsCard(
                                             }
                                         }
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Text(text = stringResource(R.string.chart_spent_limit_percent, "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(spent)}", "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed0(limit)}", percentOfTotal), style = SplitUpType.ChipLabel, color = if (rawProgress >= 1.0f) CrimsonDanger else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                        Text(
+                                            text = if (hasBudget) {
+                                                // Share of the budget, matching the progress bar and
+                                                // "Exceeded" badge — not share of total spending.
+                                                stringResource(R.string.chart_spent_limit_percent, "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(spent)}", "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed0(limit)}", budgetPercent)
+                                            } else {
+                                                stringResource(R.string.chart_spent_no_budget, "$currencySymbol${com.finance.splitup.data.LocaleFormats.fixed2(spent)}")
+                                            },
+                                            style = SplitUpType.ChipLabel,
+                                            color = if (hasBudget && rawProgress >= 1.0f) CrimsonDanger else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
                                     }
 
-                                    LinearProgressIndicator(
-                                        progress = { animatedProgress },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(7.dp)
-                                            .clip(RoundedCornerShape(4.dp)),
-                                        color = progressColor,
-                                        trackColor = MaterialTheme.colorScheme.surfaceVariant
-                                    )
+                                    if (hasBudget) {
+                                        LinearProgressIndicator(
+                                            progress = { animatedProgress },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(7.dp)
+                                                .clip(RoundedCornerShape(4.dp)),
+                                            color = progressColor,
+                                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                        )
+                                    }
 
                                     AnimatedVisibility(
                                         visible = isCategoryAccordionExpanded,

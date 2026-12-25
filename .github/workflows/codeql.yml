@@ -34,13 +34,41 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      # java-kotlin cannot run in build-mode: none -- CodeQL extracts no code
+      # from a Gradle/Android project that way and fails with "could not
+      # process any of it". It needs a manual build traced by CodeQL.
+      # javascript-typescript stays source-only (none): it has no build step.
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v3
         with:
           languages: ${{ matrix.language }}
-          # Source-only analysis: the Android build needs Firebase secrets and
-          # the signing key, which pull requests from forks never have.
-          build-mode: none
+          build-mode: ${{ matrix.language == 'java-kotlin' && 'manual' || 'none' }}
+
+      # Manual-build trace for java-kotlin only. The build needs a
+      # google-services.json (template fallback mirrors ci.yml; fork PRs have
+      # no secrets) and the pinned JBR 25 toolchain. A debug assemble is
+      # enough for extraction and needs no signing key.
+      - name: Build for CodeQL (java-kotlin only)
+        if: matrix.language == 'java-kotlin'
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+          elif [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          elif [ -f "app/google-services.json.template" ]; then
+            cp app/google-services.json.template app/google-services.json
+          fi
+
+      - name: Set up JetBrains Runtime 25.0.4b508.27
+        if: matrix.language == 'java-kotlin'
+        uses: ./.github/actions/setup-jbr
+
+      - name: Trace Gradle build for CodeQL
+        if: matrix.language == 'java-kotlin'
+        run: ./gradlew assembleDebug --console=plain
 
       - name: Analyze
         uses: github/codeql-action/analyze@v3

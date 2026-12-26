@@ -1,0 +1,14 @@
+SplitUp 1.7.7 (versionCode 33)
+
+First production release — thank you to our closed-test testers!
+
+What is new:
+- Dashboard budget rows now show the percentage of your limit used (for example Transport at 47% of its limit), and categories without a budget say "no budget set" instead of showing a misleading bar.
+- PDF statement preview counts are grammatically correct (1 member, 1 transfer, 0 transfers).
+- Archiving a group now asks for confirmation first, so a stray tap can't hide a group by accident.
+- The Add Subscription button is now properly labelled for screen readers.
+- Signing out with unsynced changes warns first and keeps your local data if the final sync fails.
+- Deleting your account now asks for your password or a fresh Google sign-in before touching cloud groups.
+- Sync and approvals are more reliable offline, for group members and owners alike.
+- Screenshots are blocked only while the optional app lock is on.
+

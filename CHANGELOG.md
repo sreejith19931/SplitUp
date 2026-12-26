@@ -20,6 +20,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Archive Group took effect on the first tap with no confirmation**, unlike Leave, Delete and Transfer ownership. It now opens a confirmation dialog; Cancel leaves the group untouched.
 - **The "+ Add Subscription" extended FAB had no screen-reader label** (Material3 takes an ExtendedFAB's name from the icon's contentDescription): the icon now carries the "Add Subscription" label.
 
+## [1.7.7] - 2026-12-26 (versionCode 33)
+
+### Fixed
+- First production release after closed testing: same verified 1.7.6 code with a new versionCode for Play.
+- Dashboard category budget rows show budget use (e.g. Transport 47% of its limit) and "spent, no budget set" without a bar for categories without a budget.
+- PDF statement preview counts now use correct plurals (1 member / 1 transfer / 0 transfers) in English and German.
+- Archive Group now asks for confirmation first; Cancel leaves the group untouched.
+- The Add Subscription button now carries its screen-reader label.
+- CI is green again: CodeQL java-kotlin now traces a real Gradle build instead of source-only extraction, and the transient cache outage was re-run clean.
+
 ## [1.7.6] - 2026-12-24 (versionCode 32)
 
 ### Fixed

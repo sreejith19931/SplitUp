@@ -11,12 +11,12 @@
     "languages": "English and German"
   },
   "apk": {
-    "version": "1.7.6",
-    "fileName": "SplitUp.v1.7.6.apk",
-    "url": "https://github.com/sreejith19931/SplitUp/releases/download/v1.7.6/SplitUp.v1.7.6.apk",
-    "sizeBytes": 72630327,
+    "version": "1.7.7",
+    "fileName": "SplitUp.v1.7.7.apk",
+    "url": "https://github.com/sreejith19931/SplitUp/releases/download/v1.7.7/SplitUp.v1.7.7.apk",
+    "sizeBytes": 72631475,
     "sizeLabel": "69.3 MB",
-    "sha256": "5b16368211b3570e8169517c49b9819605dc4cf239ec4506d25206d7710971b8",
+    "sha256": "acba3491f02b97a2ea9ba6dc97f055d2657d1e2c5f9f2f8e4e5ef33a3d01bab7",
     "signingCertSha256": "20:DF:F4:97:2F:91:10:3B:99:7A:49:BB:79:C7:E8:97:62:39:DF:40:03:FB:96:86:10:FA:E0:23:B5:E1:B0:77"
   },
   "production": {

@@ -23,7 +23,7 @@
     "badge": "Now live on Google Play",
     "statusLine": "SplitUp is live on Google Play for everyone. Install it from the Play Store, or use the GitHub APK.",
     "playStoreUrl": "https://play.google.com/store/apps/details?id=com.finance.splitup",
-    "playVersion": "1.7.6"
+    "playVersion": "1.7.7"
   },
   "whatsNew": [
     "First release on Google Play for everyone: same verified 1.7.6 code with a new versionCode for Play.",

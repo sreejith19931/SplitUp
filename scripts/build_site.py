@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the SplitUp static site from landing/site-data.json.
 
-All version, APK size, download link and closed-test facts come from
+All version, APK size, download link and production facts come from
 landing/site-data.json. Run this script after editing that file:
 
     python scripts/build_site.py
@@ -27,7 +27,7 @@ DATA = json.loads(DATA_PATH.read_text(encoding="utf-8"))
 
 APP = DATA["app"]
 APK = DATA["apk"]
-CT = DATA["closedTest"]
+PROD = DATA["production"]
 LINKS = DATA["links"]
 SITE_CFG = DATA["site"]
 WHATSNEW = DATA["whatsNew"]
@@ -43,15 +43,11 @@ APK_CERT = APK["signingCertSha256"]
 MIN_ANDROID = APP["minAndroid"]
 SITE_URL = SITE_CFG["url"].rstrip("/")
 LAST_UPDATED = SITE_CFG["lastUpdated"]
-TESTERS = CT["testersNeeded"]
-TEST_DAYS = CT["daysRequired"]
-GROUP_URL = CT["groupUrl"]
-PLAY_OPTIN_URL = CT["playOptInUrl"]
-PLAY_LIVE = bool(CT["playTrackLive"])
-# What the closed test currently installs on Play. The repo version can be
-# ahead of Play until the AAB is uploaded, so never claim VERSION is live.
-PLAY_VERSION = CT.get("playVersion") or APK_VERSION
-PLAY_CTA = "Join the closed test on Google Play" if PLAY_LIVE else "Join the closed test"
+PLAY_STORE_URL = PROD["playStoreUrl"]
+# What Play currently serves publicly. The repo version can be ahead of Play
+# until the AAB is uploaded, so never claim VERSION is live on Play.
+PLAY_VERSION = PROD.get("playVersion") or APK_VERSION
+PLAY_CTA = "Get it on Google Play"
 EMAIL = LINKS["email"]
 GITHUB = LINKS["github"]
 ISSUES = LINKS["issues"]
@@ -95,7 +91,7 @@ UI = {
     "nav_shots": "Screenshots",
     "nav_faq": "FAQ",
     "nav_github": "GitHub",
-    "nav_cta": "Get it on Google Play" if PLAY_LIVE else "Join the closed test",
+    "nav_cta": "Get it on Google Play",
     "theme_to_light": "Switch to light mode",
     "theme_to_dark": "Switch to dark mode",
     "footer_nav_label": "Footer navigation",
@@ -104,7 +100,8 @@ UI = {
         "data and receipt photos go to Firebase over HTTPS/TLS. Push uses OneSignal, "
         "and this website uses Vercel Analytics. No ads, no data sale."
     ),
-    "footer_test": "Google Play closed test" if PLAY_LIVE else "Join the closed test",
+    "footer_play": "Get it on Google Play",
+    "footer_test": "Get started",
     "footer_report": "Report a bug",
     "footer_changelog": "Changelog",
     "footer_releases": "GitHub releases",
@@ -193,11 +190,7 @@ def head(title, desc, path, *, noindex=False, jsonld=None):
 
 def site_header():
     u = UI
-    nav_cta_link = (
-        f'href="{PLAY_OPTIN_URL}" target="_blank" rel="noopener noreferrer"'
-        if PLAY_LIVE
-        else 'href="/test"'
-    )
+    nav_cta_link = f'href="{PLAY_STORE_URL}" target="_blank" rel="noopener noreferrer"'
     nav_links = (
         f'<a href="/#how-it-works">{u["nav_how"]}</a>'
         f'<a href="/#screenshots">{u["nav_shots"]}</a>'
@@ -247,6 +240,7 @@ def site_footer():
         <p class="footer-privacy">{u['footer_privacy']}</p>
       </div>
       <nav class="footer-links" aria-label="{u['footer_nav_label']}">
+        <a href="{PLAY_STORE_URL}" target="_blank" rel="noopener noreferrer">{u['footer_play']}</a>
         <a href="/test">{u['footer_test']}</a>
         <a href="/report">{u['footer_report']}</a>
         <a href="/changelog">{u['footer_changelog']}</a>
@@ -335,8 +329,7 @@ def software_jsonld():
         },
         "dateModified": LAST_UPDATED,
     }
-    if PLAY_LIVE:
-        data["installUrl"] = PLAY_OPTIN_URL
+    data["installUrl"] = PLAY_STORE_URL
     return data
 
 
@@ -365,13 +358,9 @@ def home_copy():
         "desc": (
             f"SplitUp is a free Android app to split shared bills with friends and family. "
             f"Add a bill or scan a receipt, and see one clear list of who owes what. Works offline. "
-            + (
-                f"SplitUp {PLAY_VERSION} is live in the Google Play closed test. APK v{APK_VERSION} ({APK_SIZE})."
-                if PLAY_LIVE
-                else f"The Google Play closed test is open. APK v{APK_VERSION} ({APK_SIZE})."
-            )
+            + f"SplitUp {PLAY_VERSION} is live on Google Play. APK v{APK_VERSION} ({APK_SIZE})."
         ),
-        "badge": CT["badge"],
+        "badge": PROD["badge"],
         "h1a": "Split a shared bill.",
         "h1b": "See who owes what.",
         "lead": (
@@ -395,7 +384,7 @@ def home_copy():
             f"{APP['licence']} licence · Open source",
             "English and German",
         ],
-        "strip_tagline": "Live in closed testing on Google Play" if PLAY_LIVE else "See the split, then join the test",
+        "strip_tagline": "Live on Google Play",
         "how_kicker": "How it works",
         "how_h2": "A shared bill, in two lines",
         "how_lead": (
@@ -435,45 +424,27 @@ def home_copy():
         "whatsnew_meta": f"{release_date()} · versionCode {VERSION_CODE}",
         "whatsnew": WHATSNEW,
         "whatsnew_note": (
-            (
-                f"The latest GitHub APK is v{APK_VERSION} ({APK_SIZE}). SplitUp {PLAY_VERSION} is live in the Google Play closed test."
-                if APK_VERSION == PLAY_VERSION
-                else f"The latest GitHub APK is v{APK_VERSION} ({APK_SIZE}). SplitUp {PLAY_VERSION} is live in the Google Play closed test; {VERSION} is the current build."
-            )
-            if PLAY_LIVE
-            else f"The latest GitHub APK is v{APK_VERSION}. {VERSION} goes to the Google Play closed test first."
+            f"The latest GitHub APK is v{APK_VERSION} ({APK_SIZE}). SplitUp {PLAY_VERSION} is live on Google Play."
+            if APK_VERSION == PLAY_VERSION
+            else f"The latest GitHub APK is v{APK_VERSION} ({APK_SIZE}). SplitUp {PLAY_VERSION} is live on Google Play; {VERSION} is the current build."
         ),
         "whatsnew_chip": "Latest release",
         "whatsnew_link1": "Read the changelog",
         "whatsnew_link2": "All releases on GitHub",
         "install_kicker": "Install",
         "install_h2": "Which file should I use?",
-        "install_lead": (
-            "SplitUp is live in closed testing on Google Play. The GitHub APK is also available."
-            if PLAY_LIVE
-            else "Google Play is the main path and the closed test is open for sign-ups. The GitHub APK is the fallback."
-        ),
+        "install_lead": "SplitUp is live on Google Play. The GitHub APK is also available.",
         "play_chip": "Recommended",
-        "play_title": "Google Play (closed testing)" if PLAY_LIVE else "Google Play closed test",
+        "play_title": "Google Play",
         "play_version": f"SplitUp {PLAY_VERSION}" + (f" (versionCode {VERSION_CODE})" if PLAY_VERSION == VERSION else ""),
         "play_points": [
-            "Live now for closed testers on Google Play",
+            "Live now on Google Play for everyone",
             "Needs a Google account and the Play Store",
             "Automatic updates",
             "Signed for Play; may use a different signing key from the GitHub APK",
-            f"Help SplitUp reach {TESTERS} testers for {TEST_DAYS} days to move to public release",
-        ] if PLAY_LIVE else [
-            "Needs a Google account and the Play Store",
-            "Automatic updates",
-            "Signed for Play; may use a different signing key from the GitHub APK",
-            f"Help SplitUp reach {TESTERS} testers for {TEST_DAYS} days",
         ],
         "play_btn": PLAY_CTA,
-        "play_note": (
-            f"Live now for closed testers on Google Play."
-            if PLAY_LIVE
-            else f"The {VERSION} bundle is ready and the splitup-testers group is open now."
-        ),
+        "play_note": "Live now on Google Play for everyone.",
         "apk_title": "GitHub APK",
         "apk_version": f"SplitUp v{APK_VERSION} · {APK_SIZE}",
         "apk_points": [
@@ -505,17 +476,120 @@ def home_copy():
         "privacy_link3": "Open source on GitHub",
         "faq_kicker": "FAQ",
         "faq_h2": "Questions, answered",
-        "faq_lead": "Short answers about price, installs, privacy and the closed test.",
+        "faq_lead": "Short answers about price, installs, privacy and getting started.",
         "cta_h2": "Ready to settle up?",
-        "cta_p": (
-            "Join the closed test on Google Play and help SplitUp reach the public track. "
-            "It takes 2 minutes, and you can leave at any time."
-            if PLAY_LIVE
-            else (
-                f"Join the closed test and help SplitUp reach Google Play. It takes 2 minutes, and you can "
-                f"leave at any time."
-            )
+        "cta_p": "SplitUp is live on Google Play. Install it free, make a group, and settle your first bill in two minutes.",
+        "cta_primary": PLAY_CTA,
+        "cta_apk": f"Download v{APK_VERSION} APK",
+        "trust": ["Free", "No ads", "No account needed", f"Android {MIN_ANDROID}+"],
+        "chip_rates": "Live rates · offline fallback",
+        "chip_offline": "Online or offline, same list",
+        "hero_alt": (
+            "SplitUp dashboard in light mode: this month's spending, group balances, "
+            "budget chart and the new SplitUp header mark."
         ),
+        "strip": [
+            f"SplitUp {VERSION}",
+            f"APK v{APK_VERSION} · {APK_SIZE}",
+            f"Android {MIN_ANDROID} and newer",
+            f"{APP['licence']} licence · Open source",
+            "English and German",
+        ],
+        "strip_tagline": "Live on Google Play",
+        "how_kicker": "How it works",
+        "how_h2": "A shared bill, in two lines",
+        "how_lead": (
+            "Dinner costs €90. Sreejith pays. Split three ways. Both people open the same group "
+            "and see the same list."
+        ),
+        "bill_title": "Dinner",
+        "bill_amount": "€90",
+        "bill_meta": "Paid by Sreejith · Split 3 ways",
+        "bill_after": "After Anita pays, her line goes to €0.",
+        "bill_note": "The same list on every phone. Sync is optional.",
+        "steps": [
+            ("Create a group", "Add roommates, trip friends or colleagues by contact, email or a shareable invite link."),
+            ("Add or scan a bill", "Enter it by hand or scan the receipt. Text recognition runs on your phone."),
+            ("Settle up", "SplitUp turns every balance into the fewest payments, so the group needs two or three transfers, not ten."),
+        ],
+        "features_kicker": "What you get",
+        "features_h2": "Built for real shared costs",
+        "features_lead": "Plain tools for trips, flats and dinners. No ads, and no account needed for local use.",
+        "features": [
+            ("split", "Split it fairly", "Split equally, enter custom amounts, or assign receipt items to the people who shared them. Two members with the same name stay separate."),
+            ("receipt", "Scan a receipt", "Photograph a paper receipt and SplitUp reads the items and prices on the phone. Edit any line before you split."),
+            ("currency", "Multi-currency", "Live exchange rates when you are online, with an offline fallback. Each expense keeps the rate from the day you entered it."),
+            ("shield", "Private and offline", "Your data stays on your phone. Turn on sync with your SplitUp account (Google or email) only if you want it. Receipt photos upload only when sync is on."),
+        ],
+        "shots_kicker": "Screenshots",
+        "shots_h2": "See it in the app",
+        "shots_lead": "Real screens from SplitUp, in light and dark mode. Tap one to enlarge.",
+        "shots": [
+            ("dashboard-light-v2.webp", "Light dashboard", "Dashboard in light mode: this month's spending, group balances and budget in one view.", "SplitUp dashboard in light mode with spending, group balances and a budget chart"),
+            ("dashboard-dark-v2.webp", "Dark dashboard", "The same dashboard in dark mode. SplitUp follows your phone theme, or you can pick Light or Dark.", "SplitUp dashboard in dark mode with the same spending and group balances"),
+            ("receipt-split-v2.webp", "Receipt split", "Receipt cost allocation: SplitUp reads a receipt and you choose who shared each item.", "Receipt cost allocation screen with a scanned receipt total, group selector and split mode"),
+            ("settings-light-v2.webp", "Settings", "Settings: default currency, live exchange rates with an offline fallback, theme and Data & Backups.", "SplitUp settings showing default currency, live exchange rates including CNY, app theme and Data & Backups"),
+        ],
+        "whatsnew_kicker": "Release",
+        "whatsnew_h2": f"What's new in {VERSION}",
+        "whatsnew_meta": f"{release_date()} · versionCode {VERSION_CODE}",
+        "whatsnew": WHATSNEW,
+        "whatsnew_note": (
+            f"The latest GitHub APK is v{APK_VERSION} ({APK_SIZE}). SplitUp {PLAY_VERSION} is live on Google Play."
+            if APK_VERSION == PLAY_VERSION
+            else f"The latest GitHub APK is v{APK_VERSION} ({APK_SIZE}). SplitUp {PLAY_VERSION} is live on Google Play; {VERSION} is the current build."
+        ),
+        "whatsnew_chip": "Latest release",
+        "whatsnew_link1": "Read the changelog",
+        "whatsnew_link2": "All releases on GitHub",
+        "install_kicker": "Install",
+        "install_h2": "Which file should I use?",
+        "install_lead": "SplitUp is live on Google Play. The GitHub APK is also available.",
+        "play_chip": "Recommended",
+        "play_title": "Google Play",
+        "play_version": f"SplitUp {PLAY_VERSION}" + (f" (versionCode {VERSION_CODE})" if PLAY_VERSION == VERSION else ""),
+        "play_points": [
+            "Live now on Google Play for everyone",
+            "Needs a Google account and the Play Store",
+            "Automatic updates",
+            "Signed for Play; may use a different signing key from the GitHub APK",
+        ],
+        "play_btn": PLAY_CTA,
+        "play_note": "Live now on Google Play for everyone.",
+        "apk_title": "GitHub APK",
+        "apk_version": f"SplitUp v{APK_VERSION} · {APK_SIZE}",
+        "apk_points": [
+            "Sideload: allow installs from unknown sources",
+            "Manual updates",
+            "Signed with the SplitUp release key, not with Play",
+            "Good if you do not use Google Play",
+        ],
+        "apk_btn": f"Download v{APK_VERSION} APK",
+        "verify_summary": "Verify the APK",
+        "verify_size": "Size",
+        "verify_sha": "SHA-256",
+        "verify_cert": "Signing certificate SHA-256",
+        "verify_notes": f"Android {MIN_ANDROID}+ · package {APP['package']}",
+        "signing_note": (
+            "<strong>Switching between Play and the APK:</strong> the Play build and the GitHub APK can "
+            "have different signing keys, and Android then refuses to install one over the other. Before "
+            "you switch, back up your data (Settings → Data & Backups) or turn on cloud sync, uninstall "
+            "the old build, then install the other one. Uninstalling removes local data on the phone."
+        ),
+        "privacy_h2": "Private by default",
+        "privacy_p": (
+            "Your expenses and groups stay on your phone unless you turn on sync with your SplitUp account "
+            "(Google or email). Push notifications use OneSignal, and this website uses Vercel Analytics. "
+            "No ads, no data sale."
+        ),
+        "privacy_link1": "Privacy Policy",
+        "privacy_link2": "Delete your account",
+        "privacy_link3": "Open source on GitHub",
+        "faq_kicker": "FAQ",
+        "faq_h2": "Questions, answered",
+        "faq_lead": "Short answers about price, installs, privacy and getting started.",
+        "cta_h2": "Ready to settle up?",
+        "cta_p": "SplitUp is live on Google Play. Install it free, make a group, and settle your first bill in two minutes.",
         "cta_primary": PLAY_CTA,
         "cta_secondary": f"Download v{APK_VERSION} APK",
         "cta_small": f"Free · Open source · Android {MIN_ANDROID}+ · APK v{APK_VERSION} ({APK_SIZE})",
@@ -528,12 +602,8 @@ def home_faqs():
         {"q": "Which Android version does it need?", "a": f"Android {MIN_ANDROID} (API {APP['minAndroidApi']}) or newer. The GitHub APK is {APK_SIZE}; the Google Play build is installed by Play."},
         {"q": "Do I need an account?", "a": "No for local use. Your data stays on the phone without an account. Sign in with Google or an email and password only if you want cloud sync across devices."},
         {"q": "Does SplitUp speak German?", "a": "Yes. The app speaks English and German, and follows your phone language for dates, amounts and screen text."},
-        {"q": "How do I join the closed test?", "a": (
-            f"SplitUp {PLAY_VERSION} is live in the Google Play closed test. Open the <a href=\"{PLAY_OPTIN_URL}\" target=\"_blank\" rel=\"noopener noreferrer\">Play opt-in page</a> with the Google account on your phone, tap \"Become a tester\", then install SplitUp from Google Play. If Play asks for access, join the <a href=\"{GROUP_URL}\" target=\"_blank\" rel=\"noopener noreferrer\">splitup-testers Google Group</a> and open the opt-in page again. Google Play asks for {TESTERS} testers who keep the app installed for {TEST_DAYS} days. <a href=\"/test\">Full steps</a>."
-            if PLAY_LIVE
-            else f"The <a href=\"{GROUP_URL}\" target=\"_blank\" rel=\"noopener noreferrer\">splitup-testers Google Group</a> is open. Join it with the Google account on your phone, then install SplitUp from Google Play when the opt-in link arrives. Google Play asks for {TESTERS} testers who keep the app installed for {TEST_DAYS} days. <a href=\"/test\">Full steps</a>."
-        )},
-        {"q": "Is the Play build the same as the GitHub APK?", "a": f"They share the same code, but they are separate builds: the closed test currently carries {PLAY_VERSION}, the current build is {VERSION} ({VERSION_CODE}), and the latest GitHub APK is v{APK_VERSION}. Google Play may sign its build with a different key from the GitHub release key. If Android refuses to install one over the other, back up first, uninstall the old build, then install the other one."},
+        {"q": "How do I get started?", "a": f"SplitUp {PLAY_VERSION} is live on Google Play. Open the <a href=\"{PLAY_STORE_URL}\" target=\"_blank\" rel=\"noopener noreferrer\">Google Play listing</a> on your phone and tap Install — no sign-up, no tester group, no waiting. Then make a group, add a bill, and see who owes what. A direct APK from GitHub also works if you do not use Google Play."},
+        {"q": "Is the Play build the same as the GitHub APK?", "a": f"They share the same code, but they are separate builds: Google Play currently carries {PLAY_VERSION}, the current build is {VERSION} ({VERSION_CODE}), and the latest GitHub APK is v{APK_VERSION}. Google Play may sign its build with a different key from the GitHub release key. If Android refuses to install one over the other, back up first, uninstall the old build, then install the other one."},
         {"q": "Where can I download the APK?", "a": f"The latest GitHub APK is v{APK_VERSION} ({APK_SIZE}). Use the <a href=\"{APK_URL}\">download link</a>. Android {MIN_ANDROID} or newer is needed. Check the SHA-256 on the install card if you want to verify the file."},
         {"q": "Does my data leave my phone?", "a": "Not unless you turn on cloud sync. Your expenses stay on your phone; sync is off by default and needs a SplitUp account (Google or email sign-in). With sync on, expenses, groups and receipt photos are stored in Firebase over HTTPS/TLS. Push notifications use OneSignal, and this website uses Vercel Analytics."},
         {"q": "Does receipt scanning need internet?", "a": "No. Text recognition runs on the phone with Google ML Kit. A receipt photo stays on the phone unless you turn on sync, which stores it in Firebase Storage so you can restore it on another device."},
@@ -561,24 +631,15 @@ def home_page():
     faqs = home_faqs()
     jsonld = [software_jsonld(), faq_jsonld(faqs)]
     test_href = "/test"
-    if PLAY_LIVE:
-        main_cta = (
-            f'<a class="btn btn-primary btn-lg" href="{PLAY_OPTIN_URL}" target="_blank" '
-            f'rel="noopener noreferrer">{e(c["cta_primary"])}</a>'
-        )
-        play_btn_html = (
-            f'<a class="btn btn-primary" href="{PLAY_OPTIN_URL}" target="_blank" '
-            f'rel="noopener noreferrer">{e(c["play_btn"])}</a>'
-        )
-        play_note_html = (
-            f'<p class="check-block">{e(c["play_note"])} If Play asks for access, join the '
-            f'<a href="{GROUP_URL}" target="_blank" rel="noopener noreferrer">splitup-testers group</a> '
-            f'as the fallback.</p>'
-        )
-    else:
-        main_cta = f'<a class="btn btn-primary btn-lg" href="{test_href}">{e(c["cta_primary"])}</a>'
-        play_btn_html = f'<a class="btn btn-primary" href="{test_href}">{e(c["play_btn"])}</a>'
-        play_note_html = f'<p class="check-block">{e(c["play_note"])}</p>'
+    main_cta = (
+        f'<a class="btn btn-primary btn-lg" href="{PLAY_STORE_URL}" target="_blank" '
+        f'rel="noopener noreferrer">{e(c["cta_primary"])}</a>'
+    )
+    play_btn_html = (
+        f'<a class="btn btn-primary" href="{PLAY_STORE_URL}" target="_blank" '
+        f'rel="noopener noreferrer">{e(c["play_btn"])}</a>'
+    )
+    play_note_html = f'<p class="check-block">{e(c["play_note"])}</p>'
     trust = '<span class="dot" aria-hidden="true">·</span>'.join(e(t) for t in c["trust"])
     strip = "".join(f"<span>{e(x)}</span>" for x in c["strip"])
     bill_rows = (
@@ -789,94 +850,45 @@ def home_page():
 
 def test_copy():
     status = (
-        f'<p class="badge"><span class="badge-dot" aria-hidden="true"></span>{e(CT["badge"])}</p>'
+        f'<p class="badge"><span class="badge-dot" aria-hidden="true"></span>{e(PROD["badge"])}</p>'
     )
-    if PLAY_LIVE:
-        main_btn = f'<a class="btn btn-primary btn-lg" href="{PLAY_OPTIN_URL}" target="_blank" rel="noopener noreferrer">{PLAY_CTA}</a>'
-        second_btn = f'<a class="btn btn-secondary btn-lg" href="{GROUP_URL}" target="_blank" rel="noopener noreferrer">Join the splitup-testers group</a>'
-    else:
-        main_btn = f'<a class="btn btn-primary btn-lg" href="{GROUP_URL}" target="_blank" rel="noopener noreferrer">Join the splitup-testers group</a>'
-        second_btn = f'<a class="btn btn-secondary btn-lg" href="mailto:{EMAIL}?subject=SplitUp%20closed%20test">Ask a question</a>'
+    main_btn = f'<a class="btn btn-primary btn-lg" href="{PLAY_STORE_URL}" target="_blank" rel="noopener noreferrer">{PLAY_CTA}</a>'
+    second_btn = f'<a class="btn btn-secondary btn-lg" href="{APK_URL}">Download v{APK_VERSION} APK</a>'
     return {
-        "title": (
-            "Join the SplitUp closed test on Google Play — Android"
-            if PLAY_LIVE
-            else "Join the SplitUp closed test — Google Play, Android"
-        ),
+        "title": "Get started with SplitUp on Google Play \u2014 Android",
         "desc": (
-            f"SplitUp {PLAY_VERSION} is live in the Google Play closed test. Join the test on Google Play, "
-            f"or use the splitup-testers group as the fallback."
-            if PLAY_LIVE
-            else (
-                f"SplitUp {VERSION} is built for the Google Play closed test. Join the splitup-testers group "
-                f"and help SplitUp reach {TESTERS} testers for {TEST_DAYS} days."
-            )
+            f"SplitUp {PLAY_VERSION} is live on Google Play for everyone. "
+            f"Install it free, make a group, add a bill, and see who owes what."
         ),
         "path": "/test",
         "status": status,
-        "h1": 'Join the SplitUp <span class="accent">closed test</span>',
+        "h1": 'Get started with <span class="accent">SplitUp</span>',
         "lead": (
-            f"SplitUp {PLAY_VERSION} is live in closed testing on Google Play. "
-            f"Open the Play opt-in page with the Google account on your phone, tap \"Become a tester\", "
-            f"then install SplitUp from Google Play. If Play asks for access, join the splitup-testers "
-            f"group as the fallback. Google Play asks for {TESTERS} testers who keep the app installed "
-            f"for {TEST_DAYS} days before SplitUp can go public."
-            if PLAY_LIVE
-            else (
-                f"Join the splitup-testers group with the Google account on your phone, then install "
-                f"SplitUp {VERSION} (versionCode {VERSION_CODE}) from Google Play when the opt-in link "
-                f"arrives. Google Play asks for {TESTERS} testers who keep the app installed for "
-                f"{TEST_DAYS} days before SplitUp can go public."
-            )
+            f"SplitUp {PLAY_VERSION} is live on Google Play for everyone \u2014 no tester sign-up, "
+            f"no group to join, no waiting list. Install it from the Play Store, make a group, "
+            f"add a bill, and everyone sees the same clear list of who pays whom."
         ),
         "main_btn": main_btn,
         "second_btn": second_btn,
-        "steps_title": "How to join",
+        "steps_title": "How to get started",
         "steps": [
             (
-                "Join the test on Google Play.",
-                f'Open the <a href="{PLAY_OPTIN_URL}" target="_blank" rel="noopener noreferrer">Google Play opt-in page</a> '
-                "on your phone with the Google account that is on the phone, tap \"Become a tester\", then "
-                f"install SplitUp {PLAY_VERSION} from Google Play.",
+                "Install SplitUp from Google Play.",
+                f'Open the <a href="{PLAY_STORE_URL}" target="_blank" rel="noopener noreferrer">Google Play listing</a> '
+                "on your phone and tap Install. It is free, with no ads and no account needed to start.",
             ),
             (
-                "If Play asks for access, join the group.",
-                f'Open <a href="{GROUP_URL}" target="_blank" rel="noopener noreferrer">groups.google.com/g/splitup-testers</a> '
-                "and join with the same Google account. Then open the Play opt-in page again and tap "
-                "\"Become a tester\". The group is the fallback if the Play page does not let you in.",
+                "Make a group and add a bill.",
+                "Create a group for roommates, a trip or a shared flat, then add a bill by hand or "
+                "scan the receipt. Text recognition runs on your phone.",
             ),
             (
-                f"Keep it for {TEST_DAYS} days.",
-                f"Use SplitUp as you normally would. Google Play counts {TESTERS} testers who keep the app "
-                f"installed for {TEST_DAYS} days; that is the target to reach, and leaving early means that "
-                "test does not count. You can leave the test at any time on the Play testing page.",
+                "Settle up in a few taps.",
+                "SplitUp turns every balance into the fewest payments, so the group needs two or three "
+                "transfers, not ten. Sync is optional and off by default.",
             ),
             (
-                "Tell me what broke.",
-                f"Send the bug, the screen and your phone model to <a href=\"mailto:{EMAIL}\">"
-                f"{EMAIL}</a>, use the <a href=\"/report\">report form</a> or open an "
-                f'<a href="{ISSUES}" target="_blank" rel="noopener noreferrer">issue on GitHub</a>.',
-            ),
-        ] if PLAY_LIVE else [
-            (
-                "Join the Google Group.",
-                f'Open <a href="{GROUP_URL}" target="_blank" rel="noopener noreferrer">groups.google.com/g/splitup-testers</a> and join. '
-                "Use the same Google account that is on your Android phone, because Google Play ties the test to that account.",
-            ),
-            (
-                "Install from Google Play.",
-                "Open the Play opt-in link shared in the group on your phone with the same Google account, "
-                'tap "Become a tester", then install SplitUp from Google Play. The test build is '
-                f"{VERSION} (versionCode {VERSION_CODE}).",
-            ),
-            (
-                f"Keep it for {TEST_DAYS} days.",
-                f"Use SplitUp as you normally would. Google Play counts {TESTERS} testers who keep the app "
-                f"installed for {TEST_DAYS} days; that is the target to reach, and leaving early means that "
-                "test does not count. You can leave the test at any time on the Play testing page.",
-            ),
-            (
-                "Tell me what broke.",
+                "Something not working?",
                 f"Send the bug, the screen and your phone model to <a href=\"mailto:{EMAIL}\">"
                 f"{EMAIL}</a>, use the <a href=\"/report\">report form</a> or open an "
                 f'<a href="{ISSUES}" target="_blank" rel="noopener noreferrer">issue on GitHub</a>.',
@@ -888,7 +900,7 @@ def test_copy():
             "Add two members with the same display name. Each keeps a separate balance, and only your own row reads \"You\".",
             "Add an expense in CNY or another currency, then switch off the network. The bill still settles with the saved rate.",
             "Go offline, delete an expense, then come back online. It should stay deleted.",
-            "Make a backup in Settings → Data & Backups, restore it, and check that groups, budgets and investments come back.",
+            "Make a backup in Settings \u2192 Data & Backups, restore it, and check that groups, budgets and investments come back.",
             "Open a deep link to Settings and to Personal Expenses on a cold start. The right screen should open after the launch reveal.",
             "Switch the app theme between Light and Dark, then back to System. The app should follow or keep your choice.",
         ],
@@ -901,12 +913,12 @@ def test_copy():
         "apk_p2": (
             "<strong>Signing difference:</strong> Google Play may sign its build with a different key from the "
             "GitHub release key. Android then refuses to install one build over the other. Before you switch, "
-            "back up your data (Settings → Data & Backups) or turn on cloud sync, uninstall the old build, "
+            "back up your data (Settings \u2192 Data & Backups) or turn on cloud sync, uninstall the old build, "
             "then install the other one. Uninstalling removes local data on the phone."
         ),
         "apk_btn": f"Download SplitUp v{APK_VERSION} APK",
         "verify_summary": "Verify the APK",
-        "verify_line": f"Size {APK_SIZE} ({APK['sizeBytes']} bytes) · Android {MIN_ANDROID}+ · package {APP['package']}",
+        "verify_line": f"Size {APK_SIZE} ({APK['sizeBytes']} bytes) \u00b7 Android {MIN_ANDROID}+ \u00b7 package {APP['package']}",
         "verify_sha": "SHA-256",
         "verify_cert": "Signing certificate SHA-256",
         "get_title": "What you get",
@@ -916,8 +928,8 @@ def test_copy():
             "Firebase over HTTPS/TLS. Push notifications use OneSignal, and this website uses Vercel Analytics."
         ),
         "get_links": (
-            '<a href="/report">Report a bug</a> · <a href="/privacy">Privacy Policy</a> · '
-            '<a href="/delete-account">Delete your account</a> · '
+            '<a href="/report">Report a bug</a> \u00b7 <a href="/privacy">Privacy Policy</a> \u00b7 '
+            '<a href="/delete-account">Delete your account</a> \u00b7 '
             f'<a href="{GITHUB}" target="_blank" rel="noopener noreferrer">GitHub</a>'
         ),
     }
@@ -936,7 +948,7 @@ def test_page():
       {c['status']}
       <h1>{c['h1']}</h1>
       <p class="page-lead">{e(c['lead'])}</p>
-      <p class="page-meta">{e(CT['statusLine'])} · Updated {release_date()}</p>
+      <p class="page-meta">{e(PROD['statusLine'])} · Updated {release_date()}</p>
       <div class="actions" style="margin-top: 18px;">
         {c['main_btn']}
         {c['second_btn']}
@@ -1383,7 +1395,7 @@ def changelog_page():
     <p class="inline-links">
       <a href="{CHANGELOG_FILE}" target="_blank" rel="noopener noreferrer">Full CHANGELOG.md on GitHub</a>
       <a href="{RELEASES}" target="_blank" rel="noopener noreferrer">All releases and APKs</a>
-      <a href="/test">Join the closed test</a>
+      <a href="/test">Get started</a>
     </p>
   </div>
 </div>
@@ -1393,7 +1405,7 @@ def changelog_page():
 
 def not_found_page():
     title = "Page not found — SplitUp"
-    desc = "The page you looked for does not exist. Go to the SplitUp home page, the closed test steps or the bug report form."
+    desc = "The page you looked for does not exist. Go to the SplitUp home page, get started steps or the bug report form."
     body = f"""
 <div class="center-page">
   <p class="badge"><span class="badge-dot" aria-hidden="true"></span>404</p>
@@ -1401,7 +1413,7 @@ def not_found_page():
   <p class="page-lead" style="max-width: 34rem;">That link does not exist. Try one of these:</p>
   <div class="actions" style="justify-content: center;">
     <a class="btn btn-primary" href="/">Home</a>
-    <a class="btn btn-secondary" href="/test">Join the closed test</a>
+    <a class="btn btn-secondary" href="/test">Get started</a>
     <a class="btn btn-secondary" href="/report">Report a bug</a>
   </div>
 </div>
@@ -1577,9 +1589,11 @@ def validate(html_paths):
     if not re.fullmatch(r"[0-9a-f]{64}", APK_SHA):
         err("apk.sha256 is not a 64-char hex digest")
     if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?", str(PLAY_VERSION)):
-        err("closedTest.playVersion is not a valid version")
-    if CT["bundleBuilt"] is not True:
-        err("closedTest.bundleBuilt must be true for the current closed-test copy")
+        err("production.playVersion is not a valid version")
+    if "store/apps/details?id=com.finance.splitup" not in PLAY_STORE_URL:
+        err("production.playStoreUrl must point at the public Play listing")
+    if PROD.get("badge") != "Now live on Google Play":
+        err("production.badge must say the app is live on Google Play")
     if not isinstance(WHATSNEW, list) or not WHATSNEW:
         err("whatsNew must be a non-empty list")
 
@@ -1610,8 +1624,8 @@ def validate(html_paths):
         APK_SHA,
         APK_CERT,
         f"Download v{APK_VERSION} APK",
-        "Join the closed test",
-        CT["badge"],
+        PLAY_STORE_URL,
+        PROD["badge"],
         "versionCode " + str(VERSION_CODE),
         "Data & Backups",
         "Settings → Data & Backups → Delete Account" if False else "Settings → Data & Backups",
@@ -1623,7 +1637,7 @@ def validate(html_paths):
     for item in required_in_home:
         if item not in home:
             err(f"index.html missing required data string: {item}")
-    for item in [CT["badge"], VERSION, PLAY_VERSION, f"v{APK_VERSION}", APK_SIZE, APK_URL, APK_SHA, APK_CERT, "Signing difference", "/test"]:
+    for item in [PROD["badge"], VERSION, PLAY_VERSION, f"v{APK_VERSION}", APK_SIZE, APK_URL, APK_SHA, APK_CERT, "Signing difference", PLAY_STORE_URL, "How to get started"]:
         if item not in test:
             err(f"test/index.html missing required string: {item}")
     if f'placeholder="{VERSION} ({VERSION_CODE})"' not in report:
@@ -1633,6 +1647,11 @@ def validate(html_paths):
 
     # Forbidden stale or wrong claims anywhere in the generated site
     forbidden = [
+        "play.google.com/apps/testing/",
+        "Become a tester",
+        "splitup-testers",
+        "closed test",
+        "closed testing",
         "has not started yet",
         "The test opens when 12 testers are ready",
         "same app as the APK",
@@ -1687,34 +1706,16 @@ def validate(html_paths):
             if marker in raw_text:
                 err(f"German website reference '{marker}' found in {web_file.relative_to(LANDING)}")
 
-    if not PLAY_LIVE:
-        for path in html_paths:
-            if path.relative_to(LANDING).as_posix() in ("index.html", "test/index.html"):
-                if PLAY_OPTIN_URL in path.read_text(encoding="utf-8"):
-                    err(f"{path.relative_to(LANDING)} links the Play opt-in URL while closedTest.playTrackLive is false")
-    else:
-        for rel in ("index.html", "test/index.html"):
-            raw_live = (LANDING / rel).read_text(encoding="utf-8")
-            for item in (
-                PLAY_OPTIN_URL,
-                PLAY_CTA,
-                "Google Play (closed testing)" if rel == "index.html" else "closed testing on Google Play",
-                GROUP_URL,
-            ):
-                if item not in raw_live:
-                    err(f"{rel} missing live Play string: {item}")
-        for bad in (
-            "when the opt-in link arrives",
-            "goes to the Google Play closed test first",
-            "bundle is ready",
-            "test opens when 12 testers are ready",
-            "closed test is open for sign-ups",
-            "is built for the Google Play closed test",
-        ):
-            for rel in ("index.html", "test/index.html"):
-                if bad.lower() in (LANDING / rel).read_text(encoding="utf-8").lower():
-                    err(f"{rel} still has pre-live text: '{bad}'")
-
+    # Production mode: every page must link the public Play listing, never the tester opt-in.
+    for path in html_paths:
+        raw_page = path.read_text(encoding="utf-8")
+        if "play.google.com/apps/testing/" in raw_page:
+            err(f"{path.relative_to(LANDING).as_posix()} still links the closed-test opt-in URL")
+    for rel in ("index.html", "test/index.html"):
+        raw_live = (LANDING / rel).read_text(encoding="utf-8")
+        for item in (PLAY_STORE_URL, PLAY_CTA, PROD["badge"]):
+            if item not in raw_live:
+                err(f"{rel} missing live Play string: {item}")
     # Per-page structural checks
     for path in html_paths:
         rel = path.relative_to(LANDING).as_posix()

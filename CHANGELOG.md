@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.7.7] - 2026-12-26 (versionCode 33)
 
 ### Fixed
-- First production release after closed testing: same verified 1.7.6 code with a new versionCode for Play.
+- First release on Google Play for everyone: same verified 1.7.6 code with a new versionCode for Play.
 - Dashboard category budget rows show budget use (e.g. Transport 47% of its limit) and "spent, no budget set" without a bar for categories without a budget.
 - PDF statement preview counts now use correct plurals (1 member / 1 transfer / 0 transfers) in English and German.
 - Archive Group now asks for confirmation first; Cancel leaves the group untouched.

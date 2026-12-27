@@ -3,9 +3,10 @@
 
 Facts come from app/build.gradle.kts (versionName/versionCode), the newest
 numeric section of CHANGELOG.md, and the latest published GitHub release that
-has an .apk asset (for the APK fallback URL, size and SHA-256). Closed-test
-state is edited by hand in landing/site-data.json — never claim it is live
-before it is.
+has an .apk asset (for the APK fallback URL, size and SHA-256). Production
+state (public Play listing URL and the version Play currently serves) is
+edited by hand in landing/site-data.json — never claim a repo version is
+live on Play before its AAB is actually promoted there.
 
 Run locally after a release:
 
@@ -97,7 +98,7 @@ def update_readme(version, code, date, bullets, data):
     )
 
     apk = data["apk"]
-    ct = data["closedTest"]
+    prod = data["production"]
     content = replace_row(content, "Current build", f"{version} (version code {code})")
     content = replace_row(
         content,
@@ -105,13 +106,9 @@ def update_readme(version, code, date, bullets, data):
         f"[{apk['fileName']}]({apk['url']}) - {apk['sizeLabel']}",
     )
     content = replace_row(content, "APK SHA-256", f"`{apk['sha256']}`")
-    if ct.get("playTrackLive"):
-        play = (
-            f"Closed test live on Google Play - [join the test]({ct['playOptInUrl']}) "
-            f"(fallback: [splitup-testers group]({ct['groupUrl']}))"
-        )
-    else:
-        play = f"Closed test not live yet - [join the tester group]({ct['groupUrl']})"
+    play = (
+        f"Live on Google Play - [get it on Google Play]({prod['playStoreUrl']})"
+    )
     content = replace_row(content, "Google Play", play)
 
     bullet_md = "\n".join(f"- {b}" for b in bullets)

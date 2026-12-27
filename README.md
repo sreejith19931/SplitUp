@@ -5,7 +5,7 @@
 SplitUp is a free Android app. Make a group, add a bill, and each person gets one clear list of who pays whom. It works offline.
 
 [![Android](https://img.shields.io/badge/Platform-Android-3DDC84?style=flat&logo=android&logoColor=white)](https://developer.android.com)
-[![Version](https://img.shields.io/badge/Version-1.7.6-blue.svg)](https://github.com/sreejith19931/SplitUp/releases)
+[![Version](https://img.shields.io/badge/Version-1.7.7-blue.svg)](https://github.com/sreejith19931/SplitUp/releases)
 [![Website](https://img.shields.io/badge/Website-splitupfin.vercel.app-000000?style=flat&logo=vercel)](https://splitupfin.vercel.app)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
@@ -15,10 +15,10 @@ SplitUp is a free Android app. Make a group, add a bill, and each person gets on
 
 | | |
 |---|---|
-| Current build | 1.7.6 (version code 32) |
+| Current build | 1.7.7 (version code 33) |
 | Latest published APK | [SplitUp.v1.7.6.apk](https://github.com/sreejith19931/SplitUp/releases/download/v1.7.6/SplitUp.v1.7.6.apk) - 69.3 MB |
 | APK SHA-256 | `5b16368211b3570e8169517c49b9819605dc4cf239ec4506d25206d7710971b8` |
-| Google Play | Closed test live on Google Play - [join the test](https://play.google.com/apps/testing/com.finance.splitup) (fallback: [splitup-testers group](https://groups.google.com/g/splitup-testers)) |
+| Google Play | Live on Google Play - [get it on Google Play](https://play.google.com/store/apps/details?id=com.finance.splitup) |
 | Price | Free. No ads, no in-app purchases, no account needed for local use |
 | Android | 8.0 (API 26) or newer |
 | Licence | MIT |
@@ -27,18 +27,19 @@ The **Current build** is what the source in this repository produces. The **Late
 
 **Install:** open the APK on the phone. When Android asks, allow your browser to install unknown apps, then open the file. If SplitUp is already installed with the same signing key, the new file installs over it and keeps your data. The Google Play build may be signed with a different key: if Android refuses to install one over the other, take a backup, uninstall the old build, then install the other one.
 
-## 🧪 Help test the Google Play release
+## 📲 Get SplitUp on Google Play
 
-Google Play asks for **12 testers who keep the app installed for 14 days** before a new app can go public. The closed test is live, and the splitup-testers group is the fallback if Play asks for access to the test.
+SplitUp is live on Google Play for everyone — no tester sign-up needed.
 
-1. Open the [Play opt-in page](https://play.google.com/apps/testing/com.finance.splitup) on the Android phone with the Google account that is on the phone.
-2. Tap **Become a tester**, then install SplitUp from Google Play.
-3. If Play asks for access to the test, join the Google Group [splitup-testers](https://groups.google.com/g/splitup-testers) with that same Google account, then open the opt-in page again.
-4. Keep SplitUp installed for 14 days and use it as you normally would.
+1. Open the [Google Play listing](https://play.google.com/store/apps/details?id=com.finance.splitup) on your Android phone.
+2. Tap **Install**, then open SplitUp and make your first group.
 
-Full steps: **https://splitupfin.vercel.app/test**
+Get-started guide: **https://splitupfin.vercel.app/test**
 
 Please try these first: make a group with one other person, add a shared bill, check that both phones show the same balance, pay one line, and try **transfer ownership**.
+
+Found a bug? Settings → Report a bug in the app, the [report form](https://splitupfin.vercel.app/report), or a [new GitHub issue](https://github.com/sreejith19931/SplitUp/issues/new).
+
 
 ## 📱 Screenshots
 
@@ -46,21 +47,14 @@ Please try these first: make a group with one other person, add a shared bill, c
 | :---: | :---: | :---: | :---: | :---: |
 | ![Groups](screenshots/Groups.png) | ![Insights](screenshots/Analysis.png) | ![Personal Expenses](screenshots/PersonalExpenses.png) | ![Settings](screenshots/Settings.png) | ![Dashboard](screenshots/Dashboard.png) |
 
-## What's New in v1.7.6
+## What's New in v1.7.7
 
-- Signing out with unsynced changes now warns first and never wipes local data when the final sync fails.
-- Account deletion asks for your password or a fresh Google sign-in before touching cloud groups, and works for Google-only accounts.
-- Sync, notifications, approvals and group rules are fixed for offline, member and owner edge cases: a failed push no longer skips the pull, cross-user notifications and non-owner group updates are allowed by the rules, and Settings Sync Now reports the real result.
-- Screenshots are blocked only while the app lock is on.
-- Sync uses separate push and fetch timeouts, server-clamped timestamps and a real result flag, so one slow step no longer marks every synced row as failed.
-- Incoming approval notifications use the shared notification channel, verify the signed-in owner before acting, and carry no emoji in their titles.
-- Onboarding no longer sends existing users back through setup, the budget fields keep decimal separators, and the notification-hub filter can no longer trap you with no chips visible.
-- Group receipts and the group activity log follow the storage and Firestore rules: member-only writes, file type and size limits, and no cross-member overwrite.
-- Deep links and invite links are validated before they are opened or stored, and unknown links fall back safely.
-- Remaining hardcoded user-facing strings are translated in both English and German, with plain emoji-free notification titles.
-- Data Management's delete-account dialog supports Google-only sign-in without asking for a password.
-- R8 keep rules allow shrinking app code again while keeping the reflected constructors that crashed 1.7.1.
-- Website and release tooling: honest Play-vs-APK versioning, data-driven legal dates, stricter headers, hardened push relay, and CI checks for the site and scripts.
+- First release on Google Play for everyone: same verified 1.7.6 code with a new versionCode for Play.
+- Dashboard category budget rows show budget use (e.g. Transport 47% of its limit) and "spent, no budget set" without a bar for categories without a budget.
+- PDF statement preview counts now use correct plurals (1 member / 1 transfer / 0 transfers) in English and German.
+- Archive Group now asks for confirmation first; Cancel leaves the group untouched.
+- The Add Subscription button now carries its screen-reader label.
+- CI is green again: CodeQL java-kotlin now traces a real Gradle build instead of source-only extraction, and the transient cache outage was re-run clean.
 
 ---
 

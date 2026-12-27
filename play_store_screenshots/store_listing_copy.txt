@@ -1,51 +1,64 @@
 =============================================================
-GOOGLE PLAY STORE LISTING COPY - SPLITUP
+GOOGLE PLAY STORE LISTING COPY - SPLITUP (UPLOAD-READY)
+Updated 27 Dec 2026. Supersedes the previous copy in this file.
 =============================================================
 
-1. APP NAME (Max 30 chars):
-SplitUp: Bill & Expense Splitter
+1. APP NAME (30 chars max):
+SplitUp: Split Bills & Budgets
+(30 chars — fits the Play limit. Previous repo title "SplitUp: Bill & Expense Splitter" was 32 chars and would be rejected; live title "SplitUp Finance" sets banking expectations this app does not fulfil.)
 
-2. SHORT DESCRIPTION (Max 80 chars):
-Split bills with friends, track shared group expenses, and manage budgets.
+2. SHORT DESCRIPTION (80 chars max):
+Split bills with friends, track shared expenses, budgets and receipts.
+(70 chars)
 
-3. FULL DESCRIPTION (Max 4000 chars):
-Say goodbye to awkward money conversations! SplitUp is the ultimate smart expense splitting, group bill sharing, and personal budget tracker designed to make settling up fast, transparent, and hassle-free.
+3. FULL DESCRIPTION (4000 chars max):
+Split a shared bill. See who owes what.
 
-Whether you are living with roommates, planning a group vacation, sharing dinners, or managing monthly household expenses, SplitUp keeps everyone on the same page.
+SplitUp is a free Android app for shared costs with friends and family. Make a group, add a bill or scan a receipt, and everyone sees one clear list of who pays whom — reduced to the fewest payments possible. Works offline, no ads, and no account needed for local use.
 
-🌟 KEY FEATURES:
+GROUP BILLS & SETTLEMENTS
+• Create groups for trips, roommates, dinners and events
+• Split equally, by exact amounts, percentages, or assign receipt items to the people who shared them
+• Balances collapse into the fewest transfers, so the group settles in two or three payments, not ten
+• Two members with the same display name stay separate — each keeps their own balance
 
-👥 Group Bill Splitting & Settlements
-• Create shared groups for trips, roommates, couples, or events.
-• Split expenses equally, by exact amounts, percentages, or custom shares.
-• Instant net balance calculation — know exactly who owes whom with a single tap.
-• Simplified debt settlement algorithm to minimize the number of repayments needed.
+PERSONAL EXPENSES & BUDGETS
+• Log one-time and recurring expenses, subscriptions and income
+• Category budgets with a clear progress view (for example, Transport at 47% of its limit)
+• Spending analytics and a financial-health summary
 
-💳 Automated Payment & Bank Notification Parsing
-• Optionally sync bank or UPI payment notifications locally on your device.
-• SplitUp automatically suggests and logs expenses from incoming transaction alerts so you never forget a shared bill.
+RECEIPT SCANNER
+• Photograph a paper receipt — SplitUp reads the items and prices on your phone
+• Review and edit any line before you split it
 
-📊 Personal Expense Tracking & Budgets
-• Log one-time or recurring personal expenses and monthly bills.
-• Set category-specific spending budgets (Food, Transport, Shopping, Bills) with real-time progress indicators.
-• Visual spending analytics and financial health insights.
+MULTI-CURRENCY
+• Live exchange rates when you are online, with an offline fallback
+• Each expense keeps the rate from the day you entered it, so old bills never change
 
-📷 Receipt Scanner & Document OCR
-• Scan paper receipts instantly using Google ML Kit camera scanning.
-• Extract item totals and automatically allocate line items to group members.
+PRIVATE BY DEFAULT
+• Your expenses and groups stay on your phone unless you turn on sync
+• Sync (Google or email sign-in) is optional and off by default; receipt photos upload only when sync is on
+• No ads, no in-app purchases, no data sale
 
-💱 Live Multi-Currency Exchange Rates
-• Travel internationally without currency friction!
-• Real-time multi-currency exchange rate conversion for multi-national group trips and expenses.
+SplitUp is open source under the MIT licence, and speaks English and German.
+(1552 chars)
 
-🔒 Privacy & Security First
-• Secure user authentication with Google Sign-In & Email.
-• Local-first Room database architecture ensuring offline support and lightning-fast speed.
-• Optional biometric lock (Fingerprint / Face ID) to protect your financial data.
-• Biometric and encrypted preference storage.
+4. WHAT'S NEW (for the next production release, 1.7.7 / versionCode 33):
+First release on Google Play for everyone: same verified 1.7.6 code with a new versionCode for Play. Dashboard budget rows now show percentage of limit used; PDF statement counts are grammatically correct; archiving a group asks for confirmation first; the Add Subscription button is properly labelled for screen readers.
 
-📥 CSV & PDF Export
-• Export complete expense reports, statements, and group summaries to PDF or CSV anytime.
+5. SCREENSHOTS (use play_store_screenshots/upload_ready/):
+Phone (upload the framed set, in this order):
+  framed_01_dashboard.png   — Track Every Penny!
+  framed_02_receipt_split.png — Scan. Split. Settle.
+  framed_03_settings.png    — Private by Default
+  framed_04_dashboard_dark.png — Easy on the Eyes
+Plain (unframed) versions, same order: 01_dashboard.png, 02_receipt_split.png, 03_settings.png, 04_dashboard_dark.png
+Tablet: keep the existing tablet_screen*.png set (2560x1600) — only replace if Play asks; there is no populated tablet capture yet.
 
-Download SplitUp today and take control of your shared finances!
-=============================================================
+6. FEATURE GRAPHIC (1024x500): feature_graphic_1024x500.png in upload_ready/
+7. APP ICON (512x512): app_icon_512.png in upload_ready/ (unchanged)
+
+Notes:
+- Do NOT upload the old screen*.png set: dashboard/groups/personal are empty states (€0.00, 'No Groups Found'), and screen5_settings.png shows user@splitup.app + 'Last synced: Nov 17, 2026'.
+- New shots come from a populated build (€284.00 spent, Weekend Trip receipt, Guest profile) so nothing looks like a test install.
+- Developer name stays 'SR Devs'. Title change requires Play re-review (typically 1-3 days); screenshots/feature graphic usually apply faster.

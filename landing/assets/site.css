@@ -381,6 +381,14 @@ code, kbd, samp {
 .btn-sm { min-height: 44px; padding: 8px 16px; font-size: 0.9rem; }
 .btn-lg { min-height: 52px; padding: 13px 24px; font-size: 1rem; }
 .btn-primary { background: var(--cta-bg); color: var(--cta-fg); }
+/* Google Play badge (official-style banner button) */
+.play-badge-link { display: inline-flex; line-height: 0; border-radius: 12px; }
+.play-badge-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.play-badge-link img { display: block; height: auto; border-radius: 12px; }
+.play-badge-hero img { width: 200px; max-width: 100%; }
+.play-badge-card img { width: 180px; max-width: 100%; margin-top: 6px; }
+.cta-band .play-badge-link img { width: 200px; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+
 .btn-primary:hover { background: var(--cta-hover); }
 .btn-secondary { background: var(--btn2-bg); color: var(--text); border-color: var(--btn2-border); }
 .btn-secondary:hover { background: var(--btn2-hover); border-color: var(--border-strong); }

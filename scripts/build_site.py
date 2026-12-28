@@ -48,6 +48,16 @@ PLAY_STORE_URL = PROD["playStoreUrl"]
 # until the AAB is uploaded, so never claim VERSION is live on Play.
 PLAY_VERSION = PROD.get("playVersion") or APK_VERSION
 PLAY_CTA = "Get it on Google Play"
+
+def play_badge_html(cls="play-badge", width=560, height=170):
+    """Official-style Get it on Google Play badge image (links to public listing)."""
+    return (
+        f'<a class="play-badge-link {cls}" href="{PLAY_STORE_URL}" target="_blank" '
+        f'rel="noopener noreferrer" aria-label="Get it on Google Play">'
+        f'<img src="/assets/google-play-badge.png" alt="Get it on Google Play" '
+        f'width="{width}" height="{height}" loading="eager" decoding="async"></a>'
+    )
+
 EMAIL = LINKS["email"]
 GITHUB = LINKS["github"]
 ISSUES = LINKS["issues"]
@@ -631,14 +641,8 @@ def home_page():
     faqs = home_faqs()
     jsonld = [software_jsonld(), faq_jsonld(faqs)]
     test_href = "/test"
-    main_cta = (
-        f'<a class="btn btn-primary btn-lg" href="{PLAY_STORE_URL}" target="_blank" '
-        f'rel="noopener noreferrer">{e(c["cta_primary"])}</a>'
-    )
-    play_btn_html = (
-        f'<a class="btn btn-primary" href="{PLAY_STORE_URL}" target="_blank" '
-        f'rel="noopener noreferrer">{e(c["play_btn"])}</a>'
-    )
+    main_cta = play_badge_html(cls="play-badge-hero")
+    play_btn_html = play_badge_html(cls="play-badge-card")
     play_note_html = f'<p class="check-block">{e(c["play_note"])}</p>'
     trust = '<span class="dot" aria-hidden="true">·</span>'.join(e(t) for t in c["trust"])
     strip = "".join(f"<span>{e(x)}</span>" for x in c["strip"])

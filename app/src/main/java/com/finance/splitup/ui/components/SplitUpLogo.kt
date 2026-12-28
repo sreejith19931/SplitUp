@@ -171,14 +171,7 @@ fun CircularNavyPlatinumLogo(
     Box(
         modifier = modifier
             .size(size)
-            .background(DarkSlateBackground, CircleShape)
-            .border(
-                width = 3.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(LogoCyan, LogoLightBlue, LogoPrimaryBlue)
-                ),
-                shape = CircleShape
-            )
+            .background(DarkSlateBackground, RoundedCornerShape(28.dp)) // plain tile, no circle ring
             .padding(14.dp),
         contentAlignment = Alignment.Center
     ) {

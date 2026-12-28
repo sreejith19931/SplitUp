@@ -49,7 +49,7 @@ PLAY_STORE_URL = PROD["playStoreUrl"]
 PLAY_VERSION = PROD.get("playVersion") or APK_VERSION
 PLAY_CTA = "Get it on Google Play"
 
-def play_badge_html(cls="play-badge", width=560, height=170):
+def play_badge_html(cls="play-badge", width=646, height=250):
     """Official-style Get it on Google Play badge image (links to public listing)."""
     return (
         f'<a class="play-badge-link {cls}" href="{PLAY_STORE_URL}" target="_blank" '

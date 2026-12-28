@@ -385,9 +385,9 @@ code, kbd, samp {
 .play-badge-link { display: inline-flex; line-height: 0; border-radius: 12px; }
 .play-badge-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .play-badge-link img { display: block; height: auto; border-radius: 12px; }
-.play-badge-hero img { height: 54px; width: auto; max-width: 100%; }
-.play-badge-card img { height: 46px; width: auto; max-width: 100%; margin-top: 2px; }
-.cta-band .play-badge-link img { height: 54px; width: auto; }
+.play-badge-hero img { height: 64px; width: auto; max-width: 100%; }
+.play-badge-card img { height: 54px; width: auto; max-width: 100%; margin-top: 2px; }
+.cta-band .play-badge-link img { height: 64px; width: auto; }
 
 .btn-primary:hover { background: var(--cta-hover); }
 .btn-secondary { background: var(--btn2-bg); color: var(--text); border-color: var(--btn2-border); }

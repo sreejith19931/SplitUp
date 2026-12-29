@@ -32,7 +32,7 @@
     <link rel="manifest" href="/site.webmanifest">
     <link rel="preload" href="/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <script>try{var t=localStorage.getItem('splitup-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}try{document.documentElement.classList.add('js');}catch(e){}</script>
-    <link rel="stylesheet" href="/assets/site.css?v=cf3fd03feae3">
+    <link rel="stylesheet" href="/assets/site.css?v=1447b2e3683c">
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
@@ -65,7 +65,7 @@
 
 <div class="page-main">
   <div class="container page-narrow">
-    <header class="page-header">
+    <header class="page-header reveal is-visible">
       <p class="badge"><span class="badge-dot" aria-hidden="true"></span>Now live on Google Play</p>
       <h1>Get started with <span class="accent">SplitUp</span></h1>
       <p class="page-lead">SplitUp 1.7.7 is live on Google Play for everyone — no tester sign-up, no group to join, no waiting list. Install it from the Play Store, make a group, add a bill, and everyone sees the same clear list of who pays whom.</p>
@@ -76,17 +76,17 @@
       </div>
     </header>
 
-    <div class="card">
+    <div class="card reveal" data-reveal style="--d:.05s">
       <h2>How to get started</h2>
-      <ol class="test-steps"><li><div><strong>Install SplitUp from Google Play.</strong>Open the <a href="https://play.google.com/store/apps/details?id=com.finance.splitup" target="_blank" rel="noopener noreferrer">Google Play listing</a> on your phone and tap Install. It is free, with no ads and no account needed to start.</div></li><li><div><strong>Make a group and add a bill.</strong>Create a group for roommates, a trip or a shared flat, then add a bill by hand or scan the receipt. Text recognition runs on your phone.</div></li><li><div><strong>Settle up in a few taps.</strong>SplitUp turns every balance into the fewest payments, so the group needs two or three transfers, not ten. Sync is optional and off by default.</div></li><li><div><strong>Something not working?</strong>Send the bug, the screen and your phone model to <a href="mailto:sreejith19931@gmail.com">sreejith19931@gmail.com</a>, use the <a href="/report">report form</a> or open an <a href="https://github.com/sreejith19931/SplitUp/issues/new" target="_blank" rel="noopener noreferrer">issue on GitHub</a>.</div></li></ol>
+      <ol class="test-steps"><li class="reveal" style="--d:0.00s"><div><strong>Install SplitUp from Google Play.</strong>Open the <a href="https://play.google.com/store/apps/details?id=com.finance.splitup" target="_blank" rel="noopener noreferrer">Google Play listing</a> on your phone and tap Install. It is free, with no ads and no account needed to start.</div></li><li class="reveal" style="--d:0.08s"><div><strong>Make a group and add a bill.</strong>Create a group for roommates, a trip or a shared flat, then add a bill by hand or scan the receipt. Text recognition runs on your phone.</div></li><li class="reveal" style="--d:0.16s"><div><strong>Settle up in a few taps.</strong>SplitUp turns every balance into the fewest payments, so the group needs two or three transfers, not ten. Sync is optional and off by default.</div></li><li class="reveal" style="--d:0.24s"><div><strong>Something not working?</strong>Send the bug, the screen and your phone model to <a href="mailto:sreejith19931@gmail.com">sreejith19931@gmail.com</a>, use the <a href="/report">report form</a> or open an <a href="https://github.com/sreejith19931/SplitUp/issues/new" target="_blank" rel="noopener noreferrer">issue on GitHub</a>.</div></li></ol>
     </div>
 
-    <div class="card">
+    <div class="card reveal" data-reveal style="--d:.12s">
       <h2>What to try in 1.7.7</h2>
-      <ul class="checklist"><li>Check the new launch: one SplitUp mark on the launcher, splash screen and header, with a clean reveal. Turn off system animations to test the reduced-motion path.</li><li>Add two members with the same display name. Each keeps a separate balance, and only your own row reads &quot;You&quot;.</li><li>Add an expense in CNY or another currency, then switch off the network. The bill still settles with the saved rate.</li><li>Go offline, delete an expense, then come back online. It should stay deleted.</li><li>Make a backup in Settings → Data &amp; Backups, restore it, and check that groups, budgets and investments come back.</li><li>Open a deep link to Settings and to Personal Expenses on a cold start. The right screen should open after the launch reveal.</li><li>Switch the app theme between Light and Dark, then back to System. The app should follow or keep your choice.</li></ul>
+      <ul class="checklist"><li class="reveal" style="--d:0.00s">Check the new launch: one SplitUp mark on the launcher, splash screen and header, with a clean reveal. Turn off system animations to test the reduced-motion path.</li><li class="reveal" style="--d:0.06s">Add two members with the same display name. Each keeps a separate balance, and only your own row reads &quot;You&quot;.</li><li class="reveal" style="--d:0.12s">Add an expense in CNY or another currency, then switch off the network. The bill still settles with the saved rate.</li><li class="reveal" style="--d:0.18s">Go offline, delete an expense, then come back online. It should stay deleted.</li><li class="reveal" style="--d:0.24s">Make a backup in Settings → Data &amp; Backups, restore it, and check that groups, budgets and investments come back.</li><li class="reveal" style="--d:0.30s">Open a deep link to Settings and to Personal Expenses on a cold start. The right screen should open after the launch reveal.</li><li class="reveal" style="--d:0.36s">Switch the app theme between Light and Dark, then back to System. The app should follow or keep your choice.</li></ul>
     </div>
 
-    <div class="card">
+    <div class="card reveal" data-reveal style="--d:.19s">
       <h2>Prefer the APK?</h2>
       <p>The Google Play build is 1.7.7. The latest GitHub APK is v1.7.7 (69.3 MB) and needs Android 8.0 or newer. Both share the same code base, but they are separate builds.</p>
       <p><strong>Signing difference:</strong> Google Play may sign its build with a different key from the GitHub release key. Android then refuses to install one build over the other. Before you switch, back up your data (Settings → Data & Backups) or turn on cloud sync, uninstall the old build, then install the other one. Uninstalling removes local data on the phone.</p>
@@ -94,12 +94,12 @@
       <details class="check-block">
         <summary>Verify the APK</summary>
         <p>Size 69.3 MB (72631475 bytes) · Android 8.0+ · package com.finance.splitup</p>
-        <p>SHA-256: <code>acba3491f02b97a2ea9ba6dc97f055d2657d1e2c5f9f2f8e4e5ef33a3d01bab7</code></p>
-        <p>Signing certificate SHA-256: <code>20:DF:F4:97:2F:91:10:3B:99:7A:49:BB:79:C7:E8:97:62:39:DF:40:03:FB:96:86:10:FA:E0:23:B5:E1:B0:77</code></p>
+        <p>SHA-256: <code data-copy-hash>acba3491f02b97a2ea9ba6dc97f055d2657d1e2c5f9f2f8e4e5ef33a3d01bab7</code> <button type="button" class="hash-copy" data-copy-hash-btn aria-label="Copy SHA-256">Copy</button></p>
+        <p>Signing certificate SHA-256: <code data-copy-hash>20:DF:F4:97:2F:91:10:3B:99:7A:49:BB:79:C7:E8:97:62:39:DF:40:03:FB:96:86:10:FA:E0:23:B5:E1:B0:77</code> <button type="button" class="hash-copy" data-copy-hash-btn aria-label="Copy certificate">Copy</button></p>
       </details>
     </div>
 
-    <div class="card">
+    <div class="card reveal" data-reveal style="--d:.26s">
       <h2>What you get</h2>
       <p>Free, no ads and no in-app purchases. Open source under the MIT licence. Your expenses stay on your phone unless you turn on sync. With sync on, your data and receipt photos are stored in Firebase over HTTPS/TLS. Push notifications use OneSignal, and this website uses Vercel Analytics.</p>
       <p><a href="/report">Report a bug</a> · <a href="/privacy">Privacy Policy</a> · <a href="/delete-account">Delete your account</a> · <a href="https://github.com/sreejith19931/SplitUp" target="_blank" rel="noopener noreferrer">GitHub</a></p>
@@ -142,6 +142,6 @@
 <button type="button" class="to-top" data-to-top aria-label="Back to top" title="Back to top" hidden>↑</button>
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments);};</script>
 <script defer src="/_vercel/insights/script.js"></script>
-<script src="/assets/site.js?v=a44e86c01e05" defer></script>
+<script src="/assets/site.js?v=4500d9786300" defer></script>
 </body>
 </html>

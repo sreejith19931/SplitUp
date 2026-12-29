@@ -32,7 +32,7 @@
     <link rel="manifest" href="/site.webmanifest">
     <link rel="preload" href="/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <script>try{var t=localStorage.getItem('splitup-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}try{document.documentElement.classList.add('js');}catch(e){}</script>
-    <link rel="stylesheet" href="/assets/site.css?v=cf3fd03feae3">
+    <link rel="stylesheet" href="/assets/site.css?v=1447b2e3683c">
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
@@ -65,12 +65,12 @@
 
 <div class="page-main">
   <div class="container page-narrow">
-    <header class="page-header">
+    <header class="page-header reveal is-visible">
       <h1>Report a <span class="accent">bug</span></h1>
       <p class="page-lead">A good report says what you did, what you expected and what happened, in that order and in short sentences.</p>
     </header>
 
-    <div class="card">
+    <div class="card reveal is-visible">
       <h2>Include three things</h2>
       <ul>
         <li><strong>What you did.</strong> The steps, from the start, that lead to the problem.</li>
@@ -79,7 +79,7 @@
       </ul>
     </div>
 
-    <div class="card">
+    <div class="card reveal is-visible">
       <h2>Write the report</h2>
       <form id="report-form" novalidate>
         <div class="field">
@@ -111,6 +111,7 @@
           <label for="log">Log <span class="optional">(optional)</span></label>
           <textarea id="log" class="log" placeholder="Paste the log here." spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
           <p class="hint">In the app: Settings → Report a bug. It shows the log with private data removed. Tap Share or Copy, then paste it here.</p>
+          <p class="hint log-count" data-log-count aria-live="polite">0 characters</p>
         </div>
 
         <div class="actions">
@@ -123,12 +124,12 @@
       </form>
     </div>
 
-    <div class="card">
+    <div class="card reveal" data-reveal>
       <h2>Before you send</h2>
       <p><strong>Do not paste anything private.</strong> No passwords, no card or bank numbers, no one else's email address, name or amount. The app removes these from the log; you must keep them out of the other fields.</p>
     </div>
 
-    <div class="card">
+    <div class="card reveal" data-reveal>
       <h2>Where the log is</h2>
       <p>Open SplitUp and go to <strong>Settings → Report a bug</strong>. The app shows the last 300 lines of its own log, or the crash file if the app closed by a crash. It removes file paths, email addresses, member and group names, amounts, the device serial and long tokens (such as push tokens and sign-in tokens) first, and it says in one line what it removed.</p>
       <p>Tap <strong>Share</strong> to send the text and the log file with your phone's share sheet, or <strong>Open the report page</strong> to come back to this form. The app sends nothing by itself, so this works offline.</p>
@@ -171,6 +172,6 @@
 <button type="button" class="to-top" data-to-top aria-label="Back to top" title="Back to top" hidden>↑</button>
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments);};</script>
 <script defer src="/_vercel/insights/script.js"></script>
-<script src="/assets/site.js?v=a44e86c01e05" defer></script>
+<script src="/assets/site.js?v=4500d9786300" defer></script>
 </body>
 </html>

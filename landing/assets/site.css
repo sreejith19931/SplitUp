@@ -1274,6 +1274,15 @@ dialog.lightbox.is-nav-prev img { animation: lb-prev .25s ease; }
 }
 
 
+
+/* ---------- Pass 2: image fade-in, person removal, log count ---------- */
+@keyframes img-in { from { opacity: 0; } to { opacity: 1; } }
+.phone img, .shot-frame img, dialog.lightbox img { animation: img-in .5s ease both; }
+.calc-person.is-removing { opacity: 0; transform: translateX(10px) scale(.98); transition: opacity .18s ease, transform .18s ease; }
+.calc-person { transition: opacity .18s ease, transform .18s ease; }
+.log-count { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .phone img, .shot-frame img, dialog.lightbox img { animation: none !important; } }
+
 /* ---------- Motion & contrast preferences ---------- */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

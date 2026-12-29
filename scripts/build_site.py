@@ -1076,6 +1076,7 @@ def test_copy():
         "verify_line": f"Size {APK_SIZE} ({APK['sizeBytes']} bytes) \u00b7 Android {MIN_ANDROID}+ \u00b7 package {APP['package']}",
         "verify_sha": "SHA-256",
         "verify_cert": "Signing certificate SHA-256",
+        "copy_hash": "Copy",
         "get_title": "What you get",
         "get_p": (
             "Free, no ads and no in-app purchases. Open source under the MIT licence. Your expenses stay on "
@@ -1093,13 +1094,13 @@ def test_copy():
 def test_page():
     c = test_copy()
     steps_html = "".join(
-        f"<li><div><strong>{e(title)}</strong>{body}</div></li>" for title, body in c["steps"]
+        f'<li class="reveal" style="--d:{index * 0.08:.2f}s"><div><strong>{e(title)}</strong>{body}</div></li>' for index, (title, body) in enumerate(c["steps"])
     )
-    try_html = "".join(f"<li>{e(x)}</li>" for x in c["try"])
+    try_html = "".join(f'<li class="reveal" style="--d:{index * 0.06:.2f}s">{e(x)}</li>' for index, x in enumerate(c["try"]))
     body = f"""
 <div class="page-main">
   <div class="container page-narrow">
-    <header class="page-header">
+    <header class="page-header reveal is-visible">
       {c['status']}
       <h1>{c['h1']}</h1>
       <p class="page-lead">{e(c['lead'])}</p>
@@ -1110,17 +1111,17 @@ def test_page():
       </div>
     </header>
 
-    <div class="card">
+    <div class="card reveal" data-reveal style="--d:.05s">
       <h2>{e(c['steps_title'])}</h2>
       <ol class="test-steps">{steps_html}</ol>
     </div>
 
-    <div class="card">
+    <div class="card reveal" data-reveal style="--d:.12s">
       <h2>{e(c['try_title'])}</h2>
       <ul class="checklist">{try_html}</ul>
     </div>
 
-    <div class="card">
+    <div class="card reveal" data-reveal style="--d:.19s">
       <h2>{e(c['apk_title'])}</h2>
       <p>{c['apk_p1']}</p>
       <p>{c['apk_p2']}</p>
@@ -1128,12 +1129,12 @@ def test_page():
       <details class="check-block">
         <summary>{e(c['verify_summary'])}</summary>
         <p>{e(c['verify_line'])}</p>
-        <p>{e(c['verify_sha'])}: <code>{e(APK_SHA)}</code></p>
-        <p>{e(c['verify_cert'])}: <code>{e(APK_CERT)}</code></p>
+        <p>{e(c['verify_sha'])}: <code data-copy-hash>{e(APK_SHA)}</code> <button type="button" class="hash-copy" data-copy-hash-btn aria-label="{e(c['copy_hash'])} SHA-256">{e(c['copy_hash'])}</button></p>
+        <p>{e(c['verify_cert'])}: <code data-copy-hash>{e(APK_CERT)}</code> <button type="button" class="hash-copy" data-copy-hash-btn aria-label="{e(c['copy_hash'])} certificate">{e(c['copy_hash'])}</button></p>
       </details>
     </div>
 
-    <div class="card">
+    <div class="card reveal" data-reveal style="--d:.26s">
       <h2>{e(c['get_title'])}</h2>
       <p>{e(c['get_p'])}</p>
       <p>{c['get_links']}</p>
@@ -1157,12 +1158,12 @@ def report_page():
     body = f"""
 <div class="page-main">
   <div class="container page-narrow">
-    <header class="page-header">
+    <header class="page-header reveal is-visible">
       <h1>Report a <span class="accent">bug</span></h1>
       <p class="page-lead">A good report says what you did, what you expected and what happened, in that order and in short sentences.</p>
     </header>
 
-    <div class="card">
+    <div class="card reveal is-visible">
       <h2>Include three things</h2>
       <ul>
         <li><strong>What you did.</strong> The steps, from the start, that lead to the problem.</li>
@@ -1171,7 +1172,7 @@ def report_page():
       </ul>
     </div>
 
-    <div class="card">
+    <div class="card reveal is-visible">
       <h2>Write the report</h2>
       <form id="report-form" novalidate>
         <div class="field">
@@ -1203,6 +1204,7 @@ def report_page():
           <label for="log">Log <span class="optional">(optional)</span></label>
           <textarea id="log" class="log" placeholder="Paste the log here." spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
           <p class="hint">In the app: Settings → Report a bug. It shows the log with private data removed. Tap Share or Copy, then paste it here.</p>
+          <p class="hint log-count" data-log-count aria-live="polite">0 characters</p>
         </div>
 
         <div class="actions">
@@ -1215,12 +1217,12 @@ def report_page():
       </form>
     </div>
 
-    <div class="card">
+    <div class="card reveal" data-reveal>
       <h2>Before you send</h2>
       <p><strong>Do not paste anything private.</strong> No passwords, no card or bank numbers, no one else's email address, name or amount. The app removes these from the log; you must keep them out of the other fields.</p>
     </div>
 
-    <div class="card">
+    <div class="card reveal" data-reveal>
       <h2>Where the log is</h2>
       <p>Open SplitUp and go to <strong>Settings → Report a bug</strong>. The app shows the last 300 lines of its own log, or the crash file if the app closed by a crash. It removes file paths, email addresses, member and group names, amounts, the device serial and long tokens (such as push tokens and sign-in tokens) first, and it says in one line what it removed.</p>
       <p>Tap <strong>Share</strong> to send the text and the log file with your phone's share sheet, or <strong>Open the report page</strong> to come back to this form. The app sends nothing by itself, so this works offline.</p>
@@ -1516,7 +1518,7 @@ def changelog_page():
     desc = f"SplitUp release notes and changelog, including what is new in {VERSION}."
     entries = parse_changelog()
     blocks = [
-        f"""<article class="card changelog-entry">
+        f"""<article class="card changelog-entry reveal" data-reveal>
       <h2>v{VERSION} <span class="version-chip">Current</span></h2>
       <p class="page-meta">{release_date()} · versionCode {VERSION_CODE}</p>
       <ul>{''.join(f'<li>{e(x)}</li>' for x in WHATSNEW)}</ul>
@@ -1536,11 +1538,11 @@ def changelog_page():
                 continue
             parts.append(f"<h3>{e(sec['title'])}</h3>")
             parts.append("<ul>" + "".join(f"<li>{md_inline(x)}</li>" for x in sec["items"]) + "</ul>")
-        blocks.append('<article class="card changelog-entry">' + "".join(parts) + "</article>")
+        blocks.append('<article class="card changelog-entry reveal" data-reveal>' + "".join(parts) + "</article>")
     body = f"""
 <div class="page-main">
   <div class="container page-narrow">
-    <header class="page-header">
+    <header class="page-header reveal is-visible">
       <h1>Changelog</h1>
       <p class="page-lead">What changed in each SplitUp release.</p>
       <p class="page-meta">Latest: v{VERSION} ({VERSION_CODE}) · {release_date()}</p>

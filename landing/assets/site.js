@@ -70,9 +70,17 @@
       });
     });
 
-    if (lbClose) lbClose.addEventListener('click', function () { dialog.close(); });
+    var lbClosing = false;
+    function closeAnimated() {
+      if (lbClosing || !dialog.open) return;
+      lbClosing = true;
+      dialog.classList.add('closing');
+      setTimeout(function () { dialog.classList.remove('closing'); lbClosing = false; dialog.close(); }, prefersReduced ? 0 : 180);
+    }
+    dialog.addEventListener('cancel', function (event) { event.preventDefault(); closeAnimated(); });
+    if (lbClose) lbClose.addEventListener('click', closeAnimated);
     dialog.addEventListener('click', function (event) {
-      if (event.target === dialog) dialog.close();
+      if (event.target === dialog) closeAnimated();
     });
   }
 
@@ -259,7 +267,7 @@
       rem.setAttribute('aria-label', 'Remove person');
       row.appendChild(nameInp); row.appendChild(shareInp); row.appendChild(rem);
       peopleEl.appendChild(row);
-      rem.addEventListener('click', function () { row.remove(); refreshPayer(); render(); });
+      rem.addEventListener('click', function () { row.classList.add('is-removing'); setTimeout(function () { row.remove(); refreshPayer(); render(); }, prefersReduced ? 0 : 180); });
       nameInp.addEventListener('input', function () { refreshPayer(); render(); });
       shareInp.addEventListener('input', render);
       return row;
@@ -496,6 +504,20 @@
     }, { passive: true });
   }
 
+
+
+  /* ---------- Report log character counter ---------- */
+  var logCountEl = document.querySelector('[data-log-count]');
+  var logArea = document.getElementById('log');
+  if (logCountEl && logArea) {
+    var updateLogCount = function () {
+      var n = logArea.value.length;
+      logCountEl.textContent = n + (n === 1 ? ' character' : ' characters');
+      logCountEl.classList.toggle('is-long', n > 5000);
+    };
+    logArea.addEventListener('input', updateLogCount);
+    updateLogCount();
+  }
 
   /* ---------- Report form ---------- */
   var form = document.getElementById('report-form');

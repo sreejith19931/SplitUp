@@ -89,6 +89,7 @@
   var prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // Scroll reveals (graceful: everything visible if IO unsupported or reduced motion)
+  document.querySelectorAll('.page-main .card:not(.reveal)').forEach(function (el) { el.classList.add('reveal'); });
   var revealTargets = document.querySelectorAll('.reveal, [data-reveal]');
   if ('IntersectionObserver' in window && !prefersReduced && revealTargets.length) {
     var revealIO = new IntersectionObserver(function (entries) {
@@ -236,6 +237,7 @@
     var modeBtns = grid ? grid.querySelectorAll('[data-calc-mode]') : [];
     var barsEl = grid ? grid.querySelector('[data-calc-bars]') : null;
     var presetBtns = grid ? grid.querySelectorAll('[data-preset]') : [];
+    var resetBtn = grid ? grid.querySelector('[data-calc-reset]') : null;
     var mode = 'equal';
     var personSeq = 0;
     var lastLines = [];
@@ -302,9 +304,22 @@
     calcForm.addEventListener('submit', function (e) { e.preventDefault(); });
 
     // Seed: You (payer) + two friends, €90 dinner split 3 ways (matches the bill card above)
-    addPersonRow('You'); addPersonRow('Anita'); addPersonRow('Rahul');
+    var calcRestored = false;
+    try {
+      var savedCalc = JSON.parse(localStorage.getItem('splitup-calc-v1') || 'null');
+      if (savedCalc && savedCalc.people && savedCalc.people.length) {
+        if (descInput) descInput.value = savedCalc.desc || '';
+        if (amountInput) amountInput.value = savedCalc.amount || '';
+        if (currencySel && savedCalc.currency) currencySel.value = savedCalc.currency;
+        savedCalc.people.forEach(function (p) { var r = addPersonRow(p.name || ''); var s = r.querySelector('[data-calc-share]'); if (s) s.value = p.share || ''; });
+        if (savedCalc.mode) { mode = savedCalc.mode; modeBtns.forEach(function (b) { var on = b.getAttribute('data-calc-mode') === mode; b.classList.toggle('is-active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }); peopleEl.querySelectorAll('[data-calc-share]').forEach(function (inp) { inp.hidden = mode !== 'custom'; }); }
+        calcRestored = true;
+      }
+    } catch (e) { /* storage blocked */ }
+    if (!calcRestored) { addPersonRow('You'); addPersonRow('Anita'); addPersonRow('Rahul'); }
     refreshPayer();
-    presetBtns.forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-preset') === 'dinner'); });
+    if (!calcRestored) presetBtns.forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-preset') === 'dinner'); });
+    if (calcRestored && payerSel && savedCalc && typeof savedCalc.payerIndex === 'number' && payerSel.options[savedCalc.payerIndex]) payerSel.selectedIndex = savedCalc.payerIndex;
 
     function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
@@ -378,6 +393,15 @@
     modeBtns.forEach(function (b) { b.addEventListener('click', clearPresetActive); });
     if (addBtn) addBtn.addEventListener('click', clearPresetActive);
 
+    function saveCalcState() {
+      try {
+        var people = [];
+        peopleEl.querySelectorAll('.calc-person').forEach(function (row) { people.push({ name: row.querySelector('[data-calc-name]').value, share: row.querySelector('[data-calc-share]').value }); });
+        localStorage.setItem('splitup-calc-v1', JSON.stringify({ desc: descInput ? descInput.value : '', amount: amountInput ? amountInput.value : '', currency: currencySel ? currencySel.value : '', mode: mode, payerIndex: payerSel ? payerSel.selectedIndex : 0, people: people }));
+      } catch (e) { /* storage blocked */ }
+    }
+    if (resetBtn) resetBtn.addEventListener('click', function () { try { localStorage.removeItem('splitup-calc-v1'); } catch (e) {} applyPreset('dinner'); });
+
     function render() {
       if (copiedEl) copiedEl.hidden = true;
       var r = compute();
@@ -386,7 +410,7 @@
         if (outEl) outEl.innerHTML = '<p class="calc-empty">Add a total and at least one other person to see the split.</p>';
         if (copyBtn) copyBtn.disabled = true;
         lastLines = [];
-        renderBars(null);
+        renderBars(null); saveCalcState();
         return;
       }
       if (r.error) {
@@ -394,7 +418,7 @@
         if (outEl) outEl.innerHTML = '<p class="calc-empty">' + esc(r.error) + '</p>';
         if (copyBtn) copyBtn.disabled = true;
         lastLines = [];
-        renderBars(null);
+        renderBars(null); saveCalcState();
         return;
       }
       var desc = descInput && descInput.value.trim() ? descInput.value.trim() : 'SplitUp bill';
@@ -409,7 +433,7 @@
       lastLines = r.lines.map(function (ln) { return ln.from + ' owes ' + ln.to + ': ' + fmt(ln.amount); });
       if (summaryEl && lastLines.length) summaryEl.textContent += ' · ' + lastLines.join(' · ');
       if (copyBtn) copyBtn.disabled = !lastLines.length;
-      renderBars(r);
+      renderBars(r); saveCalcState();
     }
 
     if (copyBtn) copyBtn.addEventListener('click', function () {
@@ -517,6 +541,19 @@
     };
     logArea.addEventListener('input', updateLogCount);
     updateLogCount();
+  }
+
+
+  /* ---------- Changelog search filter ---------- */
+  var clFilter = document.querySelector('[data-changelog-filter]');
+  var clNoMatch = document.querySelector('[data-changelog-nomatch]');
+  if (clFilter) {
+    var clEntries = Array.prototype.slice.call(document.querySelectorAll('.changelog-entry'));
+    clFilter.addEventListener('input', function () {
+      var q = clFilter.value.trim().toLowerCase(); var vis = 0;
+      clEntries.forEach(function (el) { var hit = !q || el.textContent.toLowerCase().indexOf(q) !== -1; el.classList.toggle('is-hidden', !hit); if (hit) { vis++; el.classList.add('is-visible'); } });
+      if (clNoMatch) clNoMatch.hidden = vis !== 0 || !q;
+    });
   }
 
   /* ---------- Report form ---------- */

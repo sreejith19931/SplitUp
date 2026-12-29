@@ -1283,6 +1283,17 @@ dialog.lightbox.is-nav-prev img { animation: lb-prev .25s ease; }
 .log-count { font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .phone img, .shot-frame img, dialog.lightbox img { animation: none !important; } }
 
+
+/* ---------- Pass 3: persistence helpers, link underline, shot zoom ---------- */
+.inline-links a, .privacy-links a, .footer-links a { background-image: linear-gradient(currentColor, currentColor); background-size: 0% 2px; background-repeat: no-repeat; background-position: 0 100%; transition: background-size .25s ease, color .15s ease; padding-bottom: 2px; }
+.inline-links a:hover, .privacy-links a:hover, .footer-links a:hover { background-size: 100% 2px; }
+.shot-frame img { transition: transform .35s cubic-bezier(.22,1,.36,1); }
+.shot:hover .shot-frame img { transform: scale(1.025); }
+.calc-reset { margin-top: 8px; }
+.changelog-entry.is-hidden { display: none; }
+.changelog-entry { transition: transform .18s ease, border-color .18s ease; }
+.changelog-entry:hover { transform: translateY(-2px); }
+
 /* ---------- Motion & contrast preferences ---------- */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

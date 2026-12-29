@@ -855,6 +855,7 @@ def home_page():
         </fieldset>
         <div class="calc-people" data-calc-people></div>
         <button type="button" class="btn btn-secondary calc-add" data-calc-add>{e(c['calc_add_person'])}</button>
+        <button type="button" class="btn btn-secondary calc-add calc-reset" data-calc-reset>Reset to the example</button>
       </form>
       <div class="card calc-results" aria-live="polite">
         <h3>{e(c['calc_results_h'])}</h3>
@@ -1547,6 +1548,11 @@ def changelog_page():
       <p class="page-lead">What changed in each SplitUp release.</p>
       <p class="page-meta">Latest: v{VERSION} ({VERSION_CODE}) · {release_date()}</p>
     </header>
+    <div class="faq-filter-wrap">
+      <label class="visually-hidden" for="changelog-filter">Search releases</label>
+      <input type="search" id="changelog-filter" class="faq-filter" data-changelog-filter placeholder="Search releases, e.g. receipt or 1.7…" autocomplete="off">
+      <p class="faq-nomatch" data-changelog-nomatch hidden>No releases match — try a shorter word.</p>
+    </div>
     {''.join(blocks)}
     <p class="page-meta">Showing the newest 8 older releases. Earlier notes are in the full CHANGELOG.md.</p>
     <p class="inline-links">

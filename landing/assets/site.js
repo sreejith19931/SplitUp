@@ -182,9 +182,14 @@
     var lbCapEl = lbDialog.querySelector('[data-lightbox-caption]');
     var lbImgEl = lbDialog.querySelector('img');
     var currentShot = -1;
-    function showShot(i) {
+    function showShot(i, dir) {
       if (!shots.length) return;
       currentShot = ((i % shots.length) + shots.length) % shots.length;
+      if (dir) {
+        lbDialog.classList.remove('is-nav-next', 'is-nav-prev');
+        void lbDialog.offsetWidth;
+        lbDialog.classList.add(dir > 0 ? 'is-nav-next' : 'is-nav-prev');
+      }
       var shot = shots[currentShot];
       var img = shot.querySelector('img');
       lbImgEl.src = shot.getAttribute('data-full') || (img ? img.currentSrc || img.src : '');
@@ -197,8 +202,8 @@
     });
     var prevBtn = lbDialog.querySelector('[data-lightbox-prev]');
     var nextBtn = lbDialog.querySelector('[data-lightbox-next]');
-    if (prevBtn) prevBtn.addEventListener('click', function () { showShot(currentShot - 1); });
-    if (nextBtn) nextBtn.addEventListener('click', function () { showShot(currentShot + 1); });
+    if (prevBtn) prevBtn.addEventListener('click', function () { showShot(currentShot - 1, -1); });
+    if (nextBtn) nextBtn.addEventListener('click', function () { showShot(currentShot + 1, 1); });
     lbDialog.addEventListener('keydown', function (e) {
       if (e.key === 'ArrowLeft') { e.preventDefault(); showShot(currentShot - 1); }
       if (e.key === 'ArrowRight') { e.preventDefault(); showShot(currentShot + 1); }
@@ -221,6 +226,8 @@
     var currencySel = grid ? grid.querySelector('[data-calc-currency]') : null;
     var addBtn = grid ? grid.querySelector('[data-calc-add]') : null;
     var modeBtns = grid ? grid.querySelectorAll('[data-calc-mode]') : [];
+    var barsEl = grid ? grid.querySelector('[data-calc-bars]') : null;
+    var presetBtns = grid ? grid.querySelectorAll('[data-preset]') : [];
     var mode = 'equal';
     var personSeq = 0;
     var lastLines = [];
@@ -289,6 +296,7 @@
     // Seed: You (payer) + two friends, €90 dinner split 3 ways (matches the bill card above)
     addPersonRow('You'); addPersonRow('Anita'); addPersonRow('Rahul');
     refreshPayer();
+    presetBtns.forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-preset') === 'dinner'); });
 
     function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
@@ -323,6 +331,45 @@
       return { total: total, shares: shares, rows: rows, lines: lines, payerIdx: payerIdx };
     }
 
+    function renderBars(r) {
+      if (!barsEl) return;
+      if (!r || r.error || !r.shares || !r.total) { barsEl.innerHTML = ''; return; }
+      var html = '';
+      r.shares.forEach(function (s) {
+        var pct = r.total > 0 ? Math.max(0, (s / r.total) * 100) : 0;
+        html += '<span class="calc-bar" style="width:' + pct.toFixed(2) + '%"></span>';
+      });
+      barsEl.innerHTML = html;
+    }
+    function clearPresetActive() {
+      presetBtns.forEach(function (b) { b.classList.remove('is-active'); });
+    }
+    function applyPreset(name) {
+      var presets = {
+        dinner: { desc: 'Dinner', total: 90, people: ['You', 'Anita', 'Rahul'] },
+        trip: { desc: 'Weekend trip', total: 240, people: ['You', 'Anita', 'Rahul', 'Priya'] },
+        rent: { desc: 'Rent', total: 850, people: ['You', 'Alex'] }
+      };
+      var p = presets[name];
+      if (!p) return;
+      if (descInput) descInput.value = p.desc;
+      if (amountInput) amountInput.value = String(p.total);
+      peopleEl.innerHTML = '';
+      p.people.forEach(function (n) { addPersonRow(n); });
+      refreshPayer();
+      if (payerSel && payerSel.options.length) payerSel.selectedIndex = 0;
+      presetBtns.forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-preset') === name); });
+      render();
+    }
+    presetBtns.forEach(function (b) {
+      b.addEventListener('click', function () { applyPreset(b.getAttribute('data-preset')); });
+    });
+    [amountInput, descInput].forEach(function (el) { if (el) el.addEventListener('input', clearPresetActive); });
+    if (payerSel) payerSel.addEventListener('change', clearPresetActive);
+    if (currencySel) currencySel.addEventListener('change', clearPresetActive);
+    modeBtns.forEach(function (b) { b.addEventListener('click', clearPresetActive); });
+    if (addBtn) addBtn.addEventListener('click', clearPresetActive);
+
     function render() {
       if (copiedEl) copiedEl.hidden = true;
       var r = compute();
@@ -331,6 +378,7 @@
         if (outEl) outEl.innerHTML = '<p class="calc-empty">Add a total and at least one other person to see the split.</p>';
         if (copyBtn) copyBtn.disabled = true;
         lastLines = [];
+        renderBars(null);
         return;
       }
       if (r.error) {
@@ -338,6 +386,7 @@
         if (outEl) outEl.innerHTML = '<p class="calc-empty">' + esc(r.error) + '</p>';
         if (copyBtn) copyBtn.disabled = true;
         lastLines = [];
+        renderBars(null);
         return;
       }
       var desc = descInput && descInput.value.trim() ? descInput.value.trim() : 'SplitUp bill';
@@ -352,6 +401,7 @@
       lastLines = r.lines.map(function (ln) { return ln.from + ' owes ' + ln.to + ': ' + fmt(ln.amount); });
       if (summaryEl && lastLines.length) summaryEl.textContent += ' · ' + lastLines.join(' · ');
       if (copyBtn) copyBtn.disabled = !lastLines.length;
+      renderBars(r);
     }
 
     if (copyBtn) copyBtn.addEventListener('click', function () {
@@ -364,6 +414,88 @@
 
     render();
   }
+
+
+  /* ---------- Animation sweep: spotlight, FAQ filter, copy-hash, swipe, header shadow ---------- */
+  var finePointer = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
+  if (finePointer && !prefersReduced) {
+    document.querySelectorAll('.feature, .install-card, .whatsnew-card, .calc-card, .calc-results').forEach(function (el) {
+      el.classList.add('spotlight');
+      el.addEventListener('pointermove', function (e) {
+        var r = el.getBoundingClientRect();
+        el.style.setProperty('--mx', ((e.clientX - r.left) / Math.max(1, r.width) * 100) + '%');
+        el.style.setProperty('--my', ((e.clientY - r.top) / Math.max(1, r.height) * 100) + '%');
+      });
+    });
+  }
+
+  // Header shadow on scroll (throttled via existing rAF pattern)
+  var headerEl = document.querySelector('.site-header');
+  if (headerEl) {
+    var headerTick = false;
+    window.addEventListener('scroll', function () {
+      if (headerTick) return; headerTick = true;
+      requestAnimationFrame(function () {
+        headerTick = false;
+        headerEl.classList.toggle('is-scrolled', (window.scrollY || 0) > 8);
+      });
+    }, { passive: true });
+  }
+
+  // FAQ live filter
+  var faqFilter = document.querySelector('[data-faq-filter]');
+  var faqNoMatch = document.querySelector('[data-faq-nomatch]');
+  if (faqFilter) {
+    var faqItems = Array.prototype.slice.call(document.querySelectorAll('.faq-item'));
+    faqFilter.addEventListener('input', function () {
+      var q = faqFilter.value.trim().toLowerCase();
+      var visible = 0;
+      faqItems.forEach(function (item) {
+        var hit = !q || item.textContent.toLowerCase().indexOf(q) !== -1;
+        item.classList.toggle('is-hidden', !hit);
+        if (hit) visible++;
+      });
+      if (faqNoMatch) faqNoMatch.hidden = visible !== 0 || !q;
+    });
+  }
+
+  // Copyable verification hashes
+  document.querySelectorAll('[data-copy-hash-btn]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var wrap = btn.closest('p');
+      var code = wrap ? wrap.querySelector('[data-copy-hash]') : null;
+      var text = code ? code.textContent.trim() : '';
+      if (!text) return;
+      function done() {
+        var old = btn.textContent;
+        btn.textContent = 'Copied';
+        btn.classList.add('is-copied');
+        setTimeout(function () { btn.textContent = old; btn.classList.remove('is-copied'); }, 1600);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { done(); });
+      } else { done(); }
+    });
+  });
+
+  // Lightbox swipe (touch) navigation
+  var swipeDialog = document.getElementById('lightbox');
+  if (swipeDialog) {
+    var touchX = null;
+    swipeDialog.addEventListener('touchstart', function (e) {
+      touchX = e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientX : null;
+    }, { passive: true });
+    swipeDialog.addEventListener('touchend', function (e) {
+      if (touchX === null) return;
+      var endX = e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientX : touchX;
+      var dx = endX - touchX;
+      touchX = null;
+      if (Math.abs(dx) < 42) return;
+      var evt = new KeyboardEvent('keydown', { key: dx < 0 ? 'ArrowRight' : 'ArrowLeft', bubbles: true });
+      swipeDialog.dispatchEvent(evt);
+    }, { passive: true });
+  }
+
 
   /* ---------- Report form ---------- */
   var form = document.getElementById('report-form');

@@ -32,7 +32,7 @@
     <link rel="manifest" href="/site.webmanifest">
     <link rel="preload" href="/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <script>try{var t=localStorage.getItem('splitup-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}try{document.documentElement.classList.add('js');}catch(e){}</script>
-    <link rel="stylesheet" href="/assets/site.css?v=604155728bdb">
+    <link rel="stylesheet" href="/assets/site.css?v=cf3fd03feae3">
     <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -264,6 +264,11 @@
     </div>
     <div class="calc-grid">
       <form class="card calc-card" data-calc novalidate>
+        <div class="calc-presets" role="group" aria-label="Example splits">
+          <button type="button" class="preset-btn" data-preset="dinner">Dinner for 3</button>
+          <button type="button" class="preset-btn" data-preset="trip">Trip split for 4</button>
+          <button type="button" class="preset-btn" data-preset="rent">Rent for 2</button>
+        </div>
         <div class="calc-row2">
           <div class="field calc-field">
             <label for="calc-desc">What was it for?</label>
@@ -303,6 +308,7 @@
       <div class="card calc-results" aria-live="polite">
         <h3>Who owes what</h3>
         <p class="calc-summary" data-calc-summary></p>
+        <div class="calc-bars" data-calc-bars aria-hidden="true"></div>
         <div data-calc-out><p class="calc-empty">Add a total and at least one other person to see the split.</p></div>
         <div class="calc-actions">
           <button type="button" class="btn btn-primary" data-calc-copy disabled>Copy the result</button>
@@ -333,13 +339,13 @@
       <h2>See it in the app</h2>
       <p class="section-lead">Real screens from SplitUp, in light and dark mode. Tap one to enlarge.</p>
     </div>
-    <div class="shots-grid"><button type="button" class="shot" data-shot data-full="/screenshots/dashboard-light-v2.webp" data-caption="Dashboard in light mode: this month&#x27;s spending, group balances and budget in one view." aria-label="Light dashboard — Dashboard in light mode: this month&#x27;s spending, group balances and budget in one view."><span class="shot-frame"><img src="/screenshots/dashboard-light-v2.webp" alt="SplitUp dashboard in light mode with spending, group balances and a budget chart" width="720" height="1600" loading="lazy" decoding="async"></span><span class="shot-caption"><strong>Light dashboard</strong>Dashboard in light mode: this month&#x27;s spending, group balances and budget in one view.</span></button><button type="button" class="shot" data-shot data-full="/screenshots/dashboard-dark-v2.webp" data-caption="The same dashboard in dark mode. SplitUp follows your phone theme, or you can pick Light or Dark." aria-label="Dark dashboard — The same dashboard in dark mode. SplitUp follows your phone theme, or you can pick Light or Dark."><span class="shot-frame"><img src="/screenshots/dashboard-dark-v2.webp" alt="SplitUp dashboard in dark mode with the same spending and group balances" width="720" height="1600" loading="lazy" decoding="async"></span><span class="shot-caption"><strong>Dark dashboard</strong>The same dashboard in dark mode. SplitUp follows your phone theme, or you can pick Light or Dark.</span></button><button type="button" class="shot" data-shot data-full="/screenshots/receipt-split-v2.webp" data-caption="Receipt cost allocation: SplitUp reads a receipt and you choose who shared each item." aria-label="Receipt split — Receipt cost allocation: SplitUp reads a receipt and you choose who shared each item."><span class="shot-frame"><img src="/screenshots/receipt-split-v2.webp" alt="Receipt cost allocation screen with a scanned receipt total, group selector and split mode" width="720" height="1600" loading="lazy" decoding="async"></span><span class="shot-caption"><strong>Receipt split</strong>Receipt cost allocation: SplitUp reads a receipt and you choose who shared each item.</span></button><button type="button" class="shot" data-shot data-full="/screenshots/settings-light-v2.webp" data-caption="Settings: default currency, live exchange rates with an offline fallback, theme and Data &amp; Backups." aria-label="Settings — Settings: default currency, live exchange rates with an offline fallback, theme and Data &amp; Backups."><span class="shot-frame"><img src="/screenshots/settings-light-v2.webp" alt="SplitUp settings showing default currency, live exchange rates including CNY, app theme and Data &amp; Backups" width="720" height="1600" loading="lazy" decoding="async"></span><span class="shot-caption"><strong>Settings</strong>Settings: default currency, live exchange rates with an offline fallback, theme and Data &amp; Backups.</span></button></div>
+    <div class="shots-grid"><button type="button" class="shot reveal" style="--d:0.00s" data-shot data-full="/screenshots/dashboard-light-v2.webp" data-caption="Dashboard in light mode: this month&#x27;s spending, group balances and budget in one view." aria-label="Light dashboard — Dashboard in light mode: this month&#x27;s spending, group balances and budget in one view."><span class="shot-frame"><img src="/screenshots/dashboard-light-v2.webp" alt="SplitUp dashboard in light mode with spending, group balances and a budget chart" width="720" height="1600" loading="lazy" decoding="async"></span><span class="shot-caption"><strong>Light dashboard</strong>Dashboard in light mode: this month&#x27;s spending, group balances and budget in one view.</span></button><button type="button" class="shot reveal" style="--d:0.08s" data-shot data-full="/screenshots/dashboard-dark-v2.webp" data-caption="The same dashboard in dark mode. SplitUp follows your phone theme, or you can pick Light or Dark." aria-label="Dark dashboard — The same dashboard in dark mode. SplitUp follows your phone theme, or you can pick Light or Dark."><span class="shot-frame"><img src="/screenshots/dashboard-dark-v2.webp" alt="SplitUp dashboard in dark mode with the same spending and group balances" width="720" height="1600" loading="lazy" decoding="async"></span><span class="shot-caption"><strong>Dark dashboard</strong>The same dashboard in dark mode. SplitUp follows your phone theme, or you can pick Light or Dark.</span></button><button type="button" class="shot reveal" style="--d:0.16s" data-shot data-full="/screenshots/receipt-split-v2.webp" data-caption="Receipt cost allocation: SplitUp reads a receipt and you choose who shared each item." aria-label="Receipt split — Receipt cost allocation: SplitUp reads a receipt and you choose who shared each item."><span class="shot-frame"><img src="/screenshots/receipt-split-v2.webp" alt="Receipt cost allocation screen with a scanned receipt total, group selector and split mode" width="720" height="1600" loading="lazy" decoding="async"></span><span class="shot-caption"><strong>Receipt split</strong>Receipt cost allocation: SplitUp reads a receipt and you choose who shared each item.</span></button><button type="button" class="shot reveal" style="--d:0.24s" data-shot data-full="/screenshots/settings-light-v2.webp" data-caption="Settings: default currency, live exchange rates with an offline fallback, theme and Data &amp; Backups." aria-label="Settings — Settings: default currency, live exchange rates with an offline fallback, theme and Data &amp; Backups."><span class="shot-frame"><img src="/screenshots/settings-light-v2.webp" alt="SplitUp settings showing default currency, live exchange rates including CNY, app theme and Data &amp; Backups" width="720" height="1600" loading="lazy" decoding="async"></span><span class="shot-caption"><strong>Settings</strong>Settings: default currency, live exchange rates with an offline fallback, theme and Data &amp; Backups.</span></button></div>
   </div>
 </section>
 
-<section class="section" id="release">
+<section class="section" id="release" data-reveal>
   <div class="container">
-    <div class="whatsnew-card">
+    <div class="whatsnew-card reveal">
       <div class="whatsnew-head">
         <h2>What&#x27;s new in 1.7.7</h2>
         <span class="version-chip">Latest release</span>
@@ -355,7 +361,7 @@
   </div>
 </section>
 
-<section class="section" id="install">
+<section class="section" id="install" data-reveal>
   <div class="container">
     <div class="section-head">
       <span class="kicker">Install</span>
@@ -363,14 +369,14 @@
       <p class="section-lead">SplitUp is live on Google Play. The GitHub APK is also available.</p>
     </div>
     <div class="install-grid">
-      <div class="install-card recommended">
+      <div class="install-card recommended reveal" style="--d:.02s">
         <h3>Google Play <span class="pill-label">Recommended</span></h3>
         <p class="install-version">SplitUp 1.7.7 (versionCode 33)</p>
         <ul class="install-list"><li>Live now on Google Play for everyone</li><li>Needs a Google account and the Play Store</li><li>Automatic updates</li><li>Signed for Play; may use a different signing key from the GitHub APK</li></ul>
         <a class="play-badge-link play-badge-card" href="https://play.google.com/store/apps/details?id=com.finance.splitup" target="_blank" rel="noopener noreferrer" aria-label="Get it on Google Play"><img src="/assets/google-play-badge.png" alt="Get it on Google Play" width="646" height="250" loading="eager" decoding="async"></a>
         <p class="check-block">Live now on Google Play for everyone.</p>
       </div>
-      <div class="install-card">
+      <div class="install-card reveal" style="--d:.1s">
         <h3>GitHub APK</h3>
         <p class="install-version">SplitUp v1.7.7 · 69.3 MB</p>
         <ul class="install-list"><li>Sideload: allow installs from unknown sources</li><li>Manual updates</li><li>Signed with the SplitUp release key, not with Play</li><li>Good if you do not use Google Play</li></ul>
@@ -379,8 +385,8 @@
           <summary>Verify the APK</summary>
           <p>Android 8.0+ · package com.finance.splitup</p>
           <p>Size: 69.3 MB (72631475 bytes)</p>
-          <p>SHA-256: <code>acba3491f02b97a2ea9ba6dc97f055d2657d1e2c5f9f2f8e4e5ef33a3d01bab7</code></p>
-          <p>Signing certificate SHA-256: <code>20:DF:F4:97:2F:91:10:3B:99:7A:49:BB:79:C7:E8:97:62:39:DF:40:03:FB:96:86:10:FA:E0:23:B5:E1:B0:77</code></p>
+          <p>SHA-256: <code data-copy-hash>acba3491f02b97a2ea9ba6dc97f055d2657d1e2c5f9f2f8e4e5ef33a3d01bab7</code> <button type="button" class="hash-copy" data-copy-hash-btn aria-label="Copy SHA-256">Copy</button></p>
+          <p>Signing certificate SHA-256: <code data-copy-hash>20:DF:F4:97:2F:91:10:3B:99:7A:49:BB:79:C7:E8:97:62:39:DF:40:03:FB:96:86:10:FA:E0:23:B5:E1:B0:77</code> <button type="button" class="hash-copy" data-copy-hash-btn aria-label="Copy certificate">Copy</button></p>
         </details>
       </div>
     </div>
@@ -388,7 +394,7 @@
   </div>
 </section>
 
-<section class="privacy-band">
+<section class="privacy-band" data-reveal>
   <div class="container privacy-inner">
     <div>
       <h2>Private by default</h2>
@@ -402,14 +408,19 @@
   </div>
 </section>
 
-<section class="section" id="faq">
+<section class="section" id="faq" data-reveal>
   <div class="container">
     <div class="section-head">
       <span class="kicker">FAQ</span>
       <h2>Questions, answered</h2>
       <p class="section-lead">Short answers about price, installs, privacy and getting started.</p>
     </div>
-    <div class="faq-list">
+    <div class="faq-filter-wrap">
+      <label class="visually-hidden" for="faq-filter">Filter questions</label>
+      <input type="search" id="faq-filter" class="faq-filter" data-faq-filter placeholder="Type to filter questions…" autocomplete="off">
+      <p class="faq-nomatch" data-faq-nomatch hidden>No questions match — try a shorter word.</p>
+    </div>
+    <div class="faq-list" data-faq-list>
 <details class="faq-item">
   <summary>Is SplitUp really free?</summary>
   <p>Yes. There are no ads, no in-app purchases and no premium tier. The app is open source under the MIT licence.</p>
@@ -464,7 +475,7 @@
 
 <section class="section section-tight">
   <div class="container">
-    <div class="cta-band">
+    <div class="cta-band reveal">
       <div>
         <h2>Ready to settle up?</h2>
         <p>SplitUp is live on Google Play. Install it free, make a group, and settle your first bill in two minutes.</p>
@@ -523,6 +534,6 @@
 <button type="button" class="to-top" data-to-top aria-label="Back to top" title="Back to top" hidden>↑</button>
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments);};</script>
 <script defer src="/_vercel/insights/script.js"></script>
-<script src="/assets/site.js?v=5acf9440533a" defer></script>
+<script src="/assets/site.js?v=a44e86c01e05" defer></script>
 </body>
 </html>

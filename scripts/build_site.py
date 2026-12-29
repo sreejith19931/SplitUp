@@ -457,6 +457,14 @@ def home_copy():
         "calc_empty": "Add a total and at least one other person to see the split.",
         "calc_cta": "Do this in the app",
         "calc_cta_note": "Groups, receipts, currencies and settle-up are all in the free app.",
+        "calc_preset_dinner": "Dinner for 3",
+        "calc_preset_trip": "Trip split for 4",
+        "calc_preset_rent": "Rent for 2",
+        "faq_filter_label": "Filter questions",
+        "faq_filter_ph": "Type to filter questions…",
+        "faq_no_match": "No questions match — try a shorter word.",
+        "copy_hash": "Copy",
+        "copied_hash": "Copied",
         "features": [
             ("split", "Split it fairly", "Split equally, enter custom amounts, or assign receipt items to the people who shared them. Two members with the same name stay separate."),
             ("receipt", "Scan a receipt", "Photograph a paper receipt and SplitUp reads the items and prices on the phone. Edit any line before you split."),
@@ -589,6 +597,14 @@ def home_copy():
         "calc_empty": "Add a total and at least one other person to see the split.",
         "calc_cta": "Do this in the app",
         "calc_cta_note": "Groups, receipts, currencies and settle-up are all in the free app.",
+        "calc_preset_dinner": "Dinner for 3",
+        "calc_preset_trip": "Trip split for 4",
+        "calc_preset_rent": "Rent for 2",
+        "faq_filter_label": "Filter questions",
+        "faq_filter_ph": "Type to filter questions…",
+        "faq_no_match": "No questions match — try a shorter word.",
+        "copy_hash": "Copy",
+        "copied_hash": "Copied",
         "features": [
             ("split", "Split it fairly", "Split equally, enter custom amounts, or assign receipt items to the people who shared them. Two members with the same name stay separate."),
             ("receipt", "Scan a receipt", "Photograph a paper receipt and SplitUp reads the items and prices on the phone. Edit any line before you split."),
@@ -728,11 +744,11 @@ def home_page():
         for index, (icon, title, text) in enumerate(c["features"])
     )
     shots_html = "".join(
-        f'<button type="button" class="shot" data-shot data-full="/screenshots/{file}" '
+        f'<button type="button" class="shot reveal" style="--d:{index * 0.08:.2f}s" data-shot data-full="/screenshots/{file}" '
         f'data-caption="{e(caption)}" aria-label="{e(title)} — {e(caption)}">'
         f'<span class="shot-frame"><img src="/screenshots/{file}" alt="{e(alt)}" width="720" height="1600" loading="lazy" decoding="async"></span>'
         f'<span class="shot-caption"><strong>{e(title)}</strong>{e(caption)}</span></button>'
-        for file, title, caption, alt in c["shots"]
+        for index, (file, title, caption, alt) in enumerate(c["shots"])
     )
     whatsnew_items = "".join(f"<li>{e(x)}</li>" for x in c["whatsnew"])
     play_points = "".join(f"<li>{e(x)}</li>" for x in c["play_points"])
@@ -799,6 +815,11 @@ def home_page():
     </div>
     <div class="calc-grid">
       <form class="card calc-card" data-calc novalidate>
+        <div class="calc-presets" role="group" aria-label="Example splits">
+          <button type="button" class="preset-btn" data-preset="dinner">{e(c['calc_preset_dinner'])}</button>
+          <button type="button" class="preset-btn" data-preset="trip">{e(c['calc_preset_trip'])}</button>
+          <button type="button" class="preset-btn" data-preset="rent">{e(c['calc_preset_rent'])}</button>
+        </div>
         <div class="calc-row2">
           <div class="field calc-field">
             <label for="calc-desc">{e(c['calc_desc_label'])}</label>
@@ -838,6 +859,7 @@ def home_page():
       <div class="card calc-results" aria-live="polite">
         <h3>{e(c['calc_results_h'])}</h3>
         <p class="calc-summary" data-calc-summary></p>
+        <div class="calc-bars" data-calc-bars aria-hidden="true"></div>
         <div data-calc-out><p class="calc-empty">{e(c['calc_empty'])}</p></div>
         <div class="calc-actions">
           <button type="button" class="btn btn-primary" data-calc-copy disabled>{e(c['calc_copy'])}</button>
@@ -872,9 +894,9 @@ def home_page():
   </div>
 </section>
 
-<section class="section" id="release">
+<section class="section" id="release" data-reveal>
   <div class="container">
-    <div class="whatsnew-card">
+    <div class="whatsnew-card reveal">
       <div class="whatsnew-head">
         <h2>{e(c['whatsnew_h2'])}</h2>
         <span class="version-chip">{e(c['whatsnew_chip'])}</span>
@@ -890,7 +912,7 @@ def home_page():
   </div>
 </section>
 
-<section class="section" id="install">
+<section class="section" id="install" data-reveal>
   <div class="container">
     <div class="section-head">
       <span class="kicker">{e(c['install_kicker'])}</span>
@@ -898,14 +920,14 @@ def home_page():
       <p class="section-lead">{e(c['install_lead'])}</p>
     </div>
     <div class="install-grid">
-      <div class="install-card recommended">
+      <div class="install-card recommended reveal" style="--d:.02s">
         <h3>{e(c['play_title'])} <span class="pill-label">{e(c['play_chip'])}</span></h3>
         <p class="install-version">{e(c['play_version'])}</p>
         <ul class="install-list">{play_points}</ul>
         {play_btn_html}
         {play_note_html}
       </div>
-      <div class="install-card">
+      <div class="install-card reveal" style="--d:.1s">
         <h3>{e(c['apk_title'])}</h3>
         <p class="install-version">{e(c['apk_version'])}</p>
         <ul class="install-list">{apk_points}</ul>
@@ -914,8 +936,8 @@ def home_page():
           <summary>{e(c['verify_summary'])}</summary>
           <p>{e(c['verify_notes'])}</p>
           <p>{e(c['verify_size'])}: {e(APK_SIZE)} ({APK['sizeBytes']} bytes)</p>
-          <p>{e(c['verify_sha'])}: <code>{e(APK_SHA)}</code></p>
-          <p>{e(c['verify_cert'])}: <code>{e(APK_CERT)}</code></p>
+          <p>{e(c['verify_sha'])}: <code data-copy-hash>{e(APK_SHA)}</code> <button type="button" class="hash-copy" data-copy-hash-btn aria-label="{e(c['copy_hash'])} SHA-256">{e(c['copy_hash'])}</button></p>
+          <p>{e(c['verify_cert'])}: <code data-copy-hash>{e(APK_CERT)}</code> <button type="button" class="hash-copy" data-copy-hash-btn aria-label="{e(c['copy_hash'])} certificate">{e(c['copy_hash'])}</button></p>
         </details>
       </div>
     </div>
@@ -923,7 +945,7 @@ def home_page():
   </div>
 </section>
 
-<section class="privacy-band">
+<section class="privacy-band" data-reveal>
   <div class="container privacy-inner">
     <div>
       <h2>{e(c['privacy_h2'])}</h2>
@@ -937,14 +959,19 @@ def home_page():
   </div>
 </section>
 
-<section class="section" id="faq">
+<section class="section" id="faq" data-reveal>
   <div class="container">
     <div class="section-head">
       <span class="kicker">{e(c['faq_kicker'])}</span>
       <h2>{e(c['faq_h2'])}</h2>
       <p class="section-lead">{e(c['faq_lead'])}</p>
     </div>
-    <div class="faq-list">
+    <div class="faq-filter-wrap">
+      <label class="visually-hidden" for="faq-filter">{e(c['faq_filter_label'])}</label>
+      <input type="search" id="faq-filter" class="faq-filter" data-faq-filter placeholder="{e(c['faq_filter_ph'])}" autocomplete="off">
+      <p class="faq-nomatch" data-faq-nomatch hidden>{e(c['faq_no_match'])}</p>
+    </div>
+    <div class="faq-list" data-faq-list>
 {faq_html(faqs)}
     </div>
   </div>
@@ -952,7 +979,7 @@ def home_page():
 
 <section class="section section-tight">
   <div class="container">
-    <div class="cta-band">
+    <div class="cta-band reveal">
       <div>
         <h2>{e(c['cta_h2'])}</h2>
         <p>{e(c['cta_p'])}</p>

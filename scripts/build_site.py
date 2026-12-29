@@ -49,6 +49,15 @@ PLAY_STORE_URL = PROD["playStoreUrl"]
 PLAY_VERSION = PROD.get("playVersion") or APK_VERSION
 PLAY_CTA = "Get it on Google Play"
 
+# Cache-bust CSS: version from file bytes so deploys take effect immediately
+# despite /assets/* having a 7-day Cache-Control.
+import hashlib as _hashlib
+try:
+    CSS_VERSION = _hashlib.sha256((LANDING / "assets/site.css").read_bytes()).hexdigest()[:12]
+except Exception:
+    CSS_VERSION = "1"
+
+
 def play_badge_html(cls="play-badge", width=646, height=250):
     """Official-style Get it on Google Play badge image (links to public listing)."""
     return (
@@ -187,7 +196,7 @@ def head(title, desc, path, *, noindex=False, jsonld=None):
         '<link rel="manifest" href="/site.webmanifest">',
         '<link rel="preload" href="/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>',
         THEME_INIT,
-        '<link rel="stylesheet" href="/assets/site.css">',
+        f'<link rel="stylesheet" href="/assets/site.css?v={CSS_VERSION}">',
     ]
     for block in jsonld or []:
         lines.append(
@@ -1446,7 +1455,7 @@ def redirect_page(kind):
     <link rel="canonical" href="{SITE_URL}/">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="/assets/site.css">
+    <link rel="stylesheet" href="/assets/site.css?v={CSS_VERSION}">
     <script>window.location.replace('../' + window.location.search);</script>
 </head>
 <body>

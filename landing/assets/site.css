@@ -1101,7 +1101,8 @@ dialog.lightbox img {
 
 /* ---------- Interactive upgrades (reveals, calculator, progress, lightbox nav) ---------- */
 section[id] { scroll-margin-top: 84px; }
-html.js .reveal { opacity: 0; transform: translateY(18px); transition: opacity .55s ease var(--d,0s), transform .55s ease var(--d,0s); }
+html.js .reveal { opacity: 0; transform: translateY(18px); transition: opacity .55s ease var(--d,0s), transform .55s ease var(--d,0s); animation: reveal-failsafe .6s ease 1.2s forwards; }
+@keyframes reveal-failsafe { to { opacity: 1; transform: none; } }
 html.js .reveal.is-visible { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) { html.js .reveal { opacity: 1 !important; transform: none !important; } }
 .scroll-progress { position: absolute; left: 0; bottom: -1px; height: 3px; width: 100%; transform-origin: 0 50%; transform: scaleX(0); background: var(--accent); }

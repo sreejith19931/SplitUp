@@ -54,8 +54,10 @@ PLAY_CTA = "Get it on Google Play"
 import hashlib as _hashlib
 try:
     CSS_VERSION = _hashlib.sha256((LANDING / "assets/site.css").read_bytes()).hexdigest()[:12]
+    JS_VERSION = _hashlib.sha256((LANDING / "assets/site.js").read_bytes()).hexdigest()[:12]
 except Exception:
     CSS_VERSION = "1"
+    JS_VERSION = "1"
 
 
 def play_badge_html(cls="play-badge", width=646, height=250):
@@ -318,7 +320,7 @@ def shell(page, path, title, desc, body, *, noindex=False, jsonld=None, lightbox
 {site_footer()}{extra}
 <button type="button" class="to-top" data-to-top aria-label="{UI['to_top']}" title="{UI['to_top']}" hidden>↑</button>
 {VERCEL_ANALYTICS}
-<script src="/assets/site.js" defer></script>
+<script src="/assets/site.js?v={JS_VERSION}" defer></script>
 </body>
 </html>
 """

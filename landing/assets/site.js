@@ -76,6 +76,295 @@
     });
   }
 
+
+  /* ---------- Interactive upgrades: reveals, spy, progress, to-top, FAQ, count-up, parallax ---------- */
+  var prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Scroll reveals (graceful: everything visible if IO unsupported or reduced motion)
+  var revealTargets = document.querySelectorAll('.reveal, [data-reveal]');
+  if ('IntersectionObserver' in window && !prefersReduced && revealTargets.length) {
+    var revealIO = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) { en.target.classList.add('is-visible'); revealIO.unobserve(en.target); }
+      });
+    }, { threshold: 0.12, rootMargin: '0px 0px -8% 0px' });
+    revealTargets.forEach(function (el) { revealIO.observe(el); });
+  } else {
+    revealTargets.forEach(function (el) { el.classList.add('is-visible'); });
+  }
+
+  // Reading progress bar + back-to-top visibility (one scroll listener, rAF-throttled)
+  var progressEl = document.querySelector('[data-scroll-progress]');
+  var toTopBtn = document.querySelector('[data-to-top]');
+  var ticking = false;
+  function onScroll() {
+    if (ticking) return; ticking = true;
+    requestAnimationFrame(function () {
+      ticking = false;
+      var y = window.scrollY || document.documentElement.scrollTop || 0;
+      var h = document.documentElement.scrollHeight - window.innerHeight;
+      if (progressEl) progressEl.style.transform = 'scaleX(' + (h > 0 ? Math.min(1, Math.max(0, y / h)) : 0) + ')';
+      if (toTopBtn) toTopBtn.hidden = y < 600;
+    });
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+  if (toTopBtn) toTopBtn.addEventListener('click', function () {
+    window.scrollTo({ top: 0, behavior: prefersReduced ? 'auto' : 'smooth' });
+  });
+
+  // Active nav link highlighting
+  var spyLinks = document.querySelectorAll('[data-spy]');
+  var spyIds = [];
+  spyLinks.forEach(function (a) { spyIds.push(a.getAttribute('data-spy')); });
+  if ('IntersectionObserver' in window && spyIds.length) {
+    var spyIO = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) {
+          spyLinks.forEach(function (a) {
+            if (a.getAttribute('data-spy') === en.target.id) a.setAttribute('aria-current', 'true');
+            else a.removeAttribute('aria-current');
+          });
+        }
+      });
+    }, { rootMargin: '-45% 0px -50% 0px' });
+    spyIds.forEach(function (id) { var t = document.getElementById(id); if (t) spyIO.observe(t); });
+  }
+
+  // FAQ: one open at a time
+  document.querySelectorAll('.faq-item').forEach(function (item) {
+    item.addEventListener('toggle', function () {
+      if (item.open) document.querySelectorAll('.faq-item[open]').forEach(function (o) { if (o !== item) o.open = false; });
+    });
+  });
+
+  // Count-up for the bill total
+  document.querySelectorAll('[data-countup]').forEach(function (el) {
+    if (prefersReduced || !('IntersectionObserver' in window)) return;
+    var target = parseFloat(el.getAttribute('data-count-target') || '0');
+    var prefix = el.getAttribute('data-count-prefix') || '';
+    var decimals = parseInt(el.getAttribute('data-count-decimals') || '0', 10);
+    var done = false;
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting || done) return; done = true; io.disconnect();
+        var start = null, dur = 900;
+        function step(ts) {
+          if (!start) start = ts;
+          var p = Math.min(1, (ts - start) / dur);
+          var eased = 1 - Math.pow(1 - p, 3);
+          el.textContent = prefix + (target * eased).toFixed(decimals);
+          if (p < 1) requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+      });
+    }, { threshold: 0.4 });
+    io.observe(el);
+  });
+
+  // Hero phone gentle parallax (pointer fine devices only, reduced-motion safe)
+  var heroVisual = document.querySelector('.hero-visual');
+  if (heroVisual && !prefersReduced && window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
+    var hero = document.querySelector('.hero');
+    if (hero) hero.addEventListener('pointermove', function (e) {
+      var r = hero.getBoundingClientRect();
+      var x = (e.clientX - r.left) / Math.max(1, r.width) - 0.5;
+      var y = (e.clientY - r.top) / Math.max(1, r.height) - 0.5;
+      heroVisual.style.transform = 'translate(' + (x * 8) + 'px,' + (y * 6) + 'px)';
+    });
+  }
+
+  // Lightbox arrows + keyboard + counter (enhances the existing dialog wiring)
+  var lbDialog = document.getElementById('lightbox');
+  if (lbDialog) {
+    var shots = Array.prototype.slice.call(document.querySelectorAll('[data-shot]'));
+    var lbCount = lbDialog.querySelector('[data-lightbox-count]');
+    var lbCapEl = lbDialog.querySelector('[data-lightbox-caption]');
+    var lbImgEl = lbDialog.querySelector('img');
+    var currentShot = -1;
+    function showShot(i) {
+      if (!shots.length) return;
+      currentShot = ((i % shots.length) + shots.length) % shots.length;
+      var shot = shots[currentShot];
+      var img = shot.querySelector('img');
+      lbImgEl.src = shot.getAttribute('data-full') || (img ? img.currentSrc || img.src : '');
+      lbImgEl.alt = img ? img.alt : '';
+      if (lbCapEl) lbCapEl.textContent = shot.getAttribute('data-caption') || '';
+      if (lbCount) lbCount.textContent = (currentShot + 1) + ' / ' + shots.length;
+    }
+    shots.forEach(function (shot, i) {
+      shot.addEventListener('click', function () { currentShot = i; if (lbCount) lbCount.textContent = (i + 1) + ' / ' + shots.length; });
+    });
+    var prevBtn = lbDialog.querySelector('[data-lightbox-prev]');
+    var nextBtn = lbDialog.querySelector('[data-lightbox-next]');
+    if (prevBtn) prevBtn.addEventListener('click', function () { showShot(currentShot - 1); });
+    if (nextBtn) nextBtn.addEventListener('click', function () { showShot(currentShot + 1); });
+    lbDialog.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); showShot(currentShot - 1); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); showShot(currentShot + 1); }
+    });
+  }
+
+  /* ---------- Live split calculator ---------- */
+  var calcForm = document.querySelector('[data-calc]');
+  if (calcForm) {
+    var outEl = calcForm.closest('.calc-grid') ? calcForm.closest('.calc-grid').querySelector('[data-calc-out]') : null;
+    var grid = calcForm.closest('.calc-grid');
+    outEl = grid ? grid.querySelector('[data-calc-out]') : null;
+    var summaryEl = grid ? grid.querySelector('[data-calc-summary]') : null;
+    var copyBtn = grid ? grid.querySelector('[data-calc-copy]') : null;
+    var copiedEl = grid ? grid.querySelector('[data-calc-copied]') : null;
+    var peopleEl = grid ? grid.querySelector('[data-calc-people]') : null;
+    var payerSel = grid ? grid.querySelector('[data-calc-payer]') : null;
+    var amountInput = grid ? grid.querySelector('[data-calc-amount]') : null;
+    var descInput = grid ? grid.querySelector('[data-calc-desc]') : null;
+    var currencySel = grid ? grid.querySelector('[data-calc-currency]') : null;
+    var addBtn = grid ? grid.querySelector('[data-calc-add]') : null;
+    var modeBtns = grid ? grid.querySelectorAll('[data-calc-mode]') : [];
+    var mode = 'equal';
+    var personSeq = 0;
+    var lastLines = [];
+
+    function fmt(n) {
+      var sym = currencySel && currencySel.selectedOptions && currencySel.selectedOptions[0] ? currencySel.selectedOptions[0].getAttribute('data-symbol') : '€';
+      return sym + n.toFixed(2);
+    }
+    function personName(row) {
+      var inp = row.querySelector('[data-calc-name]');
+      var v = inp ? inp.value.trim() : '';
+      return v || ('Person ' + (row.getAttribute('data-seq') || ''));
+    }
+    function addPersonRow(name) {
+      personSeq += 1;
+      var row = document.createElement('div');
+      row.className = 'calc-person';
+      row.setAttribute('data-seq', String(personSeq));
+      var nameInp = document.createElement('input');
+      nameInp.type = 'text'; nameInp.setAttribute('data-calc-name', '');
+      nameInp.placeholder = 'Name'; nameInp.autocomplete = 'off'; nameInp.value = name || '';
+      var shareInp = document.createElement('input');
+      shareInp.type = 'number'; shareInp.setAttribute('data-calc-share', '');
+      shareInp.className = 'calc-share'; shareInp.min = '0'; shareInp.step = '0.01';
+      shareInp.setAttribute('inputmode', 'decimal'); shareInp.placeholder = 'Amount';
+      if (mode !== 'custom') shareInp.hidden = true;
+      var rem = document.createElement('button');
+      rem.type = 'button'; rem.className = 'calc-remove'; rem.textContent = 'Remove';
+      rem.setAttribute('aria-label', 'Remove person');
+      row.appendChild(nameInp); row.appendChild(shareInp); row.appendChild(rem);
+      peopleEl.appendChild(row);
+      rem.addEventListener('click', function () { row.remove(); refreshPayer(); render(); });
+      nameInp.addEventListener('input', function () { refreshPayer(); render(); });
+      shareInp.addEventListener('input', render);
+      return row;
+    }
+    function refreshPayer() {
+      if (!payerSel) return;
+      var prev = payerSel.value;
+      payerSel.innerHTML = '';
+      peopleEl.querySelectorAll('.calc-person').forEach(function (row) {
+        var opt = document.createElement('option');
+        opt.value = row.getAttribute('data-seq');
+        opt.textContent = personName(row);
+        payerSel.appendChild(opt);
+      });
+      if (prev && payerSel.querySelector('option[value="' + prev + '"]')) payerSel.value = prev;
+    }
+    function setMode(m) {
+      mode = m;
+      modeBtns.forEach(function (b) {
+        var on = b.getAttribute('data-calc-mode') === m;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      peopleEl.querySelectorAll('[data-calc-share]').forEach(function (inp) { inp.hidden = m !== 'custom'; });
+      render();
+    }
+    modeBtns.forEach(function (b) { b.addEventListener('click', function () { setMode(b.getAttribute('data-calc-mode')); }); });
+    if (addBtn) addBtn.addEventListener('click', function () { addPersonRow(''); render(); });
+    [amountInput, descInput].forEach(function (el) { if (el) el.addEventListener('input', render); });
+    if (payerSel) payerSel.addEventListener('change', render);
+    if (currencySel) currencySel.addEventListener('change', render);
+    calcForm.addEventListener('submit', function (e) { e.preventDefault(); });
+
+    // Seed: You (payer) + two friends, €90 dinner split 3 ways (matches the bill card above)
+    addPersonRow('You'); addPersonRow('Anita'); addPersonRow('Rahul');
+    refreshPayer();
+
+    function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+    function compute() {
+      var total = parseFloat(amountInput && amountInput.value);
+      if (!(total > 0)) return null;
+      var rows = Array.prototype.slice.call(peopleEl.querySelectorAll('.calc-person'));
+      if (rows.length < 2) return null;
+      var payerSeq = payerSel ? payerSel.value : (rows[0] ? rows[0].getAttribute('data-seq') : '');
+      var shares = [];
+      var i, amt;
+      if (mode === 'custom') {
+        var sum = 0;
+        rows.forEach(function (row) {
+          var v = parseFloat(row.querySelector('[data-calc-share]').value);
+          amt = isNaN(v) ? 0 : v; sum += amt; shares.push(amt);
+        });
+        if (Math.abs(sum - total) > 0.005) return { error: 'Custom amounts must add up to ' + fmt(total) + ' (currently ' + fmt(sum) + ').' };
+      } else {
+        amt = total / rows.length;
+        rows.forEach(function () { shares.push(amt); });
+      }
+      var payerIdx = -1;
+      rows.forEach(function (row, idx) { if (row.getAttribute('data-seq') === payerSeq) payerIdx = idx; });
+      if (payerIdx < 0) payerIdx = 0;
+      var lines = [];
+      rows.forEach(function (row, idx) {
+        if (idx === payerIdx) return;
+        if (shares[idx] <= 0.004) return;
+        lines.push({ from: personName(row), to: personName(rows[payerIdx]), amount: shares[idx] });
+      });
+      return { total: total, shares: shares, rows: rows, lines: lines, payerIdx: payerIdx };
+    }
+
+    function render() {
+      if (copiedEl) copiedEl.hidden = true;
+      var r = compute();
+      if (!r) {
+        if (summaryEl) summaryEl.textContent = '';
+        if (outEl) outEl.innerHTML = '<p class="calc-empty">Add a total and at least one other person to see the split.</p>';
+        if (copyBtn) copyBtn.disabled = true;
+        lastLines = [];
+        return;
+      }
+      if (r.error) {
+        if (summaryEl) summaryEl.textContent = '';
+        if (outEl) outEl.innerHTML = '<p class="calc-empty">' + esc(r.error) + '</p>';
+        if (copyBtn) copyBtn.disabled = true;
+        lastLines = [];
+        return;
+      }
+      var desc = descInput && descInput.value.trim() ? descInput.value.trim() : 'SplitUp bill';
+      var payerName = personName(r.rows[r.payerIdx]);
+      if (summaryEl) summaryEl.textContent = desc + ' — ' + fmt(r.total) + ', paid by ' + payerName;
+      var html = '';
+      r.lines.forEach(function (ln) {
+        html += '<div class="calc-line"><span><strong>' + esc(ln.from) + '</strong> owes <strong>' + esc(ln.to) + '</strong></span><span class="calc-amt">' + fmt(ln.amount) + '</span></div>';
+      });
+      if (!r.lines.length) html = '<p class="calc-empty">Settled — nobody owes anything.</p>';
+      if (outEl) outEl.innerHTML = html;
+      lastLines = r.lines.map(function (ln) { return ln.from + ' owes ' + ln.to + ': ' + fmt(ln.amount); });
+      if (summaryEl && lastLines.length) summaryEl.textContent += ' · ' + lastLines.join(' · ');
+      if (copyBtn) copyBtn.disabled = !lastLines.length;
+    }
+
+    if (copyBtn) copyBtn.addEventListener('click', function () {
+      var text = (summaryEl ? summaryEl.textContent : '') + '\n' + lastLines.join('\n');
+      function done() { if (copiedEl) copiedEl.hidden = false; }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { done(); });
+      } else { done(); }
+    });
+
+    render();
+  }
+
   /* ---------- Report form ---------- */
   var form = document.getElementById('report-form');
   if (!form) return;

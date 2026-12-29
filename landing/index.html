@@ -31,8 +31,8 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
     <link rel="manifest" href="/site.webmanifest">
     <link rel="preload" href="/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <script>try{var t=localStorage.getItem('splitup-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
-    <link rel="stylesheet" href="/assets/site.css?v=05433f39d0fb">
+    <script>try{var t=localStorage.getItem('splitup-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}try{document.documentElement.classList.add('js');}catch(e){}</script>
+    <link rel="stylesheet" href="/assets/site.css?v=c1c7ce6f3d7f">
     <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -182,7 +182,7 @@
       <img src="/assets/icon.svg" alt="" width="36" height="36">
       <span class="brand-name">SplitUp</span>
     </a>
-    <nav class="nav-links" aria-label="Main navigation"><a href="/#how-it-works">How it works</a><a href="/#screenshots">Screenshots</a><a href="/#faq">FAQ</a><a href="https://github.com/sreejith19931/SplitUp" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
+    <nav class="nav-links" aria-label="Main navigation"><a href="/#how-it-works" data-spy="how-it-works">How it works</a><a href="/#calculator" data-spy="calculator">Try the split</a><a href="/#screenshots" data-spy="screenshots">Screenshots</a><a href="/#faq" data-spy="faq">FAQ</a><a href="https://github.com/sreejith19931/SplitUp" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
     <div class="nav-actions">
       <button class="theme-toggle" id="theme-toggle" type="button" data-label-light="Switch to light mode" data-label-dark="Switch to dark mode" aria-label="Switch to dark mode" title="Switch to dark mode"><svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
       <a class="btn btn-primary btn-sm nav-cta" href="https://play.google.com/store/apps/details?id=com.finance.splitup" target="_blank" rel="noopener noreferrer">Get it on Google Play</a>
@@ -190,6 +190,7 @@
         <summary aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
         <div class="nav-panel">
           <a href="/#how-it-works">How it works</a>
+          <a href="/#calculator">Try the split</a>
           <a href="/#screenshots">Screenshots</a>
           <a href="/#faq">FAQ</a>
           <a href="https://github.com/sreejith19931/SplitUp" target="_blank" rel="noopener noreferrer">GitHub</a>
@@ -198,12 +199,13 @@
       </details>
     </div>
   </div>
+  <div class="scroll-progress" data-scroll-progress aria-hidden="true"></div>
 </header>
 <main id="main">
 
 <section class="hero">
   <div class="container hero-inner">
-    <div class="hero-copy">
+    <div class="hero-copy reveal is-visible">
       <p class="badge"><span class="badge-dot" aria-hidden="true"></span>Now live on Google Play</p>
       <h1>Split a shared bill.<span class="accent">See who owes what.</span></h1>
       <p class="hero-lead">A free Android app for shared costs with friends and family. Make a group, add a bill or scan a receipt, and everyone sees one clear list of who pays whom. Works offline, and your data stays on your phone.</p>
@@ -230,7 +232,7 @@
   </div>
 </div>
 
-<section class="section" id="how-it-works">
+<section class="section" id="how-it-works" data-reveal>
   <div class="container">
     <div class="section-head">
       <span class="kicker">How it works</span>
@@ -238,33 +240,93 @@
       <p class="section-lead">Dinner costs €90. Sreejith pays. Split three ways. Both people open the same group and see the same list.</p>
     </div>
     <div class="split-grid">
-      <div class="card bill-card">
+      <div class="card bill-card reveal" style="--d:.05s">
         <div class="bill-head">
           <h3>Dinner</h3>
-          <span class="bill-amount">€90</span>
+          <span class="bill-amount" data-countup data-count-target="90" data-count-prefix="€" data-count-decimals="0">€90</span>
         </div>
         <p class="bill-meta">Paid by Sreejith · Split 3 ways</p>
         <div class="bill-rows"><div class="bill-row"><span class="avatar avatar-a" aria-hidden="true">A</span><span class="who">Anita</span><span class="arrow" aria-hidden="true">→</span><span class="who">Sreejith</span><span class="amount">€30</span></div><div class="bill-row"><span class="avatar avatar-r" aria-hidden="true">R</span><span class="who">Rahul</span><span class="arrow" aria-hidden="true">→</span><span class="who">Sreejith</span><span class="amount">€30</span></div></div>
         <p class="bill-after">After Anita pays, her line goes to €0.</p>
         <p class="bill-note">The same list on every phone. Sync is optional.</p>
       </div>
-      <ol class="steps"><li><div><strong>Create a group</strong><span>Add roommates, trip friends or colleagues by contact, email or a shareable invite link.</span></div></li><li><div><strong>Add or scan a bill</strong><span>Enter it by hand or scan the receipt. Text recognition runs on your phone.</span></div></li><li><div><strong>Settle up</strong><span>SplitUp turns every balance into the fewest payments, so the group needs two or three transfers, not ten.</span></div></li></ol>
+      <ol class="steps"><li class="reveal" style="--d:0.00s"><div><strong>Create a group</strong><span>Add roommates, trip friends or colleagues by contact, email or a shareable invite link.</span></div></li><li class="reveal" style="--d:0.09s"><div><strong>Add or scan a bill</strong><span>Enter it by hand or scan the receipt. Text recognition runs on your phone.</span></div></li><li class="reveal" style="--d:0.18s"><div><strong>Settle up</strong><span>SplitUp turns every balance into the fewest payments, so the group needs two or three transfers, not ten.</span></div></li></ol>
     </div>
   </div>
 </section>
 
-<section class="section" id="features">
+<section class="section" id="calculator" data-reveal>
+  <div class="container">
+    <div class="section-head">
+      <span class="kicker">Try it now</span>
+      <h2>Split a bill, live</h2>
+      <p class="section-lead">This is the same idea SplitUp uses: add a bill, split it, and see who owes what. Nothing leaves this page.</p>
+    </div>
+    <div class="calc-grid">
+      <form class="card calc-card" data-calc novalidate>
+        <div class="calc-row2">
+          <div class="field calc-field">
+            <label for="calc-desc">What was it for?</label>
+            <input type="text" id="calc-desc" data-calc-desc placeholder="e.g. Dinner, groceries, taxi…" autocomplete="off">
+          </div>
+          <div class="field calc-field">
+            <label for="calc-amount">Total paid</label>
+            <input type="number" id="calc-amount" data-calc-amount value="90" min="0" step="0.01" inputmode="decimal">
+          </div>
+        </div>
+        <div class="calc-row2">
+          <div class="field calc-field">
+            <label for="calc-payer">Who paid?</label>
+            <select id="calc-payer" data-calc-payer></select>
+          </div>
+          <div class="field calc-field">
+            <label for="calc-currency">Currency</label>
+            <select id="calc-currency" data-calc-currency>
+              <option value="EUR" data-symbol="€" selected>Euro (€)</option>
+              <option value="GBP" data-symbol="£">British pound (£)</option>
+              <option value="USD" data-symbol="$">US dollar ($)</option>
+              <option value="INR" data-symbol="₹">Indian rupee (₹)</option>
+              <option value="AED" data-symbol="AED ">UAE dirham (AED)</option>
+            </select>
+          </div>
+        </div>
+        <fieldset class="calc-mode">
+          <legend class="calc-legend">Who shared it?</legend>
+          <div class="seg" role="group" aria-label="Split mode">
+            <button type="button" class="seg-btn is-active" data-calc-mode="equal" aria-pressed="true">Split equally</button>
+            <button type="button" class="seg-btn" data-calc-mode="custom" aria-pressed="false">Custom amounts</button>
+          </div>
+        </fieldset>
+        <div class="calc-people" data-calc-people></div>
+        <button type="button" class="btn btn-secondary calc-add" data-calc-add>Add person</button>
+      </form>
+      <div class="card calc-results" aria-live="polite">
+        <h3>Who owes what</h3>
+        <p class="calc-summary" data-calc-summary></p>
+        <div data-calc-out><p class="calc-empty">Add a total and at least one other person to see the split.</p></div>
+        <div class="calc-actions">
+          <button type="button" class="btn btn-primary" data-calc-copy disabled>Copy the result</button>
+          <a class="btn btn-secondary" href="https://github.com/sreejith19931/SplitUp/releases/download/v1.7.7/SplitUp.v1.7.7.apk">Do this in the app</a>
+        </div>
+        <p class="calc-note">Groups, receipts, currencies and settle-up are all in the free app.</p>
+        <p class="calc-copied" data-calc-copied role="status" hidden>Copied — paste it anywhere to share.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="features" data-reveal>
   <div class="container">
     <div class="section-head">
       <span class="kicker">What you get</span>
       <h2>Built for real shared costs</h2>
       <p class="section-lead">Plain tools for trips, flats and dinners. No ads, and no account needed for local use.</p>
     </div>
-    <div class="feature-grid"><div class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M5 8l7-5 7 5M7 16l5 4 5-4"/></svg></div><h3>Split it fairly</h3><p>Split equally, enter custom amounts, or assign receipt items to the people who shared them. Two members with the same name stay separate.</p></div><div class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg></div><h3>Scan a receipt</h3><p>Photograph a paper receipt and SplitUp reads the items and prices on the phone. Edit any line before you split.</p></div><div class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 8.5c-.5-1-1.5-1.5-3-1.5-1.7 0-3 1-3 2.5s1.3 2 3 2.5 3 1 3 2.5-1.3 2.5-3 2.5c-1.5 0-2.5-.5-3-1.5M12 5v2M12 17v2"/></svg></div><h3>Multi-currency</h3><p>Live exchange rates when you are online, with an offline fallback. Each expense keeps the rate from the day you entered it.</p></div><div class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></div><h3>Private and offline</h3><p>Your data stays on your phone. Turn on sync with your SplitUp account (Google or email) only if you want it. Receipt photos upload only when sync is on.</p></div></div>
+    <div class="feature-grid"><div class="feature reveal" style="--d:0.00s"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M5 8l7-5 7 5M7 16l5 4 5-4"/></svg></div><h3>Split it fairly</h3><p>Split equally, enter custom amounts, or assign receipt items to the people who shared them. Two members with the same name stay separate.</p></div><div class="feature reveal" style="--d:0.07s"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg></div><h3>Scan a receipt</h3><p>Photograph a paper receipt and SplitUp reads the items and prices on the phone. Edit any line before you split.</p></div><div class="feature reveal" style="--d:0.14s"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 8.5c-.5-1-1.5-1.5-3-1.5-1.7 0-3 1-3 2.5s1.3 2 3 2.5 3 1 3 2.5-1.3 2.5-3 2.5c-1.5 0-2.5-.5-3-1.5M12 5v2M12 17v2"/></svg></div><h3>Multi-currency</h3><p>Live exchange rates when you are online, with an offline fallback. Each expense keeps the rate from the day you entered it.</p></div><div class="feature reveal" style="--d:0.21s"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></div><h3>Private and offline</h3><p>Your data stays on your phone. Turn on sync with your SplitUp account (Google or email) only if you want it. Receipt photos upload only when sync is on.</p></div></div>
   </div>
 </section>
 
-<section class="section" id="screenshots">
+<section class="section" id="screenshots" data-reveal>
   <div class="container">
     <div class="section-head">
       <span class="kicker">Screenshots</span>
@@ -451,10 +513,14 @@
 <dialog class="lightbox" id="lightbox" aria-label="Screenshot">
   <img src="/screenshots/dashboard-light-v2.webp" alt="" width="720" height="1600">
   <div class="lightbox-bar">
+    <button type="button" class="lightbox-nav lightbox-prev" data-lightbox-prev aria-label="Previous screenshot">‹</button>
     <p data-lightbox-caption></p>
+    <span class="lightbox-count" data-lightbox-count aria-live="polite"></span>
+    <button type="button" class="lightbox-nav lightbox-next" data-lightbox-next aria-label="Next screenshot">›</button>
     <button type="button" class="lightbox-close" aria-label="Close screenshot">×</button>
   </div>
 </dialog>
+<button type="button" class="to-top" data-to-top aria-label="Back to top" title="Back to top" hidden>↑</button>
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments);};</script>
 <script defer src="/_vercel/insights/script.js"></script>
 <script src="/assets/site.js" defer></script>

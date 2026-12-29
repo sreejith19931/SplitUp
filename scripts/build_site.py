@@ -109,6 +109,10 @@ UI = {
     "nav_how": "How it works",
     "nav_shots": "Screenshots",
     "nav_faq": "FAQ",
+    "nav_calc": "Try the split",
+    "to_top": "Back to top",
+    "lb_prev": "Previous screenshot",
+    "lb_next": "Next screenshot",
     "nav_github": "GitHub",
     "nav_cta": "Get it on Google Play",
     "theme_to_light": "Switch to light mode",
@@ -147,7 +151,7 @@ ICONS = {
 
 THEME_INIT = (
     "<script>try{var t=localStorage.getItem('splitup-theme');"
-    "if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>"
+    "if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}try{document.documentElement.classList.add('js');}catch(e){}</script>"
 )
 VERCEL_ANALYTICS = (
     "<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments);};</script>\n"
@@ -211,9 +215,10 @@ def site_header():
     u = UI
     nav_cta_link = f'href="{PLAY_STORE_URL}" target="_blank" rel="noopener noreferrer"'
     nav_links = (
-        f'<a href="/#how-it-works">{u["nav_how"]}</a>'
-        f'<a href="/#screenshots">{u["nav_shots"]}</a>'
-        f'<a href="/#faq">{u["nav_faq"]}</a>'
+        f'<a href="/#how-it-works" data-spy="how-it-works">{u["nav_how"]}</a>'
+        f'<a href="/#calculator" data-spy="calculator">{u["nav_calc"]}</a>'
+        f'<a href="/#screenshots" data-spy="screenshots">{u["nav_shots"]}</a>'
+        f'<a href="/#faq" data-spy="faq">{u["nav_faq"]}</a>'
         f'<a href="{GITHUB}" target="_blank" rel="noopener noreferrer">{u["nav_github"]}</a>'
     )
     theme_btn = (
@@ -236,6 +241,7 @@ def site_header():
         <summary aria-label="{u['menu']}">{ICONS['menu']}</summary>
         <div class="nav-panel">
           <a href="/#how-it-works">{u['nav_how']}</a>
+          <a href="/#calculator">{u['nav_calc']}</a>
           <a href="/#screenshots">{u['nav_shots']}</a>
           <a href="/#faq">{u['nav_faq']}</a>
           <a href="{GITHUB}" target="_blank" rel="noopener noreferrer">{u['nav_github']}</a>
@@ -244,6 +250,7 @@ def site_header():
       </details>
     </div>
   </div>
+  <div class="scroll-progress" data-scroll-progress aria-hidden="true"></div>
 </header>"""
 
 
@@ -286,7 +293,10 @@ def lightbox():
     return f"""<dialog class="lightbox" id="lightbox" aria-label="Screenshot">
   <img src="/screenshots/dashboard-light-v2.webp" alt="" width="720" height="1600">
   <div class="lightbox-bar">
+    <button type="button" class="lightbox-nav lightbox-prev" data-lightbox-prev aria-label="{UI['lb_prev']}">‹</button>
     <p data-lightbox-caption></p>
+    <span class="lightbox-count" data-lightbox-count aria-live="polite"></span>
+    <button type="button" class="lightbox-nav lightbox-next" data-lightbox-next aria-label="{UI['lb_next']}">›</button>
     <button type="button" class="lightbox-close" aria-label="Close screenshot">×</button>
   </div>
 </dialog>"""
@@ -306,6 +316,7 @@ def shell(page, path, title, desc, body, *, noindex=False, jsonld=None, lightbox
 {body}
 </main>
 {site_footer()}{extra}
+<button type="button" class="to-top" data-to-top aria-label="{UI['to_top']}" title="{UI['to_top']}" hidden>↑</button>
 {VERCEL_ANALYTICS}
 <script src="/assets/site.js" defer></script>
 </body>
@@ -423,6 +434,27 @@ def home_copy():
         "features_kicker": "What you get",
         "features_h2": "Built for real shared costs",
         "features_lead": "Plain tools for trips, flats and dinners. No ads, and no account needed for local use.",
+        "calc_kicker": "Try it now",
+        "calc_h2": "Split a bill, live",
+        "calc_lead": "This is the same idea SplitUp uses: add a bill, split it, and see who owes what. Nothing leaves this page.",
+        "calc_desc_label": "What was it for?",
+        "calc_desc_ph": "e.g. Dinner, groceries, taxi…",
+        "calc_amount_label": "Total paid",
+        "calc_payer_label": "Who paid?",
+        "calc_split_btn": "Split equally",
+        "calc_custom_btn": "Custom amounts",
+        "calc_people_label": "Who shared it?",
+        "calc_name_ph": "Name",
+        "calc_add_person": "Add person",
+        "calc_remove": "Remove",
+        "calc_you": "You",
+        "calc_results_h": "Who owes what",
+        "calc_currency_label": "Currency",
+        "calc_copy": "Copy the result",
+        "calc_copied": "Copied — paste it anywhere to share.",
+        "calc_empty": "Add a total and at least one other person to see the split.",
+        "calc_cta": "Do this in the app",
+        "calc_cta_note": "Groups, receipts, currencies and settle-up are all in the free app.",
         "features": [
             ("split", "Split it fairly", "Split equally, enter custom amounts, or assign receipt items to the people who shared them. Two members with the same name stay separate."),
             ("receipt", "Scan a receipt", "Photograph a paper receipt and SplitUp reads the items and prices on the phone. Edit any line before you split."),
@@ -534,6 +566,27 @@ def home_copy():
         "features_kicker": "What you get",
         "features_h2": "Built for real shared costs",
         "features_lead": "Plain tools for trips, flats and dinners. No ads, and no account needed for local use.",
+        "calc_kicker": "Try it now",
+        "calc_h2": "Split a bill, live",
+        "calc_lead": "This is the same idea SplitUp uses: add a bill, split it, and see who owes what. Nothing leaves this page.",
+        "calc_desc_label": "What was it for?",
+        "calc_desc_ph": "e.g. Dinner, groceries, taxi…",
+        "calc_amount_label": "Total paid",
+        "calc_payer_label": "Who paid?",
+        "calc_split_btn": "Split equally",
+        "calc_custom_btn": "Custom amounts",
+        "calc_people_label": "Who shared it?",
+        "calc_name_ph": "Name",
+        "calc_add_person": "Add person",
+        "calc_remove": "Remove",
+        "calc_you": "You",
+        "calc_results_h": "Who owes what",
+        "calc_currency_label": "Currency",
+        "calc_copy": "Copy the result",
+        "calc_copied": "Copied — paste it anywhere to share.",
+        "calc_empty": "Add a total and at least one other person to see the split.",
+        "calc_cta": "Do this in the app",
+        "calc_cta_note": "Groups, receipts, currencies and settle-up are all in the free app.",
         "features": [
             ("split", "Split it fairly", "Split equally, enter custom amounts, or assign receipt items to the people who shared them. Two members with the same name stay separate."),
             ("receipt", "Scan a receipt", "Photograph a paper receipt and SplitUp reads the items and prices on the phone. Edit any line before you split."),
@@ -664,13 +717,13 @@ def home_page():
         f'<span class="who">Sreejith</span><span class="amount">€30</span></div>'
     )
     steps_html = "".join(
-        f"<li><div><strong>{e(title)}</strong><span>{e(text)}</span></div></li>"
-        for title, text in c["steps"]
+        f'<li class="reveal" style="--d:{index * 0.09:.2f}s"><div><strong>{e(title)}</strong><span>{e(text)}</span></div></li>'
+        for index, (title, text) in enumerate(c["steps"])
     )
     features_html = "".join(
-        f'<div class="feature"><div class="feature-icon">{ICONS[icon]}</div>'
+        f'<div class="feature reveal" style="--d:{index * 0.07:.2f}s"><div class="feature-icon">{ICONS[icon]}</div>'
         f"<h3>{e(title)}</h3><p>{e(text)}</p></div>"
-        for icon, title, text in c["features"]
+        for index, (icon, title, text) in enumerate(c["features"])
     )
     shots_html = "".join(
         f'<button type="button" class="shot" data-shot data-full="/screenshots/{file}" '
@@ -685,7 +738,7 @@ def home_page():
     body = f"""
 <section class="hero">
   <div class="container hero-inner">
-    <div class="hero-copy">
+    <div class="hero-copy reveal is-visible">
       <p class="badge"><span class="badge-dot" aria-hidden="true"></span>{e(c['badge'])}</p>
       <h1>{e(c['h1a'])}<span class="accent">{e(c['h1b'])}</span></h1>
       <p class="hero-lead">{e(c['lead'])}</p>
@@ -712,7 +765,7 @@ def home_page():
   </div>
 </div>
 
-<section class="section" id="how-it-works">
+<section class="section" id="how-it-works" data-reveal>
   <div class="container">
     <div class="section-head">
       <span class="kicker">{e(c['how_kicker'])}</span>
@@ -720,10 +773,10 @@ def home_page():
       <p class="section-lead">{e(c['how_lead'])}</p>
     </div>
     <div class="split-grid">
-      <div class="card bill-card">
+      <div class="card bill-card reveal" style="--d:.05s">
         <div class="bill-head">
           <h3>{e(c['bill_title'])}</h3>
-          <span class="bill-amount">{e(c['bill_amount'])}</span>
+          <span class="bill-amount" data-countup data-count-target="90" data-count-prefix="€" data-count-decimals="0">€90</span>
         </div>
         <p class="bill-meta">{e(c['bill_meta'])}</p>
         <div class="bill-rows">{bill_rows}</div>
@@ -735,7 +788,67 @@ def home_page():
   </div>
 </section>
 
-<section class="section" id="features">
+<section class="section" id="calculator" data-reveal>
+  <div class="container">
+    <div class="section-head">
+      <span class="kicker">{e(c['calc_kicker'])}</span>
+      <h2>{e(c['calc_h2'])}</h2>
+      <p class="section-lead">{e(c['calc_lead'])}</p>
+    </div>
+    <div class="calc-grid">
+      <form class="card calc-card" data-calc novalidate>
+        <div class="calc-row2">
+          <div class="field calc-field">
+            <label for="calc-desc">{e(c['calc_desc_label'])}</label>
+            <input type="text" id="calc-desc" data-calc-desc placeholder="{e(c['calc_desc_ph'])}" autocomplete="off">
+          </div>
+          <div class="field calc-field">
+            <label for="calc-amount">{e(c['calc_amount_label'])}</label>
+            <input type="number" id="calc-amount" data-calc-amount value="90" min="0" step="0.01" inputmode="decimal">
+          </div>
+        </div>
+        <div class="calc-row2">
+          <div class="field calc-field">
+            <label for="calc-payer">{e(c['calc_payer_label'])}</label>
+            <select id="calc-payer" data-calc-payer></select>
+          </div>
+          <div class="field calc-field">
+            <label for="calc-currency">{e(c['calc_currency_label'])}</label>
+            <select id="calc-currency" data-calc-currency>
+              <option value="EUR" data-symbol="€" selected>Euro (€)</option>
+              <option value="GBP" data-symbol="£">British pound (£)</option>
+              <option value="USD" data-symbol="$">US dollar ($)</option>
+              <option value="INR" data-symbol="₹">Indian rupee (₹)</option>
+              <option value="AED" data-symbol="AED ">UAE dirham (AED)</option>
+            </select>
+          </div>
+        </div>
+        <fieldset class="calc-mode">
+          <legend class="calc-legend">{e(c['calc_people_label'])}</legend>
+          <div class="seg" role="group" aria-label="Split mode">
+            <button type="button" class="seg-btn is-active" data-calc-mode="equal" aria-pressed="true">{e(c['calc_split_btn'])}</button>
+            <button type="button" class="seg-btn" data-calc-mode="custom" aria-pressed="false">{e(c['calc_custom_btn'])}</button>
+          </div>
+        </fieldset>
+        <div class="calc-people" data-calc-people></div>
+        <button type="button" class="btn btn-secondary calc-add" data-calc-add>{e(c['calc_add_person'])}</button>
+      </form>
+      <div class="card calc-results" aria-live="polite">
+        <h3>{e(c['calc_results_h'])}</h3>
+        <p class="calc-summary" data-calc-summary></p>
+        <div data-calc-out><p class="calc-empty">{e(c['calc_empty'])}</p></div>
+        <div class="calc-actions">
+          <button type="button" class="btn btn-primary" data-calc-copy disabled>{e(c['calc_copy'])}</button>
+          <a class="btn btn-secondary" href="{APK_URL}">{e(c['calc_cta'])}</a>
+        </div>
+        <p class="calc-note">{e(c['calc_cta_note'])}</p>
+        <p class="calc-copied" data-calc-copied role="status" hidden>{e(c['calc_copied'])}</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="features" data-reveal>
   <div class="container">
     <div class="section-head">
       <span class="kicker">{e(c['features_kicker'])}</span>
@@ -746,7 +859,7 @@ def home_page():
   </div>
 </section>
 
-<section class="section" id="screenshots">
+<section class="section" id="screenshots" data-reveal>
   <div class="container">
     <div class="section-head">
       <span class="kicker">{e(c['shots_kicker'])}</span>

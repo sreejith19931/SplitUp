@@ -4,6 +4,7 @@
 
   /* ---------- Theme toggle (choice stored in localStorage; applied before first paint in <head>) ---------- */
   var KEY = 'splitup-theme';
+  var prefersReducedNav = function () { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); };
   var root = document.documentElement;
   var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
@@ -30,7 +31,8 @@
     var btn = event.target && event.target.closest ? event.target.closest('#theme-toggle') : null;
     if (!btn) return;
     var next = effectiveTheme() === 'dark' ? 'light' : 'dark';
-    root.setAttribute('data-theme', next);
+    var applyTheme = function () { root.setAttribute('data-theme', next); };
+    if (document.startViewTransition && !prefersReducedNav()) { document.startViewTransition(applyTheme); } else { applyTheme(); }
     try { localStorage.setItem(KEY, next); } catch (e) { /* storage can be blocked */ }
     syncThemeButton();
   });
@@ -89,7 +91,7 @@
   var prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // Scroll reveals (graceful: everything visible if IO unsupported or reduced motion)
-  document.querySelectorAll('.page-main .card:not(.reveal)').forEach(function (el) { el.classList.add('reveal'); });
+  document.querySelectorAll('.page-main .card:not(.reveal), .center-page:not(.reveal)').forEach(function (el) { el.classList.add('reveal'); });
   var revealTargets = document.querySelectorAll('.reveal, [data-reveal]');
   if ('IntersectionObserver' in window && !prefersReduced && revealTargets.length) {
     var revealIO = new IntersectionObserver(function (entries) {
@@ -555,6 +557,17 @@
       if (clNoMatch) clNoMatch.hidden = vis !== 0 || !q;
     });
   }
+
+
+  /* ---------- Pass 4: textarea auto-grow, Escape closes menu ---------- */
+  document.querySelectorAll('#report-form textarea:not(.log)').forEach(function (ta) {
+    var grow = function () { ta.style.height = 'auto'; ta.style.height = Math.min(320, ta.scrollHeight) + 'px'; };
+    ta.addEventListener('input', grow);
+    grow();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') document.querySelectorAll('details.nav-menu[open]').forEach(function (d) { d.open = false; });
+  });
 
   /* ---------- Report form ---------- */
   var form = document.getElementById('report-form');

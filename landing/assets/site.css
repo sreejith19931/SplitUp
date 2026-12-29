@@ -1294,6 +1294,12 @@ dialog.lightbox.is-nav-prev img { animation: lb-prev .25s ease; }
 .changelog-entry { transition: transform .18s ease, border-color .18s ease; }
 .changelog-entry:hover { transform: translateY(-2px); }
 
+/* ---------- Pass 4: field shake, centre-page entrance ---------- */
+@keyframes field-shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+.field [aria-invalid="true"] { animation: field-shake .3s ease; }
+.center-page { animation: hero-rise .5s ease both; }
+@media (prefers-reduced-motion: reduce) { .field [aria-invalid="true"] { animation: none !important; } .center-page { animation: none !important; } }
+
 /* ---------- Motion & contrast preferences ---------- */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

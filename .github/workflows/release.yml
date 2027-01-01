@@ -39,7 +39,7 @@ jobs:
           echo "Tag v${TAG} matches versionName ${VERSION}"
 
       - name: Setup Gradle Caching
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Grant Execute Permission for Gradle
         run: chmod +x gradlew

@@ -257,7 +257,7 @@ class PaymentNotificationListenerService : NotificationListenerService() {
             val isExpense = expenseKeywords.any { lowerContent.contains(it) }
             val isIncome = incomeKeywords.any { lowerContent.contains(it) }
 
-            if (isExpense || isIncome || isPaymentApp(packageName)) {
+            if (isExpense || isIncome) {
                 val transactionIsIncome = isIncome && !isExpense
                 val merchantName = extractMerchantName(title, text)
                 val category = CategoryDetector.detectCategoryFromTitle(merchantName)

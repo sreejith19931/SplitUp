@@ -32,7 +32,7 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # java-kotlin cannot run in build-mode: none -- CodeQL extracts no code
       # from a Gradle/Android project that way and fails with "could not
